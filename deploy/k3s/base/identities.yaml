@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: astro-api
+  namespace: astro-router
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: astro-router-control
+  namespace: astro-router
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: astro-router-relay
+  namespace: astro-router
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: astro-game
+  namespace: astro-servers
+automountServiceAccountToken: false

@@ -18,6 +18,16 @@ The test expects the router to report `not ready` while the game loads, then `re
 
 The test exits zero on success. Cluster DNS, Secret mounts, NetworkPolicy and actual game startup require [deployment verification](../../deploy/k3s/README.md#checker-health).
 
+## Verify registered workload access
+
+After applying the single-node overlay to an isolated K3s cluster, run with a context authorized to impersonate the four ServiceAccounts.
+
+```sh
+sh scripts/k3s/verify-workload-access.sh <kube-context>
+```
+
+The script checks scoped workload reads, denies unrelated writes and PVC deletion, and uses server-side dry runs to verify that the router may scale a registered workload to zero or one replica. It does not change a StatefulSet. Verify source-dependent NetworkPolicy rules and Pod readiness separately with the [checker health deployment instructions](../../deploy/k3s/README.md#checker-health).
+
 ## Planned cluster operations
 
 The following scripts depend on the application manifests.
