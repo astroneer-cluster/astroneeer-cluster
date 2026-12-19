@@ -106,6 +106,50 @@ Create the registration without `status`. The API server owns the UID, and statu
 
 Require a prepared route for `install_route` and `start_server`, and allow success only at `start_server`. Verify schema rejection of invalid identities and state, preservation of immutable spec on status updates and separation of ordinary writes from status writes on isolated K3s.
 
+### Endpoint reservation inventory v1
+
+Before enabling provisioning, precreate the `astro-route-reservations` ConfigMap in `astro-servers`. Its `data["reservations.json"]` string contains one UTF-8 JSON object with integer `version: 1` and a `slots` array. The [synthetic inventory](../scripts/k3s/fixtures/reservations.json) shows the decoded value. It uses documentation addresses and a synthetic registration UID. Keep test data outside deployed overlays.
+
+| Slot field | Contract |
+| --- | --- |
+| `id` | Unique, immutable slot name using the server ID syntax. Infrastructure maps this ID to an approved ingress Service in `astro-router`. |
+| `ipv4`, `port` | Unique client-facing IPv4 in canonical dotted decimal and integer UDP port `8777`. |
+| `listenerPort` | Unique private UDP port on the relay targeted by this ingress. |
+| `gameServicePort` | UDP port on `{serverId}-game.astro-servers.svc`. Different Services can reuse a port. The Service targets Pod UDP `8777` even if its own port differs. Existing static routes use Service port `8777`. |
+| `advertisedIpv4` | Exactly `ipv4`. Advertise this address and port `8777` through PlayFab. |
+| `owner` | Omit for a free slot. A static assignment has `kind: "legacy"` and the registered `serverId`. A dynamic assignment has `kind: "registration"`, `serverId` and `uid` matching the registration name and Kubernetes UID. |
+
+Require all fields except `owner`. Ports are integers from 1 through 65535. Validate server IDs by the registration rules and UIDs as nonempty strings without CR or LF. Each server ID occurs at most once across both kinds and each UID occurs at most once. Fail closed on missing inventory, unsupported versions, unknown fields, nulls, invalid values or collisions. Never treat unreadable inventory as free capacity. Router control reads the inventory and independently checks the approved ingress, Service selectors and actual port mappings before installing a route.
+
+#### Installation and reconciliation
+
+1. Seed all legacy assignments from the static registry before enabling writes. Check that every static ID, address and listener agrees with its legacy slot. Version 1 requires a distinct IPv4 per slot. Resolve shared-IP legacy layouts before enabling this pool.
+2. The installer may append approved, prewired slots using the current ConfigMap `metadata.resourceVersion`. A repeated installation preserves all slots and owners. Reject conflicting definitions or missing legacy assignments. Keep the live map outside application apply and pruning. To upgrade formats, deploy readers for both versions first, quiesce writers, migrate conditionally with all bindings intact, verify, then resume compatible writers.
+3. At `reserve_endpoint`, `astro-api` reads and validates the full inventory. Reuse an exact matching registration UID and server ID even when the pool is full. A conflicting owner yields `resource_conflict`. Otherwise assign the lowest free `id` in ASCII order. Change only that slot's owner in one ConfigMap update conditional on the observed `metadata.resourceVersion`. Only a valid inventory with no matching owner and no free slot yields `no_ingress_slot` before workload creation.
+4. Preserve ConfigMap metadata and unrelated data keys on every conditional update. On an update conflict or an ambiguous response, reread and repeat the ownership check within the operation deadline. Confirm the durable assignment before updating registration status through its own versioned write. Later stages require that same binding. A failed operation retains it. Releasing or moving an assignment requires a separate operator procedure.
+
+#### Route revision
+
+For a registration-owned slot, join these nine strings in order with one LF byte between fields and no trailing LF. Encode as UTF-8 and use canonical unsigned decimal for ports.
+
+```text
+v1
+owner.uid
+owner.serverId
+id
+ipv4
+port
+listenerPort
+gameServicePort
+advertisedIpv4
+```
+
+Prefix the lowercase SHA-256 hex digest with `sha256:`. The API records this value in `status.routeRevision`. Router control recomputes it and requires equality before accepting the route. Replacing the owner or changing any mapping invalidates the old revision. Other slots, list order, JSON formatting and ConfigMap resource versions have no effect.
+
+For `slot-03` in the fixture, the [sample registration](../scripts/k3s/fixtures/registration.json) with the synthetic UID yields `sha256:4f869d4f472e11047c633097472045c06dc51379a006ed8e6d6c83abffbf7171`. Run `python3 -m unittest discover -s scripts/k3s/tests` from the cluster checkout to check the vector, both legacy routes and the last free slot. Integration tests must race two registrations for that slot and recover a successful reservation whose status write was lost.
+
+Activation still requires the approved workload and storage profiles, certificate issuance and allowed Secret references, dynamic lifecycle state ownership, admission and RBAC enforcement, relay capacity limits, and authenticated route delivery and acknowledgement. Agree on those contracts with the API and router owners before enabling reconciliation.
+
 ### Provisioning Sequence
 
 | Stage | Completion condition |
