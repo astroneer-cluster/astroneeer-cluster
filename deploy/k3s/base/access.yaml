@@ -1,0 +1,73 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: astro-router-workload-access
+  namespace: astro-servers
+rules:
+  - apiGroups: ["apps"]
+    resources: ["statefulsets"]
+    resourceNames: ["factory", "second"]
+    verbs: ["get"]
+  - apiGroups: ["apps"]
+    resources: ["statefulsets/scale"]
+    resourceNames: ["factory", "second"]
+    verbs: ["get", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    resourceNames: ["factory-0", "second-0"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: astro-router-workload-access
+  namespace: astro-servers
+subjects:
+  - kind: ServiceAccount
+    name: astro-router-control
+    namespace: astro-router
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: astro-router-workload-access
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: astro-servers
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: game-ingress
+  namespace: astro-servers
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: astroneer-game
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: astro-router
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: astro-router-control
+      ports:
+        - protocol: TCP
+          port: 8443
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: astro-router
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: astro-router-relay
+      ports:
+        - protocol: UDP
+          port: 8777

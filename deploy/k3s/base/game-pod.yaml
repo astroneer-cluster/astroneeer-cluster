@@ -1,0 +1,122 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: game-pod
+spec:
+  replicas: 0
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: astroneer-game
+    spec:
+      serviceAccountName: astro-game
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 120
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: initialize-storage
+          image: astro-checker:local
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              umask 007
+              mkdir -p /storage/world /storage/checker /runtime/private
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: saved
+              mountPath: /storage
+            - name: checker-run
+              mountPath: /runtime
+      containers:
+        - name: game
+          image: ghcr.io/birdhimself/astroneer-server@sha256:b5511bd49f528a4b7184d83010337ae606363204e6ef825ff37452dce093fc6e
+          ports:
+            - name: game
+              containerPort: 8777
+              protocol: UDP
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: saved
+              mountPath: /astrotux/AstroneerServer/Astro/Saved
+              subPath: world
+        - name: checker
+          image: astro-checker:local
+          ports:
+            - name: health
+              containerPort: 8443
+          env:
+            - name: CHECKER_SERVER_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['app.kubernetes.io/instance']
+            - name: CHECKER_POD_UID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.uid
+            - name: CHECKER_HEALTH_LISTEN
+              value: 0.0.0.0:8443
+            - name: CHECKER_HEALTH_TLS_CERT_FILE
+              value: /tls/health/tls.crt
+            - name: CHECKER_HEALTH_TLS_KEY_FILE
+              value: /tls/health/tls.key
+            - name: CHECKER_HEALTH_CLIENT_CA_FILE
+              value: /tls/health/client-ca.crt
+            - name: CHECKER_CONFIG_DIR
+              value: /saved/Config/WindowsServer
+            - name: CHECKER_STATE_DIR
+              value: /checker-data
+            - name: CHECKER_SOCKET
+              value: /runtime/private/checker.sock
+            - name: CHECKER_RCON_PORT
+              value: "1234"
+          readinessProbe:
+            tcpSocket:
+              port: health
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: saved
+              mountPath: /saved
+              subPath: world
+              readOnly: true
+            - name: saved
+              mountPath: /checker-data
+              subPath: checker
+            - name: checker-run
+              mountPath: /runtime
+            - name: checker-health-tls
+              mountPath: /tls/health
+              readOnly: true
+      volumes:
+        - name: checker-run
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: saved
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 5Gi

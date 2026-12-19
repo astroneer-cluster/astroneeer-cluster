@@ -1,0 +1,30 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: astroneer-router-scale
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["UPDATE"]
+        resources: ["statefulsets/scale"]
+        scope: Namespaced
+  matchConditions:
+    - name: router-in-astro-servers
+      expression: >-
+        request.namespace == "astro-servers" &&
+        request.userInfo.username == "system:serviceaccount:astro-router:astro-router-control"
+  validations:
+    # The Scale subresource omits the zero value in the admission object.
+    - expression: "!has(object.spec.replicas) || object.spec.replicas in [0, 1]"
+      message: Astroneer router may scale a game server to zero or one replica.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: astroneer-router-scale
+spec:
+  policyName: astroneer-router-scale
+  validationActions: [Deny]
