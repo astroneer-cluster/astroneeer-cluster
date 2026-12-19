@@ -1,0 +1,32 @@
+{
+  "listen": "0.0.0.0:8080",
+  "checker_tls": {
+    "ca_file": "/tls/checker/ca.crt",
+    "cert_file": "/tls/checker/tls.crt",
+    "key_file": "/tls/checker/tls.key"
+  },
+  "router_control": {
+    "url": "https://astro-router-control.astro-router.svc:8443",
+    "tls": {
+      "ca_file": "/tls/control/ca.crt",
+      "cert_file": "/tls/control/tls.crt",
+      "key_file": "/tls/control/tls.key"
+    }
+  },
+  "servers": [
+    { "id": "factory", "checker_url": "https://factory-checker.astro-servers.svc:8444" },
+    { "id": "second", "checker_url": "https://second-checker.astro-servers.svc:8444" }
+  ],
+  "callers": [
+    {
+      "id": "operator",
+      "token_file": "/etc/astro-api/tokens/operator",
+      "permissions": { "factory": "operate", "second": "operate" }
+    },
+    {
+      "id": "viewer",
+      "token_file": "/etc/astro-api/tokens/viewer",
+      "permissions": { "factory": "view" }
+    }
+  ]
+}

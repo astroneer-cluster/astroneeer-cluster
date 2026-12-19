@@ -1,0 +1,24 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: astro-router-state
+  namespace: astro-router
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: [astro-router-state-factory, astro-router-state-second]
+    verbs: [get, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: astro-router-state
+  namespace: astro-router
+subjects:
+  - kind: ServiceAccount
+    name: astro-router-control
+    namespace: astro-router
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: astro-router-state

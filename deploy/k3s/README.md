@@ -43,6 +43,22 @@ Create the two [checker health Secrets](#checker-health) and the following addit
 
 On the isolated cluster, wait for both Deployments and check the [public status verification](../../scripts/k3s/README.md#verify-https-management). Confirm that API Pods can reach checker management, control Pods can reach health, and relay Pods cannot reach either listener. Verify the dedicated router control client from an API test Pod against `GET /servers/factory` and `GET /servers/second`. Check that an unrelated certificate fails the TLS handshake. Keep test credentials and in-cluster probes outside the installed manifests.
 
+## Single-controller lifecycle
+
+Use `deploy/k3s/overlays/single-node-lifecycle` to enable the [single-controller lifecycle contract](../../docs/SPEC.md#single-controller-lifecycle). Start with the [HTTPS management](#https-management) prerequisites and images that implement public lifecycle requests, checker actions and router reconciliation. Use the [lifecycle API configuration](overlays/single-node-lifecycle/config.json) for this overlay, including your selected registration IDs, bearer grants and the private router control origin. Supply the additional `astro-api-control-client` Secret in `astro-router` with the dedicated control client's `tls.crt` and `tls.key`, plus the router server trust bundle in `ca.crt`.
+
+For a fresh installation on an isolated cluster, create the namespaces, seed the controller records, provision the Secrets and then verify the full render. Apply the selected overlay with the approved images and hostname.
+
+```sh
+kubectl --context "$TEST_CONTEXT" apply -f deploy/k3s/base/namespaces.yaml
+python3 scripts/k3s/bootstrap-lifecycle.py --context "$TEST_CONTEXT"
+kubectl --context "$TEST_CONTEXT" apply --dry-run=server -k deploy/k3s/overlays/single-node-lifecycle
+```
+
+The bootstrap reads the [static registry](base/management/registry.json). It creates missing `astro-router-state-{server}` ConfigMaps with automatic intent and empty operation history. The controller owns updates to these records. Keep them outside declarative apply and pruning so explicit stops, maintenance and accepted operations survive configuration changes. If an established record disappears, restore it from the latest verified backup with the controller quiesced. Inspect the live workload and confirm the desired state before resuming reconciliation.
+
+Run one controller replica. Its Deployment uses `Recreate` to shut down the old controller before a rollout starts its replacement. Applying a configuration change to an existing deployment must preserve the live game replica counts. Use the [lifecycle exercise](../../scripts/k3s/README.md#verify-lifecycle-on-a-test-cluster) to verify the single-node flow.
+
 ## Checker health
 
 The example workloads include the checker health wiring below. Run the [isolated Docker test](../../scripts/k3s/README.md#verify-checker-health-locally) to exercise the service contract locally.

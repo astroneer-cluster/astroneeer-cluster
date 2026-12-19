@@ -1,0 +1,19 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: astro-api
+  namespace: astro-router
+spec:
+  template:
+    spec:
+      containers:
+        - name: api
+          volumeMounts:
+            - name: control-client
+              mountPath: /tls/control
+              readOnly: true
+      volumes:
+        - name: control-client
+          secret:
+            secretName: astro-api-control-client
+            defaultMode: 0440

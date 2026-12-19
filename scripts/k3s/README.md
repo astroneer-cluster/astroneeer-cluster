@@ -54,6 +54,19 @@ For local testing, forward the Traefik Service HTTPS port to loopback using `kub
 
 With the `second` checker offline, rerun with `--second-unavailable`. The operator receives `503` from the second status path while `factory` remains available. The script reads status only. Confirm local world readiness separately with the checker and router.
 
+## Verify lifecycle on a test cluster
+
+Use the [single-controller overlay](../../deploy/k3s/README.md#single-controller-lifecycle) with dedicated test worlds. The exercise **starts and stops `factory` and restarts the router control Deployment**. Start with `factory` stopped, `second` ready and both registrations on demand. The test operator needs `kubectl` access to read the workloads and PVCs, port-forward the Traefik Service and restart the control Deployment. The test connects to the chosen context over an ephemeral loopback port.
+
+```sh
+python3 scripts/k3s/verify-lifecycle.py --context "$TEST_CONTEXT" --host astro.example.test \
+  --ca /secure/ingress-ca.crt --operator /secure/operator --viewer /secure/viewer
+```
+
+The script checks viewer denial and concurrent submission from an offline checker, waits for the operation and fresh game readiness, submits a stop and verifies the same operation after a controller restart. It checks that the first PVC retains its identity and the second server stays available. On interruption, inspect the server's operation before retrying and return `factory` to the stopped state.
+
+For live acceptance, save a known change on each test world and record the corresponding operation IDs and active save names. Check that repeating the same request returns its operation and using that key for a different action returns `409`. After stopping and restarting one game and replacing its Pod, verify its previous progress and settings, and check the second world independently. Record the actual game image, save progress and external joins separately from the simulated UDP and RCON results.
+
 ## Planned cluster operations
 
 The following scripts depend on the application manifests.
