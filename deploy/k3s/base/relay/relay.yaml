@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: astro-router-relay
+  namespace: astro-router
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: astro-router-relay
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: astro-router-relay
+    spec:
+      serviceAccountName: astro-router-relay
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: relay
+          image: astro-router:local
+          args: [relay]
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          env:
+            - name: ROUTER_REGISTRY_FILE
+              value: /etc/astro-router/registry.json
+            - name: ROUTER_RELAY_BIND_MODE
+              value: listener
+          ports:
+            - name: factory
+              containerPort: 18777
+              protocol: UDP
+            - name: second
+              containerPort: 18778
+              protocol: UDP
+          volumeMounts:
+            - name: registry
+              mountPath: /etc/astro-router
+              readOnly: true
+      volumes:
+        - name: registry
+          configMap:
+            name: astro-router-registry

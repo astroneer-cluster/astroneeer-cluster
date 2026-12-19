@@ -15,6 +15,8 @@ The cluster must support `admissionregistration.k8s.io/v1` validating admission 
 
 The planned provisioning deployment installs the `AstroneerServer` CRD, precreates the endpoint reservation ConfigMap, and binds the `astro-api` ServiceAccount to a Role in `astro-servers`. The overlays configure approved images, admission policy, storage, and preallocated ingress IPs mapped to relay listeners. `astro-api` creates the per-server resources at runtime. [Dynamic server provisioning](../../docs/SPEC.md#dynamic-server-provisioning)
 
+Use the [static UDP relay overlays](base/relay/README.md) for private two-world forwarding checks and site-specific load balancer configuration.
+
 ## HTTPS management
 
 Select either `single-node-management` or `multi-node-management` to add the [initial management transport](../../docs/SPEC.md#initial-management-transport) to its corresponding storage overlay. Both run one API Pod and one control Pod. Multi-node leader election and storage failover require separate verification. To switch storage classes, follow the [world storage migration procedure](../../docs/kubernetes-multinode.md#world-storage). The existing StatefulSet claim template is immutable.
