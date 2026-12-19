@@ -91,6 +91,9 @@ class PlayitReservationFixture(unittest.TestCase):
         self.assertEqual({slot["ipv4"] for slot in playit}, {"192.0.2.3"})
         self.assertEqual([slot["port"] for slot in playit], [35769, 35770])
         self.assertEqual(len({slot["tunnelId"] for slot in playit}), len(playit))
+        for slot in playit:
+            for field in ("originServicePort", "listenerPort", "gameServicePort"):
+                self.assertEqual(slot[field], slot["port"], field)
         for slot in self.slots:
             self.assertEqual(slot["advertisedIpv4"], slot["ipv4"])
             self.assertEqual(slot["advertisedPort"], slot["port"])
