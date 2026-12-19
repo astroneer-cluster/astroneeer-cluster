@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: checker-management
+spec:
+  template:
+    spec:
+      containers:
+        - name: checker
+          ports:
+            - name: management
+              containerPort: 8444
+          env:
+            - name: CHECKER_MANAGEMENT_LISTEN
+              value: 0.0.0.0:8444
+            - name: CHECKER_MANAGEMENT_TLS_CERT_FILE
+              value: /tls/health/tls.crt
+            - name: CHECKER_MANAGEMENT_TLS_KEY_FILE
+              value: /tls/health/tls.key
+            - name: CHECKER_MANAGEMENT_CLIENT_CA_FILE
+              value: /tls/management/client-ca.crt
+          volumeMounts:
+            - name: management-client-ca
+              mountPath: /tls/management
+              readOnly: true
+      volumes:
+        - name: management-client-ca
+          secret:
+            secretName: checker-management-client-ca
+            defaultMode: 0440

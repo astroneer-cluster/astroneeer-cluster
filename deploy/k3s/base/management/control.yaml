@@ -1,0 +1,90 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: astro-router-control
+  namespace: astro-router
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: astro-router-control
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: astro-router-control
+    spec:
+      serviceAccountName: astro-router-control
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: control
+          image: astro-router:local
+          args: [control]
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: control
+              containerPort: 8443
+          readinessProbe:
+            tcpSocket:
+              port: control
+          env:
+            - name: ROUTER_REGISTRY_FILE
+              value: /etc/astro-router/registry.json
+            - name: ROUTER_CONTROL_LISTEN
+              value: 0.0.0.0:8443
+            - name: ROUTER_CONTROL_TLS_CERT_FILE
+              value: /tls/control/tls.crt
+            - name: ROUTER_CONTROL_TLS_KEY_FILE
+              value: /tls/control/tls.key
+            - name: ROUTER_CONTROL_CLIENT_CA_FILE
+              value: /tls/control/client-ca.crt
+            - name: ROUTER_CHECKER_SERVER_CA_FILE
+              value: /tls/checker/ca.crt
+            - name: ROUTER_CHECKER_CLIENT_CERT_FILE
+              value: /tls/checker/tls.crt
+            - name: ROUTER_CHECKER_CLIENT_KEY_FILE
+              value: /tls/checker/tls.key
+          volumeMounts:
+            - name: registry
+              mountPath: /etc/astro-router
+              readOnly: true
+            - name: control
+              mountPath: /tls/control
+              readOnly: true
+            - name: checker-client
+              mountPath: /tls/checker
+              readOnly: true
+      volumes:
+        - name: registry
+          configMap:
+            name: astro-router-registry
+        - name: control
+          secret:
+            secretName: astro-router-control-tls
+            defaultMode: 0440
+        - name: checker-client
+          secret:
+            secretName: astro-router-checker-client
+            defaultMode: 0440
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: astro-router-control
+  namespace: astro-router
+spec:
+  selector:
+    app.kubernetes.io/name: astro-router-control
+  ports:
+    - name: control
+      port: 8443
+      targetPort: control

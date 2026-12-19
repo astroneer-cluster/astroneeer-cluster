@@ -28,6 +28,19 @@ sh scripts/k3s/verify-workload-access.sh <kube-context>
 
 The script checks scoped workload reads, denies unrelated writes and PVC deletion, and uses server-side dry runs to verify that the router may scale a registered workload to zero or one replica. It does not change a StatefulSet. Verify source-dependent NetworkPolicy rules and Pod readiness separately with the [checker health deployment instructions](../../deploy/k3s/README.md#checker-health).
 
+## Verify HTTPS management
+
+Run the read-only Python check against the [HTTPS management deployment](../../deploy/k3s/README.md#https-management) on an isolated cluster. Supply the operator and viewer credential files used to provision the API Secret. With both test servers running, expect distinct authorized responses for `factory` and `second`, a rejected unauthenticated request, a denied viewer request for `second`, and a missing registration.
+
+```sh
+python3 scripts/k3s/verify-management.py --host astro.example.test \
+  --ca /secure/ingress-ca.crt --operator /secure/operator --viewer /secure/viewer
+```
+
+For local testing, forward the Traefik Service HTTPS port to loopback using `kubectl --context <test-context> -n kube-system port-forward service/traefik 12743:443`. Add `--address 127.0.0.1 --port 12743` to the script command. The script verifies the certificate against the Ingress hostname.
+
+With the `second` checker offline, rerun with `--second-unavailable`. The operator receives `503` from the second status path while `factory` remains available. The script reads status only. Confirm local world readiness separately with the checker and router.
+
 ## Planned cluster operations
 
 The following scripts depend on the application manifests.

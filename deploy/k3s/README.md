@@ -15,6 +15,32 @@ The cluster must support `admissionregistration.k8s.io/v1` validating admission 
 
 The planned provisioning deployment installs the `AstroneerServer` CRD, precreates the endpoint reservation ConfigMap, and binds the `astro-api` ServiceAccount to a Role in `astro-servers`. The overlays configure approved images, admission policy, storage, and preallocated ingress IPs mapped to relay listeners. `astro-api` creates the per-server resources at runtime. [Dynamic server provisioning](../../docs/SPEC.md#dynamic-server-provisioning)
 
+## HTTPS management
+
+Select either `single-node-management` or `multi-node-management` to add the [initial management transport](../../docs/SPEC.md#initial-management-transport) to its corresponding storage overlay. Both run one API Pod and one control Pod. Multi-node leader election and storage failover require separate verification. To switch storage classes, follow the [world storage migration procedure](../../docs/kubernetes-multinode.md#world-storage). The existing StatefulSet claim template is immutable.
+
+```sh
+kubectl kustomize deploy/k3s/overlays/single-node-management
+kubectl kustomize deploy/k3s/overlays/multi-node-management
+```
+
+For first installation, choose approved API, router and checker images in place of the `:local` tags. Set the Ingress hostname in both the rule and TLS hosts list. The example uses the K3s Traefik controller in `kube-system`, the `websecure` entry point and `astro.example.test`. Verify the controller label matches the network policy. Only its Pods may reach the private API over TCP `8080`. The public ingress sends `/api` requests to this API. The control Service at `astro-router-control.astro-router.svc:8443` accepts API traffic only. [Traefik Ingress annotations](https://doc.traefik.io/traefik/reference/routing-configuration/kubernetes/ingress/)
+
+The [API configuration](base/management/config.json) grants `operator` access to both servers and `viewer` access to `factory` only. The [router registry](base/management/registry.json) uses documentation addresses and on-demand policy. Keep server IDs aligned in both files and supply the site's reserved endpoints before enabling game traffic. Both services read their configuration at startup. Changing a generated ConfigMap rolls its Deployment. Roll the affected workloads after rotating credentials.
+
+Create the two [checker health Secrets](#checker-health) and the following additional Secrets before starting workloads. Each checker serves both ports with its own Service DNS certificate. Use separate issuing CAs for the three internal **client** roles. Store only public CA certificates in the trust bundles.
+
+| Namespace | Secret | Keys and purpose |
+| --- | --- | --- |
+| `astro-servers` | `checker-management-client-ca` | `client-ca.crt` verifies API clients on checker TCP `8444`. |
+| `astro-router` | `astro-api-checker-client` | `tls.crt`, `tls.key` for checker management and `ca.crt` for checker servers. |
+| `astro-router` | `astro-router-checker-client` | `tls.crt`, `tls.key` for checker health and `ca.crt` for checker servers. |
+| `astro-router` | `astro-router-control-tls` | `tls.crt`, `tls.key` for the control Service DNS name and `client-ca.crt` for API clients of router control. |
+| `astro-router` | `astro-api-tokens` | `operator` and `viewer` each hold an independent bearer token, for example 32 random bytes encoded as hexadecimal. |
+| `astro-router` | `astro-api-ingress-tls` | Kubernetes TLS Secret containing `tls.crt` and `tls.key` for the public hostname. |
+
+On the isolated cluster, wait for both Deployments and check the [public status verification](../../scripts/k3s/README.md#verify-https-management). Confirm that API Pods can reach checker management, control Pods can reach health, and relay Pods cannot reach either listener. Verify the dedicated router control client from an API test Pod against `GET /servers/factory` and `GET /servers/second`. Check that an unrelated certificate fails the TLS handshake. Keep test credentials and in-cluster probes outside the installed manifests.
+
 ## Checker health
 
 The example workloads include the checker health wiring below. Run the [isolated Docker test](../../scripts/k3s/README.md#verify-checker-health-locally) to exercise the service contract locally.
