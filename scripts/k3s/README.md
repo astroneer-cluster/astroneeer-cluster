@@ -1,13 +1,13 @@
-# K3s 운영 스크립트
+# K3s Operations Scripts
 
-이 디렉터리는 다음 운영 스크립트의 위치입니다. 앱 매니페스트가 준비된 뒤 구현합니다.
+This directory will contain the following operations scripts once the application manifests are ready.
 
-| 파일 | 실행 범위 |
+| File | Responsibility |
 | --- | --- |
-| `bootstrap.sh` | 클러스터의 필수 구성과 스토리지 준비 상태를 확인합니다. |
-| `deploy.sh` | 지정한 컨텍스트와 오버레이로 적용할 매니페스트를 검사하고 배포합니다. |
-| `verify.sh` | API 접근 경계, 게임 준비 상태, 서버별 PVC를 확인합니다. |
-| `backup-worlds.sh` | 서버별 `Astro/Saved`를 클러스터 외부 백업 대상으로 저장합니다. |
-| `restore-worlds.sh` | 게임 서버를 정지한 상태에서 선별한 백업을 해당 서버의 PVC로 복원합니다. |
+| `bootstrap.sh` | Check cluster prerequisites and storage readiness. |
+| `deploy.sh` | Validate and apply manifests for the selected context and overlay. |
+| `verify.sh` | Check API access boundaries, game readiness, and each server's PVC. |
+| `backup-worlds.sh` | Back up each server's `Astro/Saved` directory outside the cluster. |
+| `restore-worlds.sh` | Restore a selected backup to the server's PVC while its game server is stopped. |
 
-스크립트에는 대상 컨텍스트와 서버 ID를 전달합니다. 월드 데이터는 명령 실패나 애플리케이션 스케일 다운 때 보존합니다. 복원 전에는 대상 서버와 PVC를 검증합니다.
+Pass the target context and server ID to the scripts. Preserve world data through command failures and application scale-down. Verify the target server and PVC before restoring.

@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>아스트로니어 K3s 구성도</title>
+  <title>Astroneer K3s Architecture</title>
   <style>
     :root {
       color-scheme: light;
-      font-family: "Pretendard", "Noto Sans KR", "NanumGothic", "Malgun Gothic", system-ui, sans-serif;
+      font-family: system-ui, sans-serif;
       color: #16243a;
       background: #eef3fa;
       --muted: #435773;
@@ -197,75 +197,75 @@
 <body>
   <main>
     <header>
-      <h1 id="diagram-title">아스트로니어 K3s 구성도</h1>
-      <p>관리 API는 astro-api가 인증하고, 게임 UDP는 라우터가 전달합니다. 단일 노드 배치와 멀티노드 장애 복구 경로를 함께 표시합니다.</p>
+      <h1 id="diagram-title">Astroneer K3s Architecture</h1>
+      <p>astro-api authenticates management requests and astro-router forwards game traffic over UDP. The diagram shows the single-node deployment and the failover path for a multi-node cluster.</p>
     </header>
 
     <figure class="graph" aria-labelledby="diagram-title">
       <div class="entrances">
         <div class="card">
-          <strong>운영자 · 관리 UI</strong>
-          <p class="detail">HTTPS로 <code>/api/{서버명}/…</code> 요청</p>
+          <strong>Operator or management UI</strong>
+          <p class="detail">HTTPS requests to <code>/api/{server}/…</code></p>
         </div>
         <div class="card">
-          <strong>게임 클라이언트</strong>
-          <p class="detail">서버별 수신 IP의 <code>8777/UDP</code>로 게임에 접속</p>
+          <strong>Game client</strong>
+          <p class="detail">Connects to the server's listener IP on <code>8777/UDP</code></p>
         </div>
       </div>
       <div class="entrances">
-        <div class="down gateway-label"><span aria-hidden="true">↓</span> HTTPS 인그레스 → astro-api</div>
-        <div class="down"><span aria-hidden="true">↓</span> 공개 UDP → astro-router</div>
+        <div class="down gateway-label"><span aria-hidden="true">↓</span> HTTPS ingress → astro-api</div>
+        <div class="down"><span aria-hidden="true">↓</span> Public UDP → astro-router</div>
       </div>
 
-      <section class="cluster" aria-label="단일 노드 K3s 클러스터">
-        <h2>단일 노드 K3s 클러스터</h2>
-        <section class="namespace router-namespace" aria-label="astro-api와 라우터가 공유하는 astro-router 네임스페이스">
-          <h2>라우터 네임스페이스 <code>astro-router</code></h2>
+      <section class="cluster" aria-label="Single-node K3s cluster">
+        <h2>Single-node K3s cluster</h2>
+        <section class="namespace router-namespace" aria-label="astro-router namespace shared by astro-api and astro-router">
+          <h2>Routing namespace <code>astro-router</code></h2>
           <div class="routing">
             <article class="card gateway">
               <strong>astro-api Pod</strong>
-              <p class="detail">로그인 세션 또는 토큰 검증 · 서버별 조회·조작 권한 확인</p>
-              <p class="detail">등록된 서버명으로 대상 체커를 선택하고 API 경로를 전달</p>
+              <p class="detail">Validates sessions or tokens and checks per-server read and management permissions.</p>
+              <p class="detail">Looks up the checker by registered server name and forwards the API request.</p>
             </article>
             <article class="card router">
               <strong>astro-router Pod</strong>
-              <p class="detail">로드밸런서가 전달한 내부 수신 포트로 대상 서버 선택 · 내부 체커 헬스 조회</p>
-              <p class="detail">서버 기동·정지 요청을 받아 StatefulSet을 제어</p>
+              <p class="detail">Selects the server by the internal listener port used by the load balancer and queries checker health.</p>
+              <p class="detail">Scales the StatefulSet in response to start and stop requests.</p>
             </article>
           </div>
-          <p class="control"><strong>서버 기동·정지</strong> · astro-api → 라우터의 내부 제어 API → Kubernetes API <code>StatefulSet scale 0 ↔ 1</code></p>
+          <p class="control"><strong>Server start and stop</strong> · astro-api → router control API → Kubernetes API <code>StatefulSet scale 0 ↔ 1</code></p>
         </section>
 
-        <div class="connections" aria-label="네임스페이스 간 내부 연결">
-          <p class="path api"><span aria-hidden="true">↓</span> astro-api → 서버별 내부 체커 API</p>
-          <p class="path game"><span aria-hidden="true">↓</span> astro-router → 게임 UDP 및 읽기 전용 헬스 API</p>
+        <div class="connections" aria-label="Internal connections between namespaces">
+          <p class="path api"><span aria-hidden="true">↓</span> astro-api → internal checker API for each server</p>
+          <p class="path game"><span aria-hidden="true">↓</span> astro-router → game UDP and read-only health API</p>
         </div>
 
-        <section class="namespace server-namespace" aria-label="astro-servers 네임스페이스">
-          <h2>게임 네임스페이스 <code>astro-servers</code></h2>
-          <p class="boundary-note">체커는 <strong>ClusterIP 내부 서비스</strong>로만 연결합니다. <strong>NetworkPolicy</strong>로 <code>astro-router</code> 네임스페이스의 지정된 astro-api·라우터 Pod와 필요한 포트만 허용합니다.</p>
+        <section class="namespace server-namespace" aria-label="astro-servers namespace">
+          <h2>Game server namespace <code>astro-servers</code></h2>
+          <p class="boundary-note">Checkers are reachable only through <strong>internal ClusterIP Services</strong>. <strong>NetworkPolicy</strong> allows traffic from the designated astro-api and astro-router Pods in the <code>astro-router</code> namespace on the required ports.</p>
           <div class="servers">
             <article class="server-layout" aria-labelledby="factory-server">
               <section class="pod">
                 <div class="pod-header">
                   <h3 id="factory-server"><code>factory</code></h3>
-                  <p class="detail">StatefulSet · 실행 시 Pod 1개</p>
+                  <p class="detail">StatefulSet · one Pod when running</p>
                 </div>
                 <div class="container">
-                  <strong>Astroneer 전용 서버</strong>
-                  <p class="detail">컨테이너 · 내부 <code>8777/UDP</code></p>
+                  <strong>Astroneer dedicated server</strong>
+                  <p class="detail">Container · internal <code>8777/UDP</code></p>
                 </div>
-                <p class="loopback"><span aria-hidden="true">↑</span> 체커가 공유 루프백 <code>127.0.0.1:1234</code>로 RCON 조회</p>
+                <p class="loopback"><span aria-hidden="true">↑</span> Checker queries RCON over shared loopback at <code>127.0.0.1:1234</code></p>
                 <div class="container checker">
                   <strong>Rust checker</strong>
-                  <p class="detail">컨테이너 · 클러스터 내부 전용</p>
+                  <p class="detail">Container · cluster access only</p>
                 </div>
-                <p class="checker-route"><code>/api/factory/status</code> → <code>factory-checker</code>의 <code>/status</code></p>
+                <p class="checker-route"><code>/api/factory/status</code> → <code>/status</code> on <code>factory-checker</code></p>
               </section>
-              <div class="down volume-link"><span aria-hidden="true">↓</span> 게임 서버가 <code>Astro/Saved</code>에 기록</div>
+              <div class="down volume-link"><span aria-hidden="true">↓</span> Game server writes to <code>Astro/Saved</code></div>
               <div class="card volume">
-                <strong>factory 전용 PVC</strong>
-                <p class="detail">factory 월드, 서버 설정, 게임 백업 저장</p>
+                <strong>Dedicated PVC for factory</strong>
+                <p class="detail">Stores the factory world, server settings, and game backups.</p>
               </div>
             </article>
 
@@ -273,87 +273,87 @@
               <section class="pod">
                 <div class="pod-header">
                   <h3 id="second-server"><code>second</code></h3>
-                  <p class="detail">StatefulSet · 실행 시 Pod 1개</p>
+                  <p class="detail">StatefulSet · one Pod when running</p>
                 </div>
                 <div class="container">
-                  <strong>Astroneer 전용 서버</strong>
-                  <p class="detail">컨테이너 · 내부 <code>8777/UDP</code></p>
+                  <strong>Astroneer dedicated server</strong>
+                  <p class="detail">Container · internal <code>8777/UDP</code></p>
                 </div>
-                <p class="loopback"><span aria-hidden="true">↑</span> 체커가 공유 루프백 <code>127.0.0.1:1234</code>로 RCON 조회</p>
+                <p class="loopback"><span aria-hidden="true">↑</span> Checker queries RCON over shared loopback at <code>127.0.0.1:1234</code></p>
                 <div class="container checker">
                   <strong>Rust checker</strong>
-                  <p class="detail">컨테이너 · 클러스터 내부 전용</p>
+                  <p class="detail">Container · cluster access only</p>
                 </div>
-                <p class="checker-route"><code>/api/second/players</code> → <code>second-checker</code>의 <code>/players</code></p>
+                <p class="checker-route"><code>/api/second/players</code> → <code>/players</code> on <code>second-checker</code></p>
               </section>
-              <div class="down volume-link"><span aria-hidden="true">↓</span> 게임 서버가 <code>Astro/Saved</code>에 기록</div>
+              <div class="down volume-link"><span aria-hidden="true">↓</span> Game server writes to <code>Astro/Saved</code></div>
               <div class="card volume">
-                <strong>second 전용 PVC</strong>
-                <p class="detail">second 월드, 서버 설정, 게임 백업 저장</p>
+                <strong>Dedicated PVC for second</strong>
+                <p class="detail">Stores the second world, server settings, and game backups.</p>
               </div>
             </article>
           </div>
         </section>
 
-        <div class="down to-disk"><span aria-hidden="true">↓</span> 서버별 PVC가 각자의 영구 볼륨에 연결</div>
+        <div class="down to-disk"><span aria-hidden="true">↓</span> Each server's PVC binds to its own persistent volume</div>
         <div class="card disk">
-          <strong>K3s 노드의 영구 디스크</strong>
-          <p class="detail">Pod 수가 0이어도 데이터 보존 · 재기동 시 같은 PVC 연결</p>
+          <strong>Persistent disk on the K3s node</strong>
+          <p class="detail">Data persists at zero replicas. A restarted server mounts the same PVC.</p>
         </div>
       </section>
 
       <section class="game-routes" aria-labelledby="game-routing-title">
-        <h2 id="game-routing-title">외부 포트는 두 서버 모두 8777/UDP</h2>
-        <p class="boundary-note">같은 IP를 반환하는 <code>nip.io</code> 이름은 게임 UDP에서 구별할 수 없습니다. 아래는 두 개의 수신 IP를 한 라우터 Pod로 연결하는 LAN 설계 예시입니다.</p>
+        <h2 id="game-routing-title">Both servers use public port 8777/UDP</h2>
+        <p class="boundary-note">Game UDP traffic cannot distinguish <code>nip.io</code> names that resolve to the same IP. This LAN example maps two listener IPs to one router Pod.</p>
         <div class="routing">
           <div class="card router">
             <strong>factory</strong>
             <p class="detail"><code>factory.192.168.20.37.nip.io:8777</code></p>
-            <p class="detail">로드밸런서 → 라우터 <code>:18777</code> → <code>factory-game:8777</code> → 게임 <code>:8777</code></p>
+            <p class="detail">Load balancer → router <code>:18777</code> → <code>factory-game:8777</code> → game <code>:8777</code></p>
           </div>
           <div class="card router">
             <strong>second</strong>
             <p class="detail"><code>second.192.168.20.38.nip.io:8777</code></p>
-            <p class="detail">로드밸런서 → 라우터 <code>:18778</code> → <code>second-game:8778</code> → 게임 <code>:8777</code></p>
+            <p class="detail">Load balancer → router <code>:18778</code> → <code>second-game:8778</code> → game <code>:8777</code></p>
           </div>
         </div>
       </section>
 
       <figcaption>
-        <p><strong>실제 게임 접속 검증</strong> · 위 주소는 사설망의 예시입니다. 실제 클라이언트에서 DNS 이름 입력과 접속을 시험하고, 각 서버의 PlayFab 등록 주소·포트를 확인해야 합니다.</p>
-        <p><strong>체커 배포 설계</strong> · 현재 체커는 Unix 소켓에서 동작합니다. K3s 배포에는 astro-api용 내부 API와 라우터용 읽기 전용 헬스 경로를 추가합니다. 외부에 공개하는 진입점은 astro-api의 HTTPS와 라우터의 게임 UDP입니다.</p>
+        <p><strong>Game client verification</strong> · The addresses above are private network examples. Test entering DNS names and joining from the game client, and verify the address and port each server registers with PlayFab.</p>
+        <p><strong>Checker deployment plan</strong> · The checker currently uses a Unix socket. The K3s design adds an internal API for astro-api and a read-only health endpoint for astro-router. The external entry points are astro-api HTTPS and astro-router game UDP.</p>
       </figcaption>
     </figure>
 
     <section class="game-routes" aria-labelledby="multinode-title">
-      <h2 id="multinode-title">멀티노드 Kubernetes 확장안</h2>
-      <p class="boundary-note">예시 배치입니다. astro-api는 두 노드에 분산하고, 라우터 제어는 Kubernetes Lease로 리더 하나를 선출합니다. 게임과 체커는 서버당 한 Pod로 유지합니다.</p>
+      <h2 id="multinode-title">Multi-node Kubernetes deployment</h2>
+      <p class="boundary-note">In this example, astro-api runs on two nodes, and the router uses a Kubernetes Lease to elect one controller leader. Each game server and its checker continue to share a Pod.</p>
       <div class="nodes">
         <article class="card gateway">
-          <strong>노드 A</strong>
-          <p class="detail">astro-api 복제본 · 라우터 제어 리더</p>
-          <p class="detail">factory 게임 + 체커 Pod</p>
+          <strong>Node A</strong>
+          <p class="detail">astro-api replica · router controller leader</p>
+          <p class="detail">factory game server and checker Pod</p>
         </article>
         <article class="card gateway">
-          <strong>노드 B</strong>
-          <p class="detail">astro-api 복제본 · 라우터 제어 대기</p>
-          <p class="detail">second 게임 + 체커 Pod</p>
+          <strong>Node B</strong>
+          <p class="detail">astro-api replica · standby router controller</p>
+          <p class="detail">second game server and checker Pod</p>
         </article>
         <article class="card router">
-          <strong>노드 C</strong>
-          <p class="detail">게임 UDP 릴레이 Pod</p>
-          <p class="detail">장애 시 게임 Pod 재배치 용량 확보</p>
+          <strong>Node C</strong>
+          <p class="detail">Game UDP relay Pod</p>
+          <p class="detail">Capacity to reschedule a game server Pod after a node failure</p>
         </article>
       </div>
-      <div class="down to-disk"><span aria-hidden="true">↓</span> 서버별 PVC를 통해 읽기·쓰기</div>
+      <div class="down to-disk"><span aria-hidden="true">↓</span> Each server reads and writes through its own PVC</div>
       <div class="card disk">
-        <strong>멀티노드 복제 저장소 · 예: Longhorn CSI</strong>
-        <p class="detail">factory와 second는 각각 독립된 볼륨을 사용합니다. 각 볼륨의 데이터는 여러 저장 노드에 복제합니다.</p>
+        <strong>Replicated multi-node storage, such as Longhorn CSI</strong>
+        <p class="detail">factory and second use separate volumes. Each volume replicates its data across storage nodes.</p>
       </div>
       <div class="relocation">
-        <p><strong>노드 A 장애 예시</strong> · 노드 B가 제어를 이어받습니다. 기존 노드의 볼륨 쓰기가 중지되면 노드 C가 factory PVC를 연결해 게임과 체커를 다시 실행합니다. 새 체커가 월드 준비를 확인하면 같은 주소의 <code>8777/UDP</code>로 재접속할 수 있습니다.</p>
+        <p><strong>Example failure of Node A</strong> · Node B takes over control. Once writes from Node A have been blocked, Node C mounts the factory PVC and restarts the game server and checker. Players can reconnect to the same address on <code>8777/UDP</code> after the new checker verifies that the world is ready.</p>
       </div>
-      <p class="detail">단일 노드용 <code>local-path</code> PVC는 노드에 묶입니다. 멀티노드 전환 시 월드를 백업해 복제 스토리지의 새 PVC로 옮기고, 장애 전환과 클라이언트 재접속 시간을 실제 클러스터에서 검증합니다.</p>
+      <p class="detail">A single-node <code>local-path</code> PVC is tied to its node. When moving to multiple nodes, back up the world, restore it to a new PVC backed by replicated storage, and measure failover and client reconnection times on the cluster.</p>
     </section>
   </main>
 </body>

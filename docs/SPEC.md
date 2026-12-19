@@ -1,33 +1,92 @@
-# 아스트로니어 클러스터 통합 SPEC
+# Astroneer Cluster System Specification
 
-## 서비스 배치
+## Service Deployment
 
-| 구성 요소 | 네임스페이스와 책임 |
+| Component | Namespace and responsibilities |
 | --- | --- |
-| `astro-api` | `astro-router` 네임스페이스의 별도 Pod. HTTPS 사용자 인증, 서버별 인가와 관리 API 라우팅을 담당합니다. |
-| `astro-router control` | `astro-router` 네임스페이스. 등록된 StatefulSet의 `scale`과 기동·정지, 복구를 담당합니다. |
-| `astro-router relay` | `astro-router` 네임스페이스. 게임 UDP를 내부 Service로 전달합니다. Kubernetes 리소스 변경 권한 없이 실행합니다. |
-| 게임 + `astro-checker` | `astro-servers` 네임스페이스의 서버별 StatefulSet. 실행 중인 서버는 Pod 한 개이며 전용 게임과 체커 컨테이너가 루프백을 공유합니다. |
+| `astro-api` | Separate Pod in the `astro-router` namespace. Handles HTTPS authentication, authorization, and management API routing. Provisions new game servers in `astro-servers`. |
+| `astro-router control` | Runs in the `astro-router` namespace. Installs routes for registered servers, manages the StatefulSet `scale` subresource, and handles start, stop, and recovery. |
+| `astro-router relay` | Runs in the `astro-router` namespace. Forwards game UDP traffic to internal Services. It runs without permission to modify Kubernetes resources. |
+| Game + `astro-checker` | A StatefulSet per server in the `astro-servers` namespace. When running, each server has one Pod whose dedicated game and checker containers share loopback. |
 
-관리 HTTPS는 `astro-api`로, 게임 UDP는 릴레이로 들어옵니다. 체커는 내부 `ClusterIP`로만 접근합니다. NetworkPolicy로 `astro-api`와 제어·릴레이에 필요한 연결만 허용하고, 체커는 내부 호출의 신원과 관리·읽기 권한을 각각 검증합니다. RCON은 게임 Pod 루프백의 `1234/TCP`를 사용합니다. Kubernetes RBAC는 제어 ServiceAccount에 등록된 StatefulSet의 조회·스케일에 필요한 범위만 부여합니다.
+Management HTTPS enters through `astro-api`. Game UDP enters through the relay. The checker is accessible only through an internal `ClusterIP`. A NetworkPolicy admits checker traffic from `astro-api` and the controller and game UDP from the relay. The checker verifies the caller's identity and checks management and read permissions separately. RCON uses `1234/TCP` over the game Pod's loopback interface. The controller can read registered workloads and their route reservations. Its game workload write permission covers the StatefulSet `scale` subresource.
 
-## 공통 관리 계약
+## Shared Management Contract
 
-| 공개 경로 | 내부 요청 |
+| Public route | Internal request |
 | --- | --- |
-| `GET /api/{server}/status` · `/players` · `/saves` | 해당 체커의 조회 API |
-| `POST /api/{server}/start` · `/stop` | 라우터 제어 API의 서버 기동·정지 |
-| `POST /api/{server}/actions` | 해당 체커의 정의된 RCON 작업 접수 |
-| `GET /api/{server}/operations/{id}` | 작업 소유 서비스에서 결과 조회 |
+| `POST /api/servers` | Submit a new server provisioning operation to `astro-api` |
+| `GET /api/{server}/status` · `/players` · `/saves` | Read API on the selected checker |
+| `POST /api/{server}/start` · `/stop` | Start or stop the server through the router control API |
+| `POST /api/{server}/actions` | Submit a supported RCON action to the selected checker |
+| `GET /api/{server}/operations/{id}` | Retrieve the result from the service that owns the operation |
 
-`server`에는 사전에 등록한 불변 서버 ID를 사용합니다. 관리 요청에서 경로나 원격 URL을 임의로 지정할 수 없습니다. 인증 실패는 `401`, 권한 거부는 `403`, 누락된 등록이나 작업은 `404`, 충돌은 `409`, 서비스 일시 장애는 `503`으로 구분합니다. 새 비동기 작업에는 `202`와 조회 가능한 작업 참조를 반환합니다. 동일 요청의 재접수에는 기존 작업을 반환합니다. 작업 참조는 서버와 작업 소유 서비스를 식별해야 합니다.
+Use an immutable, registered server ID for `server`. The registry includes existing operator-managed servers and servers created through the management API. Callers cannot supply arbitrary paths or remote URLs in management requests. Return `401` for authentication failures, `403` for insufficient permissions, `404` for a missing registration or operation, `409` for conflicts, and `503` for temporary service outages. Return `202` for a new asynchronous operation with a reference clients can use to retrieve it. When the same request is submitted again, return the existing operation. The reference must identify both the server and the service that owns the operation.
 
-게임 기동은 StatefulSet을 `1`로 설정한 뒤 현재 Pod에서 나온 최신 체커 `/status`를 확인합니다. `ready`, UDP 바인딩, RCON 응답과 월드 이름을 함께 검사합니다. PlayFab 등록과 실제 외부 접속은 별도 확인 항목입니다. 정지는 StatefulSet을 `0`으로 조정하며 서버의 PVC를 보존합니다. Docker나 Kubernetes가 이미 복구하는 중이면 중복 기동·재시작을 피합니다.
+To start the game, set the StatefulSet to `1` replica and check the current Pod's latest checker `/status`. Verify `ready`, the UDP binding, the RCON response, and the world name together. Check PlayFab registration and real external connections separately. To stop the game, scale the StatefulSet to `0` and retain the server's PVC. If Docker or Kubernetes is already recovering the game, avoid issuing another start or restart.
 
-## 게임 라우팅과 보관
+## Dynamic Server Provisioning
 
-- 라우터의 게임 대상은 수신 `IP:포트` 또는 로드밸런서가 이를 매핑한 라우터의 전용 수신 포트로 선택합니다. 두 다른 DNS 이름이 같은 IP와 UDP 포트를 가리키면 둘을 구별할 수 없습니다. 게임 Pod 내부 포트는 서버별 네임스페이스에서 `8777/UDP`로 유지할 수 있습니다.
-- 서버별 PVC는 게임의 `Astro/Saved`를 보관합니다. 서로 다른 세계가 하나의 볼륨을 공유하지 않습니다. StatefulSet 스케일 다운 때 PVC를 보존하고, 운영자 삭제와 백업은 별도 수명으로 관리합니다.
-- 단일 K3s의 `local-path`는 같은 노드에서 재기동할 때 사용합니다. 멀티노드는 이동 가능한 복제 CSI 볼륨을 사용하고, 이전 게임 Pod의 쓰기가 차단된 뒤 다른 노드에 볼륨을 연결합니다. 제어 리더는 Kubernetes `Lease`로 중복 실행을 방지합니다.
+This is a planned K3s and Kubernetes workflow. `astro-api` directly creates the game workload through the Kubernetes API. `astro-router control` remains responsible for route installation, first start, and later scaling. Enable provisioning after the cluster has authenticated checker HTTP, the router control and relay APIs, and an approved game image and storage profile.
 
-상세 토폴로지는 [HTML 구성도](astroneer-k3s-architecture.html), [라우팅 설계](server-routing-and-lifecycle.md), [멀티노드 운영](kubernetes-multinode.md)에 있습니다.
+### Request and Durable State
+
+- Accept `POST /api/servers` with `{"server_id":"factory"}`, a required `Idempotency-Key`, and the cluster-level `servers:create` permission. The server ID is a lowercase DNS label of 1–40 characters that starts with a letter and ends with an alphanumeric character. Reserve `servers` for collection routes. Check CSRF on cookie-authenticated requests. Reject unknown fields, including workload specs and addresses. [Kubernetes object names](https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#rfc-1035-label-names)
+- Create a namespaced `AstroneerServer` resource in `astro-servers` with `metadata.name` equal to the server ID and API version `games.astroneer-cluster.github.io/v1alpha1`. Use a structural CRD schema with a `/status` subresource. Persist the authenticated creator, request key digest, immutable template revision, operation ID, and acceptance timestamp with the initial create. Persist the stage, deadline, assigned route, and result in status. The resource is the durable registration and create operation. Use one Kubernetes create to arbitrate concurrent requests for the same server ID. [Kubernetes custom resources](https://kubernetes.io/docs/concepts/extend-kubernetes/api-extension/custom-resources/)
+- Seed the endpoint inventory with legacy assignments before enabling provisioning, and exclude all legacy IDs from create requests. Register any subsequent server through the same registry and slot reservation workflow. Reconcile each named resource by checking its server registration UID and expected fields. If an unrelated object already has the name, record the conflict and leave the object untouched.
+- Return `202 Accepted` once the registration is durable and set `Location` to `/api/{server}/operations/{id}`. The create operation uses an `api-<UUID>` ID. The same authenticated principal, server ID, and idempotency key return the original operation, with `202` while active and `200` after completion. A different create for that ID returns `409 Conflict`. The creator with current create permission can poll their own operation before the checker starts. Other callers need per-server view permission and operation authorization.
+- Expose `pending`, `running`, `succeeded`, or `failed`, with the current stage and a stable error code on terminal failure. Use `no_ingress_slot`, `resource_conflict`, `admission_denied`, `route_rejected`, or `provisioning_timeout` when the corresponding condition prevents completion. Block ordinary start and stop requests with `409` until initial provisioning succeeds. Polling reads the operation from `astro-api` even during a checker outage.
+
+### Provisioning Sequence
+
+| Stage | Completion condition |
+| --- | --- |
+| `reserve_endpoint` | Select one configured slot with a distinct ingress IPv4 address on `8777/UDP`, a dedicated relay listener port, a game Service port, and the IPv4 address to advertise through PlayFab. Record the slot against the registration UID in the precreated `astro-route-reservations` ConfigMap in `astro-servers`. Update with `resourceVersion` and retry conflicting updates after reading current reservations. Enforce one slot per registration and one registration per slot in the same update. Legacy registrations reserve their slots in the same inventory. [Kubernetes resource version and updates](https://kubernetes.io/docs/reference/using-api/api-concepts/#updates-to-existing-resources) |
+| `prepare_resources` | Create or verify the server-specific resources listed below. Record the assigned slot and a stable `routeRevision` in the registration status. Set `resourcesPrepared` once the resources have been verified. |
+| `install_route` | The router reads the prepared registration and verifies the reservation and upstream Service. Wait for `GET /servers/{id}` to return `route.state=installed` and the matching `route.revision`. The relay can send UDP only to that server. |
+| `start_server` | Submit `POST /servers/{id}/start` to router control with `route_revision` in the JSON request and a stable idempotency key derived from the provisioning operation. The router scales to one replica and completes startup after a fresh checker response for that Pod confirms the UDP binding, RCON response, and loaded world. Poll the router's `GET /operations/{id}` and mark provisioning succeeded once startup succeeds and the route is still installed. |
+
+Infrastructure configures the load balancer and relay listeners for the slot pool in advance. Each external IPv4 address on UDP `8777` maps to its slot's private relay listener. The provisioning API fills available slots without modifying the load balancer. If all slots are assigned, fail with `no_ingress_slot` without creating game resources. The game's advertised address and `8777/UDP` must match the assigned client-facing endpoint. Return that address and port in the operation. Track external client joins separately and report `external_join=unverified` until a real join is verified. [Game routing design](server-routing-and-lifecycle.md#selecting-a-server-on-the-same-game-port)
+
+### Resources in astro-servers
+
+| Resource | Contract |
+| --- | --- |
+| StatefulSet `{server}` | Create at zero replicas. Use exactly one game container and one `astro-checker` sidecar per running Pod. Use immutable selectors with the registration UID and server ID. Set `CHECKER_SERVER_ID` to the server ID. The game reads and writes its own `Astro/Saved` directory. The checker reads the relevant INI files and queries RCON over Pod loopback at `127.0.0.1:1234`. |
+| Headless Service `{server}-pods` | Defines the StatefulSet's Pod network identity through `spec.serviceName`. |
+| ClusterIP Service `{server}-game` | Exposes the server's assigned internal UDP Service port and forwards to Pod UDP `8777`. Only the relay can access it. Set `publishNotReadyAddresses: true` so that launcher network checks can reach the assigned Pod before world readiness. The API and router determine readiness from checker observations. |
+| ClusterIP Service `{server}-checker` | Exposes authenticated internal HTTP to `astro-api` and read-only health to the router controller. Use checker listener availability for Pod readiness so `/status` is observable while the world loads. The checker reports world readiness separately from the listener probe. |
+| PVC `saved-{server}-0` | Create from the StatefulSet's `saved` volume claim template when its first Pod is created. Label the claim template with the registration UID. Before scaling up, check any existing claim for that name and require the same registration UID. Use the overlay's allowed StorageClass. Set `whenScaled` and `whenDeleted` to `Retain` so the world, settings, and backups survive stop, Pod replacement, and failed provisioning. |
+| ConfigMap `{server}-config` | Records allowlisted nonsecret settings, including the advertised address and game port. Bootstrap missing settings without resetting an existing world. Keep the generated RCON password per server in its persistent settings and out of the operation response and logs. |
+
+Use the StatefulSet to enforce a single game Pod per server. Single-node K3s uses persistent local storage with node affinity. Multi-node clusters use a portable replicated CSI volume and must fence a previous writer before reattachment. The provisioning contract is the same across overlays. [Kubernetes StatefulSets and storage](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/) · [Kubernetes Services](https://kubernetes.io/docs/reference/kubernetes-api/core/service-v1/) · [Multi-node operations](kubernetes-multinode.md#world-storage)
+
+### Permissions and Admission
+
+Create a Role and RoleBinding in `astro-servers` for ServiceAccount `astro-api` in namespace `astro-router`. Use separate ServiceAccounts for `astro-api`, router control, relay, and game Pods.
+
+| Identity | Access needed for dynamic provisioning |
+| --- | --- |
+| `astro-api` | Create and read registrations, update their status, read and update the named reservations ConfigMap, and create and read the templated game StatefulSets, Services, and nonsecret ConfigMaps. Read Pods and PVCs to report progress. |
+| `astro-router control` | Read registrations, reservations, Services, StatefulSets, Pods, and PVCs in `astro-servers`. Update the `statefulsets/scale` subresource for registered servers. Read the ingress Services and EndpointSlices in `astro-router` to verify relay coverage. Authenticate to the checker with read-only health access. |
+| `astro-router relay` | Receive and acknowledge route updates through the internal router control API. Forward UDP only to its assigned game Services. |
+| Game Pod | Mount its own PVC and use the pod-local RCON connection. Skip mounting a Kubernetes API token. |
+
+Enforce the approved game Pod template and Service types with fail-closed admission policy. Pin allowed images, constrain selectors and volumes, require the designated unprivileged ServiceAccount, and deny privileged containers, host namespaces, host paths, arbitrary Secret references, and public Services from the provisioning identity. Require zero replicas at creation and limit subsequent `scale` requests to zero or one replica. Apply namespace-scoped RBAC without `cluster-admin`, Secret access, or permission to remove PVCs or change RBAC. Apply NetworkPolicy default-deny ingress and allow only the required namespace, Pod, port, and protocol combinations. Keep RCON within Pod loopback. [Kubernetes workload creation permissions](https://kubernetes.io/docs/concepts/security/rbac-good-practices/#workload-creation) · [Validating Admission Policy](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/) · [NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+
+### Recovery and Acceptance
+
+Resume active operations from cluster state after process restarts or ambiguous API responses. Use conditional writes for phase changes and re-read the resource after conflicts. Repeat create or read steps against the same names, reservation, and startup operation key. Use a bounded startup deadline that allows for Steam download, Wine initialization, and world loading. On terminal failure, record the stage and a stable error code, retain all created resources and reservations for operator recovery, and leave PVC cleanup to a separate administrative procedure. A replay returns the failed operation.
+
+- Concurrent requests for one server create one registration, one StatefulSet, and at most one Pod. Concurrent requests for two servers compete safely for the last slot.
+- Restart `astro-api` after each stage and after an ambiguous start response. Confirm that reconciliation reuses the same resources and never requests a duplicate start.
+- Confirm fresh checker and installed route are both required. Exercise placement failure, a conflicting or unbound PVC, stale checker, route rejection, and exhausted slot capacity. Verify that a failed or stopped server never sends traffic to a different world.
+- Verify the cross-namespace RoleBinding and admission denials on an isolated K3s cluster. Start and stop two servers and confirm PVC retention, `8777/UDP` routing on distinct addresses, and access to the checker only through allowed internal callers. Verify PlayFab registration and external client joins independently. For multi-node recovery, confirm that the new Pod mounts the same PVC and retains the same route after failover.
+
+## Game Routing and Storage
+
+- Select each game destination by the ingress `IP:port` or by the dedicated relay listener port to which the load balancer maps it. Distinct DNS names that resolve to the same IP and UDP port are indistinguishable. Each game Pod can keep its internal port at `8777/UDP` in its own network namespace.
+- Each server's dedicated PVC holds the game's `Astro/Saved` directory. Worlds use separate volumes. Retain PVCs when scaling StatefulSets down and manage operator-initiated volume deletion and backups independently.
+- Single-node K3s uses `local-path` for restarts on the same node. Multi-node clusters use movable, replicated CSI volumes. Fence writes from the previous game Pod before attaching the volume to another node. The controller uses a Kubernetes `Lease` to prevent duplicate execution.
+
+For detailed topology, see the [HTML architecture diagram](astroneer-k3s-architecture.html), [routing design](server-routing-and-lifecycle.md), and [multi-node operations guide](kubernetes-multinode.md).

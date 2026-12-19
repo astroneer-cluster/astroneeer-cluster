@@ -1,18 +1,18 @@
-# 아스트로니어 같은 포트 라우팅과 자동 기동 검토
+# Astroneer Shared-Port Routing and Automatic Startup
 
-`mc-router`의 **서버별 자동 기동·정지 정책**은 아스트로니어에도 적용할 수 있습니다. **모든 서버의 공개 포트를 `8777/UDP`로 통일하려면 동시에 운영할 서버마다 구분되는 목적지 IP가 필요합니다.** 같은 공인 IPv4와 같은 UDP 포트에서 도메인 이름만으로 서버를 선택하는 기능은 현재 공개 자료와 런처 소스에서 확인되지 않았습니다. [mc-router 백엔드 선택 코드](https://github.com/itzg/mc-router/blob/6db9de729ce9db0da2cfb5676f6bfedaf938964c/server/connector.go#L366-L395), [System Era 전용 서버 설정](https://blog.astroneer.space/p/astroneer-dedicated-server-details/)
+The **per-server automatic start and stop policies** from `mc-router` can apply to Astroneer. **To expose every game on `8777/UDP`, each concurrently running server needs a distinct destination IP.** The available documentation and launcher source provide no evidence that an Astroneer server can be selected by DNS name alone when multiple names share a public IPv4 address and UDP port. [mc-router backend selection](https://github.com/itzg/mc-router/blob/6db9de729ce9db0da2cfb5676f6bfedaf938964c/server/connector.go#L366-L395), [System Era dedicated server setup](https://blog.astroneer.space/p/astroneer-dedicated-server-details/)
 
-## 같은 게임 포트에서 서버 선택
+## Selecting a Server on the Same Game Port
 
-| 접속 주소 | 동시 운영 판단 |
+| Connection address | Concurrent server routing |
 | --- | --- |
-| `main.example.com:8777`과 `second.example.com:8777`이 서로 다른 공인 IPv4로 연결 | 목적지 IP별로 게임을 전달할 수 있습니다. 서버별 `PublicIP`를 각 공인 주소로 지정하고 `Engine.ini`의 `[URL] Port`는 두 서버 모두 `8777`을 사용합니다. |
-| 두 도메인이 같은 공인 IPv4와 같은 `8777`로 연결 | 일반 UDP 전달 계층에 두 도메인을 구분할 정보가 없습니다. 아스트로니어가 대상 호스트명을 첫 게임 패킷에 제공한다는 공개 근거도 확인되지 않았습니다. |
-| 같은 공인 IPv4의 `8777`과 `8778`로 연결 | 목적지 포트로 서버를 선택할 수 있습니다. 현재 `servers/` 템플릿과 설치 문서의 다중 인스턴스 구성입니다. |
+| `main.example.com:8777` and `second.example.com:8777` resolve to distinct public IPv4 addresses | Route game traffic by destination IP. Set each server's `PublicIP` to its respective public IP and keep `[URL] Port` in `Engine.ini` at `8777` for both servers. |
+| Both domains resolve to the same public IPv4 address and use port `8777` | A general UDP relay has no information to distinguish the domains. There is also no verified public evidence that Astroneer supplies the target hostname in the first game packet. |
+| Ports `8777` and `8778` share one public IPv4 address | Select the server by destination port. This is the current multi-instance setup in the `servers/` template and installation guide. |
 
-Minecraft Java의 `mc-router`는 TCP 게임 핸드셰이크에서 `ServerAddress`를 읽어 서버를 선택합니다. UDP의 IP 주소와 포트에는 사용자가 입력한 DNS 이름이 들어가지 않습니다. AstroTuxLauncher는 PlayFab의 서버를 `PublicIP:Engine.ini Port`로 조회하고, 기동 시 같은 조합에 등록된 기존 로비에 등록 해제를 요청합니다. 따라서 두 서버가 같은 공인 IP와 포트를 광고하면 패킷 전달뿐 아니라 런처 등록 단계에서도 충돌할 수 있습니다. [UDP 명세](https://datatracker.ietf.org/doc/html/rfc768), [PlayFab 조회 코드](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/playfab.py#L84-L102), [런처 등록 해제 코드](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/dedicatedserver.py#L1262-L1293)
+Minecraft Java's `mc-router` reads `ServerAddress` from the TCP game handshake to choose a server. UDP IP and port information does not include the DNS name the player entered. AstroTuxLauncher looks up servers in PlayFab by `PublicIP:Engine.ini Port`. On startup it requests deregistration of existing lobbies registered with that same pair. If two servers advertise the same public IP and port, they can conflict both during packet delivery and during launcher registration. [UDP specification](https://datatracker.ietf.org/doc/html/rfc768), [PlayFab lookup code](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/playfab.py#L84-L102), [Launcher deregistration code](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/dedicatedserver.py#L1262-L1293)
 
-호스트에 구분된 수신 IP가 있으면 Docker의 주소 지정 포트 게시로 전달할 수 있습니다. 아래는 서버별 Compose 파일에서 기존 `ports`를 교체하는 예시입니다. 각 서버의 `.env`에 서로 다른 호스트 수신 IP를 지정합니다. NAT 환경에서는 공인 IP별 전달 규칙이 서로 다른 호스트 수신 IP로 이어져야 합니다. 게임에 광고하는 `PublicIP`는 외부에서 접속할 공인 주소를 사용합니다. [Docker 포트 게시](https://docs.docker.com/engine/network/port-publishing/)
+When the host has distinct ingress IPs, publish Docker ports on specific addresses. The following example replaces `ports` in each server's Compose file. Set a distinct host bind IP in each server's `.env`. Behind NAT, each public IP must forward to a distinct host bind IP. Set the advertised game `PublicIP` to the public address external clients will use. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
 
 ```yaml
 services:
@@ -24,71 +24,71 @@ services:
         host_ip: "${ASTRONEER_BIND_IP:?set the host bind IP}"
 ```
 
-### `nip.io` 이름과 단일 공개 포트
+### `nip.io` Names and a Single Public Port
 
-DNS 조회에서 `factory.192.168.20.37.nip.io`와 `second.192.168.20.37.nip.io`는 모두 `192.168.20.37`을 반환했습니다. 두 주소에 `:8777`을 붙이면 목적지가 동일합니다. HTTPS 관리 서비스 `astro-api`는 요청의 호스트명이나 `/api/{서버명}/…` 경로를 읽을 수 있습니다. 게임 UDP 수신기는 `nip.io`에 요청한 이름을 받지 않으므로, 현재 확인된 아스트로니어 접속 방식에서는 같은 IP와 포트를 사용하는 두 이름을 게임 서버 선택 키로 쓸 수 없습니다. [nip.io DNS 동작](https://nip.io/), [UDP 명세](https://datatracker.ietf.org/doc/html/rfc768), [System Era 서버 접속 주소 안내](https://blog.astroneer.space/p/astroneer-dedicated-server-details/)
+DNS queries returned `192.168.20.37` for both `factory.192.168.20.37.nip.io` and `second.192.168.20.37.nip.io`. With `:8777` appended, both addresses have the same destination. The HTTPS management service `astro-api` can read the request hostname or the `/api/{server}/…` path. The game UDP receiver never receives the name queried through `nip.io`, so the observed Astroneer connection behavior cannot use two names sharing an IP and port as game server selection keys. [nip.io DNS behavior](https://nip.io/), [UDP specification](https://datatracker.ietf.org/doc/html/rfc768), [System Era server connection addresses](https://blog.astroneer.space/p/astroneer-dedicated-server-details/)
 
-클라이언트 접속 포트를 `8777/UDP`로 고정하려면 **서버별 수신 IP**를 배정합니다. K3s에서 MetalLB처럼 서로 다른 수신 IP를 할당하는 로드밸런서를 사용하면 두 `LoadBalancer` 서비스가 같은 라우터 Pod를 선택하면서 서로 다른 수신 포트로 전달할 수 있습니다. 라우터는 자신이 받은 포트로 하위 서버를 선택합니다. 아래 주소와 포트는 설계 예시입니다. `.37`과 `.38`은 DNS 해석만 검증했으며, 배포할 때는 해당 네트워크에서 실제로 사용할 수 있는 두 주소를 예약합니다. [MetalLB 서비스별 IP 할당](https://metallb.io/usage/#requesting-specific-ips), [Kubernetes Service 포트 매핑](https://kubernetes.io/docs/concepts/services-networking/service/#defining-a-service)
+To keep the client-facing port at `8777/UDP`, **assign an ingress IP per server**. With a K3s load balancer such as MetalLB assigning distinct ingress IPs, two `LoadBalancer` Services can select the same router Pod and forward traffic to different listener ports. The router chooses the downstream game server by the listener port. The addresses and ports below are design examples. Only DNS resolution was verified for `.37` and `.38`. Reserve two usable addresses on the deployment network. [MetalLB per-Service IP assignment](https://metallb.io/usage/#requesting-specific-ips), [Kubernetes Service port mapping](https://kubernetes.io/docs/concepts/services-networking/service/#defining-a-service)
 
-| LAN 접속 예시 | 라우터 Pod의 수신 포트 | 하위 게임 서비스 | 게임 Pod 수신 |
+| Example LAN address | Router Pod listener | Downstream game Service | Game Pod listener |
 | --- | --- | --- | --- |
 | `factory.192.168.20.37.nip.io:8777` | `18777/UDP` | `factory-game.astro-servers.svc:8777/UDP` | `8777/UDP` |
 | `second.192.168.20.38.nip.io:8777` | `18778/UDP` | `second-game.astro-servers.svc:8778/UDP` | `8777/UDP` |
 
-두 게임 Pod는 `Engine.ini`에서 `8777`을 유지합니다. 내부 포트 `8778`은 `second-game` 서비스의 `port`이며 `targetPort`로 게임 Pod의 `8777`에 연결됩니다. AstroTuxLauncher가 PlayFab 조회에 `PublicIP:Engine.ini Port`를 사용하므로 내부 서비스 포트는 게임이 광고하는 포트로 사용하지 않습니다. 실제 배포에서는 각각의 외부 접속 `IP:8777`이 PlayFab에 등록되는지 확인합니다. 사설 IP에서 DNS 조회가 성공했다는 결과는 공식 클라이언트가 DNS 이름을 입력받고 해당 서버에 입장한다는 확인과는 별개입니다. [AstroTuxLauncher 등록 흐름](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/dedicatedserver.py#L762-L846)
+Both game Pods keep `8777` in `Engine.ini`. The internal port `8778` is the `second-game` Service's `port` and maps to the game Pod's `8777` through `targetPort`. AstroTuxLauncher queries PlayFab using `PublicIP:Engine.ini Port`, so the game advertises the port in its own configuration. During deployment, verify that each external `IP:8777` connection address is registered with PlayFab. Successful DNS resolution for private IPs verifies only DNS. Entering the DNS name in the official client and joining the server still needs testing. [AstroTuxLauncher registration flow](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/dedicatedserver.py#L762-L846)
 
-루프백 모의 시험에서는 서로 다른 IP의 같은 UDP 포트를 받아 서로 다른 라우터 수신 포트와 두 백엔드에 순서대로 전달했습니다. 양쪽 클라이언트가 각각 올바른 백엔드의 응답을 원래 접속한 IP와 포트에서 받았습니다.
+In a simulated loopback test, the same UDP port on distinct IPs forwarded traffic through different router listener ports to two separate backends. Each client received the correct backend's response from the same IP and port it had contacted.
 
-## 자동 기동과 복구 규칙
+## Automatic Startup and Recovery Rules
 
-`mc-router`는 Docker 상태를 보고 정지된 컨테이너를 시작한 뒤 TCP 연결을 반복해 백엔드가 열릴 때까지 기다립니다. 서버별 설정으로 유휴 종료도 지정할 수 있습니다. 아스트로니어 구성에서는 호스트 관리 서비스가 Compose 프로젝트를 기동하고, 준비 상태는 서버별 Rust 체커가 확인합니다. [mc-router Docker 기동·정지 코드](https://github.com/itzg/mc-router/blob/6db9de729ce9db0da2cfb5676f6bfedaf938964c/server/docker.go#L102-L193), [Compose 시작 순서](https://docs.docker.com/compose/how-tos/startup-order/)
+`mc-router` checks Docker state, starts stopped containers, and retries TCP connections until the backend accepts them. It also supports a per-server idle shutdown policy. In the Astroneer setup, a host management service starts Compose projects, and a dedicated Rust checker verifies each server's readiness. [mc-router Docker start and stop code](https://github.com/itzg/mc-router/blob/6db9de729ce9db0da2cfb5676f6bfedaf938964c/server/docker.go#L102-L193), [Compose startup order](https://docs.docker.com/compose/how-tos/startup-order/)
 
 ```mermaid
 flowchart LR
-    Player["아스트로니어 클라이언트"]
-    Admin["관리 화면 또는 시작 API"]
-    Supervisor["호스트 관리 서비스<br/>등록된 Compose 프로젝트 기동"]
-    A["main 게임 + checker"]
-    B["second 게임 + checker"]
+    Player["Astroneer client"]
+    Admin["Management UI or start API"]
+    Supervisor["Host management service<br/>Starts registered Compose projects"]
+    A["Main game + checker"]
+    B["Second game + checker"]
 
-    Player -->|"공인 IP A · 8777/UDP"| A
-    Player -->|"공인 IP B · 8777/UDP"| B
-    Admin -->|"인증된 서버 시작 요청"| Supervisor
-    Supervisor -->|"Compose 시작 · 정지"| A
-    Supervisor -->|"Compose 시작 · 정지"| B
-    A -->|"checker.sock · UDP 바인딩과 RCON 응답"| Supervisor
-    B -->|"checker.sock · UDP 바인딩과 RCON 응답"| Supervisor
+    Player -->|"Public IP A · 8777/UDP"| A
+    Player -->|"Public IP B · 8777/UDP"| B
+    Admin -->|"Authenticated start request"| Supervisor
+    Supervisor -->|"Compose start and stop"| A
+    Supervisor -->|"Compose start and stop"| B
+    A -->|"checker.sock · UDP binding and RCON response"| Supervisor
+    B -->|"checker.sock · UDP binding and RCON response"| Supervisor
 ```
 
-호스트 관리 서비스는 게임 컨테이너가 모두 내려가도 실행합니다. 등록된 서버 ID를 고정된 경로와 Compose 프로젝트에 연결하고, 서버마다 실행 중인 기동 작업을 하나로 합칩니다. 체커 자체에는 Docker 제어 권한이 필요 없습니다. 시작 요청은 우선 인증된 관리 API 또는 상시 실행 정책에서 받습니다.
+The host management service runs even when every game container is down. Map each registered server ID to a fixed path and Compose project, and merge concurrent start requests for the same server into a single operation. Run the checker without Docker control privileges. Initially, accept start requests from the authenticated management API or the always-on policy.
 
-| 관측한 상태 | 관리 서비스의 동작 |
+| Observed state | Management service behavior |
 | --- | --- |
-| 의도적으로 정지 또는 점검 모드 | 정지 상태를 유지합니다. 명시적 시작 요청이 들어오면 점검 정책을 확인합니다. |
-| 실행이 필요한 서버가 정지됨 | 등록된 프로젝트에서 `astroneer`와 `checker`를 함께 기동하고 `starting`으로 표시합니다. 같은 서버에 중복 요청이 와도 진행 중인 작업을 반환합니다. |
-| Docker가 이미 `restarting` | Docker의 복구를 기다립니다. 관리 서비스에서 같은 컨테이너에 재시작을 중복 요청하지 않습니다. |
-| 컨테이너는 시작됐고 체커가 준비 중 | Steam 설치·업데이트, Wine 기동, 첫 월드 로드를 포함한 부팅 기한을 적용합니다. 기한 안에는 다시 기동하지 않습니다. |
-| 체커 소켓에 연결할 수 없거나 검사 시각이 오래됨 | Docker에서 게임과 체커 상태를 각각 조회합니다. 게임이 실행 중이면 체커 연결을 우선 복구합니다. 게임이 내려가 있고 정책상 실행이 필요하면 두 서비스를 기동합니다. |
-| 체커가 연속 실패 후 `degraded`를 보고함 | Docker가 실행 중인 경우에도 장애로 표시합니다. 자동 재시작을 허용한 서버에 한해 기동 유예, 실패 원인, 최근 복구 시도를 확인한 뒤 간격과 횟수를 제한해 재시작합니다. 외부 접속 실패만 관측되면 포트 전달과 등록 상태를 확인합니다. |
-| 최신 체커 검사가 성공함 | 로컬에서 준비된 상태로 표시합니다. PlayFab 등록과 외부 클라이언트의 월드 진입은 별도로 확인합니다. |
+| Intentionally stopped or in maintenance mode | Keep the server stopped. Check the maintenance policy on an explicit start request. |
+| A server that should be running is stopped | Start `astroneer` and `checker` together in the registered project and report `starting`. Return the in-flight operation for duplicate requests to the same server. |
+| Docker is already `restarting` | Wait for Docker to recover the container and let its existing restart complete. |
+| The containers have started and the checker is waiting for readiness | Use a startup deadline that allows for Steam installation or updates, Wine startup, and the first world load. Wait until the deadline before attempting another start. |
+| The checker socket is unreachable or the check timestamp is stale | Check the game and checker states in Docker separately. If the game is running, restore the checker connection first. If the game is down and the policy requires it to run, start both services. |
+| The checker reports `degraded` after consecutive failures | Report a failure even if Docker says the game is running. Restart only servers configured for automatic restart. Check the startup grace period, failure cause, and recent recovery attempts first, and limit restart frequency and attempts. If only external connections fail, check port forwarding and registration. |
+| The latest checker probe succeeds | Mark the server locally ready. Verify PlayFab registration and external client world joins separately. |
 
-체커의 `/readyz`는 연속 실패 한두 번 동안 이전의 `ready`를 유지합니다. 기동 완료 판정에는 `/status`의 기동 이후 `local.checked_at`, `local.state=ready`, `local.udp_bound=true`, `local.rcon_responded=true`를 함께 사용합니다. 첫 정상 응답에서 `world.name`이 아직 비어 있으면 월드가 로드될 때까지 기다립니다. 관리 명령에서 대기열이나 최근 상태 변경이 검사를 늦출 수 있으므로 오래된 스냅샷을 성공 근거로 쓰지 않습니다. [현재 체커 상태 판정](../../astro-checker/src/monitor.rs), [Docker 재시작 정책](https://docs.docker.com/engine/containers/start-containers-automatically/)
+The checker's `/readyz` retains the previous `ready` state during the first one or two consecutive failures. To declare startup complete, use the checker's `/status` and require a `local.checked_at` after startup, `local.state=ready`, `local.udp_bound=true`, and `local.rcon_responded=true`. If the first successful response still has an empty `world.name`, wait for the world to load. Queued commands or recent state changes may delay checks, so require a fresh snapshot. [Current checker status evaluation](../../astro-checker/src/monitor.rs), [Docker restart policies](https://docs.docker.com/engine/containers/start-containers-automatically/)
 
-## 접속 시 기동과 유휴 종료
+## Startup on Connect and Idle Shutdown
 
-- **게임 접속으로 기동**. 꺼진 서버의 등록 정보만으로 게임 클라이언트가 첫 UDP 패킷을 보내는지 실제 Steam 클라이언트에서 확인해야 합니다. 런처는 게임 프로세스를 시작한 뒤 새 PlayFab 등록을 기다립니다. 등록이 없을 때 클라이언트가 패킷을 보내지 않으면 UDP 수신기를 배치해도 기동 요청을 받지 못합니다. [런처의 서버 등록 흐름](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/dedicatedserver.py#L767-L846)
-- **UDP 라우터가 기동 요청을 받는 구성**. 첫 패킷이 도착하는 조건을 확인하면 라우터가 공개 `IP:포트`를 계속 소유하고, 게임은 내부 엔드포인트에서 수신하도록 구성할 수 있습니다. 같은 호스트 주소를 게임 컨테이너도 게시하면 바인딩이 충돌합니다. 라우터는 대상 서버별로 기동 요청을 합치고 발신원 및 서버별 요청 빈도를 제한합니다. 백엔드 준비 전에는 데이터그램을 적재하지 않고 클라이언트의 재시도를 기다리는 방식부터 시험합니다. 서로 다른 공개 엔드포인트에서 송신·응답 주소, 런처의 UDP 검사, PlayFab 등록을 확인해야 합니다. Minecraft의 대기 메시지와 로그인 유지 기능은 Java 프로토콜을 사용합니다. [mc-router의 기동 대기 동작](https://github.com/itzg/mc-router/blob/6db9de729ce9db0da2cfb5676f6bfedaf938964c/README.md#docker-auto-scale-updown), [AstroTuxLauncher 시작 전 네트워크 검사](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/AstroTuxLauncher.py#L461-L499)
-- **유휴 종료**. 기본값은 꺼두고, 활성화한 서버에 한해 체커의 최신 `GET /players`가 연속으로 빈 배열일 때 유휴 시간을 셉니다. 조회 실패와 새 기동 요청은 유휴 타이머를 초기화합니다. 종료 직전에 접속자와 관리 명령 진행 여부를 다시 확인합니다. 마지막 조회와 종료 사이에 새 접속이 들어오는 경우를 제어하려면 라우터에서 접속 유입을 일시 중지할 수 있어야 합니다. 운영 반영 전 Compose의 정상 종료에서 저장 파일 갱신과 재기동 후 월드 복구를 확인합니다. RCON `shutdown_server`의 성공은 RCON이 닫혔음을 뜻하므로, 컨테이너의 의도적인 정지는 Compose에서 관리합니다. [체커 관리 API](rcon-reference.md#체커-rcon-api)
+- **Starting on a game connection.** Use a real Steam client to verify whether it sends the first UDP packet using only the registration information for a stopped server. The launcher starts the game process and then waits for a new PlayFab registration. If the client sends no packets without registration, a UDP listener cannot receive a wake-up request. [Launcher server registration flow](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/dedicatedserver.py#L767-L846)
+- **Having the UDP router accept startup requests.** Once tests establish when the first packet arrives, the router can keep exclusive control of the public `IP:port` while the game listens on an internal endpoint. Publishing the same host address from the game container would cause a bind conflict. Combine start requests per target server and rate-limit by source and server. Begin by testing whether client retries can connect once the backend is ready while the router discards datagrams received during startup. Across distinct public endpoints, verify source and response addresses, the launcher's UDP check, and PlayFab registration. Minecraft's waiting message and login persistence use the Java protocol. [mc-router behavior during startup](https://github.com/itzg/mc-router/blob/6db9de729ce9db0da2cfb5676f6bfedaf938964c/README.md#docker-auto-scale-updown), [AstroTuxLauncher startup network check](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/AstroTuxLauncher.py#L461-L499)
+- **Idle shutdown.** Disable this by default. On servers where it is enabled, count idle time only while successive fresh checker `GET /players` responses return an empty array. Reset the timer when a query fails or a new start request arrives. Recheck players and in-flight management commands immediately before stopping. The router must be able to pause new incoming connections to handle players joining between the final check and shutdown. Before production use, verify that a graceful Compose stop updates the save files and that a restart restores the world. A successful RCON `shutdown_server` operation means the RCON connection closed. Compose manages intentional container stops. [Checker management API](rcon-reference.md#checker-rcon-api)
 
-## 검증 결과와 남은 시험
+## Verification Results and Remaining Tests
 
-| 점검 항목 | 결과 |
+| Check | Result |
 | --- | --- |
-| 서로 다른 IP의 동일 UDP 포트 | Docker에서 두 루프백 IP의 같은 호스트 UDP 포트를 각각 다른 모의 게임 컨테이너의 `8777/UDP`에 게시했습니다. 두 주소가 각기 다른 서버 응답을 반환했고, 응답 출발지도 클라이언트가 사용한 주소와 일치했습니다. |
-| 게임이 실행 중인 상태에서 RCON만 중단 | 모의 게임과 현재 Rust 체커를 Compose로 실행했습니다. 첫 실패에서 `rcon_responded=false`와 `/readyz 200`이 함께 관측됐고, 세 번째 실패에서 `degraded`와 `503`이 관측됐습니다. 그동안 게임 컨테이너는 계속 실행 중이었습니다. |
-| 서버와 체커 동시 정지·재기동 | 두 서비스가 정지되면 체커 HTTP에 연결할 수 없었고, Compose에서 둘을 다시 기동한 뒤 정상 검사 결과를 받았습니다. |
-| 두 공인 IP의 실제 접속 및 라우터를 통한 기동 | 두 게임을 `8777/UDP`로 PlayFab에 각각 등록하고 외부 Steam 클라이언트가 올바른 월드에 입장하는 시험이 남아 있습니다. 등록 전 첫 UDP 패킷이 도착하는지와 기동 후 재시도 동작도 여기서 확인합니다. |
+| Same UDP port on distinct IPs | Docker published the same host UDP port on two loopback IPs, each to a separate mock game container on `8777/UDP`. Each address returned a different server's response, and the source matched the address used by the client. |
+| RCON interruption while the game runs | Ran a mock game and the current Rust checker in Compose. The first failure showed both `rcon_responded=false` and `/readyz 200`. The third showed `degraded` and `503`. The game container stayed running throughout. |
+| Game and checker stop and restart together | The checker's HTTP endpoint became unreachable when both services stopped. After restarting both with Compose, the checker returned a successful probe result. |
+| Real connections on two public IPs and router-triggered startup | Still to verify that both games register with PlayFab on `8777/UDP` and an external Steam client joins the correct world. The test must also determine whether the first UDP packet arrives before registration and whether the client retries after startup. |
 
-첫 구현 범위는 호스트 관리 서비스의 **정지 서버 시작, 상시 실행 서버 복구, 체커 기반 준비 판정**입니다. 공개 포트는 지금처럼 `8777/8778`로 운영하거나 공인 IP가 두 개면 `8777/8777`을 적용할 수 있습니다. 클라이언트 패킷을 계기로 기동하는 UDP 라우터와 유휴 종료는 실제 접속 검증 후 추가할 항목입니다.
+The first implementation covers **starting stopped servers, recovering always-on servers, and checking readiness** through the host management service and the checker. The public ports can remain `8777/8778`, or use `8777/8777` with two public IPs. UDP-triggered startup and idle shutdown are planned after verification with real client connections.
 
-Rust 모듈, 관리 API, 구현 순서와 완료 기준은 [astro-router 개발 계획](astro-router-development-plan.md)에 정리했습니다.
+See the [astro-router development plan](astro-router-development-plan.md) for Rust modules, management APIs, implementation order, and acceptance criteria.

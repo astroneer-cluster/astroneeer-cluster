@@ -1,23 +1,24 @@
-# 아스트로니어 클러스터 통합 PRD
+# Astroneer Cluster Product Requirements
 
-## 목표
+## Goal
 
-하나의 관리 API에서 여러 아스트로니어 서버의 상태를 조회하고 기동·정지할 수 있게 합니다. 각 게임의 월드와 설정은 개별 저장소에 보관합니다. 단일 노드 K3s로 시작하고, 멀티노드 Kubernetes에서 장애 복구가 가능하도록 같은 서버 모델과 API 계약을 유지합니다.
+Provide one management API to provision, monitor, start, and stop multiple Astroneer servers. Store each server's world and settings on a dedicated volume. Start with single-node K3s and retain the same server model and API contracts when adding failure recovery on multi-node Kubernetes.
 
-## 사용자와 주요 흐름
+## Users and Workflows
 
-- **운영자**는 인증 후 서버 목록과 준비 상태를 조회하고, 선택한 서버를 기동·정지하거나 RCON 관리 작업을 요청합니다.
-- **조회 사용자**는 권한이 있는 서버의 상태, 접속자, 저장 목록을 조회합니다.
-- **플레이어**는 해당 서버에 배정된 게임 UDP 주소로 접속합니다. 정지 서버의 접속 기반 기동은 실제 클라이언트의 첫 패킷 동작을 검증한 뒤 도입합니다.
+- **Operators** authenticate, list servers and view their readiness, start or stop a selected server, and request RCON operations. Operators with cluster-level create permission can provision new servers and track the result.
+- **Read-only users** can view status, connected players, and saved games for servers they are authorized to access.
+- **Players** connect to the game UDP address assigned to their server. Starting a stopped server on connection depends on verifying how real clients send their first packets.
 
-## 범위와 수용 기준
+## Scope and Acceptance Criteria
 
-| ID | 요구사항 | 수용 기준 |
+| ID | Requirement | Acceptance criteria |
 | --- | --- | --- |
-| P-1 | 인증된 서버별 관리 API | `/api/{서버명}/…` 요청은 등록된 해당 서버에만 전달됩니다. 미인증 및 권한이 없는 요청을 구분해 거부합니다. |
-| P-2 | 서버 기동·정지와 준비 판정 | 정지된 서버를 올리면 게임과 체커가 한 Pod에서 실행되고, 새 체커 검사에서 월드 준비가 확인된 뒤 사용 가능으로 표시됩니다. 명시적 정지 상태는 제어 서비스 재기동 후에도 유지됩니다. |
-| P-3 | 월드와 설정의 영구 보관 | 두 서버가 PVC를 각각 사용합니다. 한 서버를 `0 → 1`로 전환하거나 Pod를 교체한 뒤 이전 월드와 설정이 복원되며 다른 서버 데이터에 영향을 주지 않습니다. |
-| P-4 | 게임 트래픽 라우팅 | 공인 또는 테스트 수신 IP가 서버별로 있으면 각 주소에 같은 `8777/UDP`를 씁니다. 하나의 IP를 공유하면 포트가 서버를 구분합니다. 실제 게임에 접속해 각 월드를 확인합니다. |
-| P-5 | 멀티노드 장애 복구 | 복제 스토리지를 사용하는 클러스터에서 게임 노드 장애 후 동일 PVC를 다른 노드에 연결합니다. 제어 리더가 바뀌어도 중복 기동하지 않고, 클라이언트가 같은 주소로 재접속합니다. |
+| P-1 | Authenticated per-server management API | Requests to `/api/{server}/…` reach only the registered server identified by the path. Authentication failures and insufficient permissions receive distinct responses. |
+| P-2 | Server start, stop, and readiness | A start request launches the game and checker in one Pod. The server becomes available after a fresh checker probe confirms the world is ready. An explicit stop persists across control service restarts. |
+| P-3 | Durable world and settings storage | Two servers use separate PVCs. Scaling one server from `0 → 1` or replacing its Pod restores its previous world and settings and preserves the other server's data. |
+| P-4 | Game traffic routing | When each server has a public or test ingress IP, each address uses `8777/UDP`. Servers sharing an IP use distinct ports. Connect with the game client to verify that each address reaches the correct world. |
+| P-5 | Multi-node failure recovery | On a cluster using replicated storage, move the same PVC to another node after the game node fails. A control leader change does not start duplicate instances, and clients reconnect at the same address. |
+| P-6 | Provision a new game server through `astro-api` | An authorized request puts a game and checker in one StatefulSet Pod in `astro-servers` with its own PVC and a reserved `8777/UDP` endpoint. Retry safely across API restarts. Complete the operation after the router installs the route and the checker confirms the world is ready. |
 
-첫 구현은 P-1부터 P-3까지를 연결합니다. P-4는 모의 UDP와 Steam 클라이언트 접속 후 검증하고 P-5는 실제 노드 장애와 외부 백업 복원을 시험합니다. 첫 릴리스의 자동 기동은 인증된 요청과 상시 실행 정책에서 시작합니다.
+The first implementation covers P-1 through P-3 end to end. Verify P-4 with simulated UDP traffic and a Steam client connection. Verify P-5 with an actual node failure and a restore from an external backup. In the first release, servers start through authenticated requests or the always-on policy. Implement P-6 after the lifecycle and UDP route contracts are verified. [Dynamic server provisioning](SPEC.md#dynamic-server-provisioning)

@@ -1,100 +1,100 @@
-# 아스트로니어 관리 웹 설계
+# Astroneer Web Management Design
 
-서버별 `checker` 컨테이너에 Rust 웹 서버를 함께 띄우고, 브라우저에서는 하나의 관리 URL로 접속합니다. **조회와 제어는 HTTP JSON API, 상태와 작업 결과는 SSE(Server-Sent Events)**를 사용합니다. 웹 서버는 `axum`, 게임 상태 수집과 명령 실행은 같은 프로세스의 `tokio` 작업으로 구성합니다. [Axum SSE](https://docs.rs/axum/latest/axum/response/sse/), [브라우저 EventSource](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events)
+Each server's `checker` container also runs a Rust web server. A single management URL serves browsers. **The HTTP JSON API handles reads and commands. Server-Sent Events (SSE) deliver status and operation results.** The web server uses `axum`, and separate `tokio` tasks in the same process collect game status and execute commands. [Axum SSE](https://docs.rs/axum/latest/axum/response/sse/), [Browser EventSource](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events)
 
-정지된 서버의 자동 기동, 체커 기반 준비 판정과 같은 UDP 포트의 게임 라우팅은 [라우팅과 자동 기동 검토](server-routing-and-lifecycle.md)에 정리했습니다.
+The [routing and automatic startup design](server-routing-and-lifecycle.md) covers starting stopped servers automatically, checking readiness through the checker, and routing game traffic on a shared UDP port.
 
-## 배치 구조
+## Deployment Topology
 
 ```mermaid
 flowchart LR
-    Browser["관리 브라우저"] <-->|"HTTPS · JSON API · SSE"| Gateway["관리 게이트웨이 · Caddy<br/>인증 · UI 제공 · 서버별 라우팅"]
-    Player["게임 클라이언트"]
+    Browser["Management browser"] <-->|"HTTPS · JSON API · SSE"| Gateway["Management gateway · Caddy<br/>Authentication · UI · Per-server routing"]
+    Player["Game client"]
 
     subgraph Main["servers/astroneer-main"]
         Checker1["Rust checker + Axum"]
         Astro1["Astroneer"]
-        Checker1 -->|"공유 루프백 · RCON 1234/TCP"| Astro1
+        Checker1 -->|"Shared loopback · RCON 1234/TCP"| Astro1
     end
 
     subgraph Second["servers/astroneer-second"]
         Checker2["Rust checker + Axum"]
         Astro2["Astroneer"]
-        Checker2 -->|"공유 루프백 · RCON 1234/TCP"| Astro2
+        Checker2 -->|"Shared loopback · RCON 1234/TCP"| Astro2
     end
 
-    Gateway <-->|"HTTP · Unix 소켓 main"| Checker1
-    Gateway <-->|"HTTP · Unix 소켓 second"| Checker2
+    Gateway <-->|"HTTP · main Unix socket"| Checker1
+    Gateway <-->|"HTTP · second Unix socket"| Checker2
     Player -->|"8777/UDP"| Astro1
     Player -->|"8778/UDP"| Astro2
 ```
 
-- **게임 서버와 체커**. 각 인스턴스의 `checker`는 기존 [네트워크 설계](server-healthcheck.md#rust-체커-배치-구조)대로 `network_mode: "service:astroneer"`를 사용합니다. RCON은 공유 루프백에서 접근합니다. 체커는 자기 서버의 INI 디렉터리를 읽기 전용으로 마운트합니다. [Docker Compose 네트워크 모드](https://docs.docker.com/compose/how-tos/networking/#change-the-network-mode)
-- **체커 웹 서버**. Axum은 TCP 관리 포트를 열지 않고 Unix 도메인 소켓에서 HTTP를 받습니다. 예를 들어 호스트의 `servers/astroneer-main/run/checker.sock`을 해당 체커가 만들고, 게이트웨이는 그 `run` 디렉터리만 읽기 전용으로 마운트합니다. 체커와 게이트웨이가 필요한 소켓에만 접근할 수 있도록 디렉터리와 소켓 권한을 설정합니다. Docker 헬스체크도 같은 소켓의 `/readyz`를 사용합니다. 소켓이 들어 있는 디렉터리를 마운트하면 체커 재시작 때 만들어진 새 소켓에 연결할 수 있습니다. [Axum UnixListener 지원](https://docs.rs/axum/latest/axum/serve/trait.Listener.html), [Caddy Unix 소켓 업스트림](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#upstream-addresses)
-- **공용 게이트웨이**. Caddy가 한 HTTPS 주소에서 관리자 UI를 제공하고 인증을 처리합니다. `/api/v1/servers/astroneer-main/`과 `/api/v1/servers/astroneer-second/`를 운영자가 등록한 각 소켓으로 전달합니다. 서버 목록도 이 등록 정보를 기준으로 표시해 한 체커가 중단돼도 다른 서버는 관리할 수 있습니다. 브라우저 요청에서 받은 서버 ID로 파일 경로를 조합하지 않고 등록된 경로만 사용합니다. [Caddy 인증 연동](https://caddyserver.com/docs/caddyfile/directives/forward_auth)
+- **Game server and checker.** Each instance's `checker` uses `network_mode: "service:astroneer"` as described in the [network design](server-healthcheck.md#rust-checker-deployment). It accesses RCON over shared loopback and mounts its server's INI directory read-only. [Docker Compose network mode](https://docs.docker.com/compose/how-tos/networking/#change-the-network-mode)
+- **Checker web server.** Axum serves HTTP exclusively over a Unix domain socket. For example, the checker creates `servers/astroneer-main/run/checker.sock` on the host, and the gateway mounts only that `run` directory, read-only. Set directory and socket permissions so the checker and gateway can access only the sockets they need. The Docker health check uses `/readyz` on the same socket. Mounting the parent directory lets the gateway reconnect to the new socket after a checker restart. [Axum UnixListener support](https://docs.rs/axum/latest/axum/serve/trait.Listener.html), [Caddy Unix socket upstreams](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#upstream-addresses)
+- **Shared gateway.** Caddy serves the admin UI and handles authentication at one HTTPS address. It routes `/api/v1/servers/astroneer-main/` and `/api/v1/servers/astroneer-second/` to their operator-registered sockets. The server list uses the same registry, so an outage of one checker leaves the other servers manageable. Resolve each server ID to its registered socket path. [Caddy authentication integration](https://caddyserver.com/docs/caddyfile/directives/forward_auth)
 
-## 프로토콜 선택
+## Protocol Selection
 
-| 방식 | 이 설계에서 맡는 역할 |
+| Protocol | Role in this design |
 | --- | --- |
-| **HTTP JSON + SSE** | 조회와 관리 명령은 일반 HTTP 요청으로 받고, 상태와 작업 결과는 브라우저의 `EventSource`에 전달합니다. 브라우저가 연결을 다시 시도할 수 있고 명령별 HTTP 결과도 남길 수 있어 첫 버전에 적합합니다. |
-| **WebSocket** | 브라우저가 입력을 지속적으로 보내야 하는 양방향 기능에 검토합니다. 저장·추방·허용 목록 변경은 각각 독립된 HTTP 요청으로 처리합니다. |
-| **gRPC** | 웹 이외의 애플리케이션이 타입이 정의된 RPC를 사용해야 할 때 검토합니다. 브라우저용 gRPC-Web은 변환 계층이 필요하며 공식 클라이언트에서 서버 스트리밍에 `grpcwebtext` 모드를 사용합니다. |
+| **HTTP JSON + SSE** | Use ordinary HTTP requests for reads and management commands and the browser's `EventSource` for status and operation results. Browser reconnection and individual HTTP responses for commands make this suitable for the first release. |
+| **WebSocket** | Consider for bidirectional features where the browser continuously sends input. Saving, kicking players, and updating the allowlist use separate HTTP requests. |
+| **gRPC** | Consider when non-browser applications need typed RPCs. Browser clients using gRPC-Web need a translation layer, and the official client uses `grpcwebtext` mode for server streaming. |
 
-[MDN SSE 연결과 재접속](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events), [Caddy WebSocket·SSE 프록시](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#streaming), [gRPC-Web 스트리밍 지원](https://github.com/grpc/grpc-web#streaming-support)
+[MDN SSE connections and reconnection](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events), [Caddy WebSocket and SSE proxying](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#streaming), [gRPC-Web streaming support](https://github.com/grpc/grpc-web#streaming-support)
 
-## 구현 단위와 배포 계약
+## Implementation Components and Deployment Contract
 
-| 구성 요소 | 책임 |
+| Component | Responsibility |
 | --- | --- |
-| `checker`의 `config` | `Engine.ini`에서 게임 UDP 포트를, `AstroServerSettings.ini`에서 RCON 포트와 비밀번호를 읽습니다. 설정 파일이 생성 또는 교체되는 동안에는 `starting` 상태와 원인 코드를 제공합니다. |
-| `checker`의 `rcon` | 로컬 TCP 연결, 인증, 읽기 제한 시간과 응답 파싱을 담당합니다. 읽기와 쓰기는 한 실행 작업이 순서대로 처리합니다. |
-| `checker`의 `monitor` | UDP 소켓과 RCON 응답을 주기적으로 확인하고 최신 상태를 보관합니다. 접속자 목록은 `DSListPlayers`, 저장 목록은 `DSListGames`에서 읽습니다. |
-| `checker`의 `operations` | 서버별 SQLite에서 관리 명령의 접수, 실행 상태, 중복 요청, 감사 기록을 관리합니다. |
-| `checker`의 `http` | Axum의 조회·작업 API와 SSE를 Unix 소켓에 제공합니다. Docker용 `/readyz`도 같은 소켓에서 제공합니다. |
-| `admin`의 Caddy와 웹 UI | 로그인 세션 확인, 접근 제어, 서버 목록과 UI 제공, 등록된 소켓으로 API 요청 전달을 맡습니다. |
+| `checker` `config` | Read the game UDP port from `Engine.ini` and the RCON port and password from `AstroServerSettings.ini`. Report `starting` and a reason code while configuration files are being created or replaced. |
+| `checker` `rcon` | Manage the local TCP connection, authentication, read timeouts, and response parsing. One task serializes reads and writes. |
+| `checker` `monitor` | Check the UDP socket and RCON responses periodically and store the latest status. Read the player list through `DSListPlayers` and the saved game list through `DSListGames`. |
+| `checker` `operations` | Use a separate SQLite database for each server to track command submissions, execution status, duplicate requests, and audit events. |
+| `checker` `http` | Serve the Axum read and operation APIs, SSE, and Docker's `/readyz` on the Unix socket. |
+| `admin` Caddy and web UI | Verify login sessions, enforce access controls, serve the server list and UI, and forward API requests to registered sockets. |
 
-같은 `checker` 이미지를 모든 인스턴스에 사용합니다. 서버 추가 시 기존 [서버 템플릿](../../servers/_template/compose.yml)과 인스턴스별 포트 설정을 사용하고, 관리 목록에도 같은 서버 ID를 등록합니다. 아래의 파일 배치는 구현 시 사용할 기준입니다.
+All instances use the same `checker` image. To add a server, use the existing [server template](../../servers/_template/compose.yml) and configure its ports, then register the same server ID in the management list. Use the following file layout for implementation.
 
 ```text
-astro-checker/                       Rust 소스와 Dockerfile
-admin/                               Caddy 설정과 관리 UI
-  servers.toml                       서버 ID, 표시 이름, 정해진 소켓 경로
+astro-checker/                       Rust source and Dockerfile
+admin/                               Caddy configuration and admin UI
+  servers.toml                       Server IDs, display names, and registered socket paths
 servers/astroneer-main/
   compose.yml                        astroneer
   compose.checker.yml                checker
-  saved/Config/WindowsServer/        게임 INI → checker 읽기 전용
-  run/checker.sock                   checker HTTP 소켓 → Caddy
-  checker-data/operations.sqlite3    명령 이력 → checker 전용
-servers/astroneer-second/            같은 구조, 별도 8778/UDP
+  saved/Config/WindowsServer/        Game INI files → read-only for checker
+  run/checker.sock                   Checker HTTP socket → Caddy
+  checker-data/operations.sqlite3    Command history → checker only
+servers/astroneer-second/            Same layout, separate 8778/UDP port
 ```
 
-관리 목록과 Caddy 경로는 같은 `servers.toml`에서 배포 시 생성합니다. 새 항목의 Compose 프로젝트 이름, 소켓 경로와 외부 게임 포트가 기존 항목과 겹치지 않는지 확인한 뒤 게이트웨이 설정을 반영합니다. 첫 버전의 `viewer`와 `operator`는 두 역할 모두 등록된 서버를 조회할 수 있고 `operator`만 조작할 수 있습니다. Caddy는 등록된 서버의 공개 API 경로만 전달하고 서버별 접두어를 제거합니다. 예를 들어 `/api/v1/servers/astroneer-main/status`가 `main`의 소켓에 있는 `/status`로 전달됩니다. Docker의 `/readyz`와 SQLite에는 게이트웨이 경로를 두지 않습니다. [Caddy 경로 재작성](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#rewrites)
+Generate the management list and Caddy routes from the same `servers.toml` at deployment time. Before applying the gateway configuration, verify that the new Compose project name, socket path, and public game port are unique. In the first release, both `viewer` and `operator` can view registered servers, and only `operator` can change their state. Caddy forwards only the registered servers' public API routes and strips the server-specific prefix. For example, it forwards `/api/v1/servers/astroneer-main/status` to `/status` on the `main` socket. Docker's `/readyz` and SQLite have no gateway routes. [Caddy request rewriting](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#rewrites)
 
-## 웹 API와 명령 처리
+## Web API and Command Processing
 
-| 브라우저 경로 | 메서드 | 동작 |
+| Browser route | Method | Behavior |
 | --- | --- | --- |
-| `/api/v1/servers` | `GET` | 현재 사용자가 관리 화면에서 볼 수 있는 등록 서버 목록을 반환합니다. |
-| `/api/v1/servers/{id}/status` | `GET` | 체커가 마지막으로 확인한 로컬 준비 상태, 게임 빌드, 활성 월드, 접속자 수, 검사 시각을 반환합니다. 외부 접속 시험 결과는 별도 필드입니다. |
-| `/api/v1/servers/{id}/players` | `GET` | 현재 접속자와 관리에 필요한 플레이어 식별자를 반환합니다. |
-| `/api/v1/servers/{id}/saves` | `GET` | 저장 목록과 활성 월드를 반환합니다. |
-| `/api/v1/servers/{id}/rcon/statistics` | `GET` | 게임 서버가 보고하는 통계를 반환합니다. |
-| `/api/v1/servers/{id}/rcon/players` | `GET` | 접속 이력과 이름으로 분류한 플레이어까지 조회합니다. |
-| `/api/v1/servers/{id}/rcon/commands` | `GET` | 체커가 제공하는 RCON 조회와 관리 명령을 반환합니다. |
-| `/api/v1/servers/{id}/events` | `GET` | SSE로 최신 상태, 플레이어 접속 변화, 작업 결과를 전달합니다. |
-| `/api/v1/servers/{id}/actions` | `POST` | 저장, 플레이어 추방, 허용 목록 변경 등 정의한 명령을 작업으로 접수합니다. 응답은 `202 Accepted`와 작업 ID입니다. |
-| `/api/v1/servers/{id}/operations/{operation_id}` | `GET` | 작업의 최신 결과와 검사 시각을 반환합니다. SSE 연결이 끊겼을 때도 작업 결과를 조회할 수 있습니다. |
+| `/api/v1/servers` | `GET` | Return registered servers visible to the current user in the admin UI. |
+| `/api/v1/servers/{id}/status` | `GET` | Return the last local readiness status measured by the checker, the game build, active world, player count, and check time. The external connectivity check has a separate field. |
+| `/api/v1/servers/{id}/players` | `GET` | Return connected players and their identifiers for management. |
+| `/api/v1/servers/{id}/saves` | `GET` | Return the saved game list and active world. |
+| `/api/v1/servers/{id}/rcon/statistics` | `GET` | Return statistics reported by the game server. |
+| `/api/v1/servers/{id}/rcon/players` | `GET` | Return player connection history, including players assigned a category by name. |
+| `/api/v1/servers/{id}/rcon/commands` | `GET` | List the RCON reads and management commands the checker provides. |
+| `/api/v1/servers/{id}/events` | `GET` | Stream current status, player connection changes, and operation results with SSE. |
+| `/api/v1/servers/{id}/actions` | `POST` | Submit a supported command such as saving, kicking a player, or changing the allowlist. Return `202 Accepted` with an operation ID. |
+| `/api/v1/servers/{id}/operations/{operation_id}` | `GET` | Return the latest operation result and check time. This route works between SSE connections. |
 
-### 상태 모델
+### Status Model
 
-| 필드 | 값 | 판정 |
+| Field | Values | Evaluation |
 | --- | --- | --- |
-| `local.state` | `starting`, `ready`, `degraded` | 초기 설정 생성과 서버 기동 중에는 `starting`입니다. 최근 검사에서 UDP 바인딩과 RCON 통계가 모두 확인되면 `ready`입니다. 준비 기한을 넘기거나 연속 검사에 실패하면 `degraded`로 바뀝니다. |
-| `external.state` | `unknown`, `passed`, `failed` | 외부 네트워크의 클라이언트 검사 결과를 사용합니다. 아직 실행하지 않았거나 마지막 검사 결과가 오래되면 `unknown`입니다. |
-| UI 연결 상태 | `connected`, `checker_unreachable` | 게이트웨이가 체커에서 응답을 받지 못하면 UI는 마지막 정상 응답에 시각을 표시하고 `checker_unreachable`로 표시합니다. |
+| `local.state` | `starting`, `ready`, `degraded` | Use `starting` while generating the initial configuration and starting the server. Use `ready` after a recent check confirms both the UDP binding and an RCON statistics response. Switch to `degraded` when the startup deadline passes or consecutive checks fail. |
+| `external.state` | `unknown`, `passed`, `failed` | Use a client test from outside the network. Use `unknown` if it has yet to run or the last result is stale. |
+| UI connection state | `connected`, `checker_unreachable` | If the gateway receives no response from the checker, the UI reports `checker_unreachable` and timestamps the last successful response. |
 
-`GET /status`는 체크 결과를 반환하므로 기동 중이나 서버가 응답하지 않는 경우에도 체커 자체가 살아 있으면 HTTP `200`을 반환합니다. Docker의 `/readyz`는 `local.state`가 `ready`일 때 `200`, 그 외에는 `503`입니다. 관리 화면은 `local`, `external`, 체커 연결을 각각 표시합니다. 첫 설정값으로 정상 상태 검사 간격은 10초, 상태 악화 판정은 연속 실패 3회로 두고, 첫 Steam 설치와 월드 로드 시간은 배포 환경에서 측정해 기동 유예 시간을 정합니다.
+`GET /status` returns the check result with HTTP `200` whenever the checker itself is running, including when the game is starting or unresponsive. Docker's `/readyz` returns `200` when `local.state` is `ready` and `503` otherwise. The management UI displays `local`, `external`, and checker connectivity individually. Start with a 10-second interval between healthy checks and degrade after three consecutive failures. Measure the initial Steam installation and world load times in the deployment environment to set the startup grace period.
 
 ```json
 {
@@ -111,11 +111,11 @@ servers/astroneer-second/            같은 구조, 별도 8778/UDP
 }
 ```
 
-### 상태 스트리밍
+### Status Streaming
 
-서버 목록은 상태 조회 API로 갱신하고, 서버 상세 화면은 해당 인스턴스의 `EventSource` 하나를 엽니다. SSE는 연결 직후 `snapshot`을 보내고 `status.updated`, `players.changed`, `saves.changed`, `operation.updated`를 이어서 전달합니다. 목록 변경 이벤트를 받으면 해당 조회 API를 다시 호출합니다. 접속자 수는 `DSListPlayers` 응답의 `inGame`으로 계산합니다. [AstroTuxLauncher 접속자 집계](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/dedicatedserver.py#L525)
+Refresh the server list through the status API. Open one `EventSource` for the selected instance on the server detail page. SSE sends a `snapshot` on connection, followed by `status.updated`, `players.changed`, `saves.changed`, and `operation.updated` events. After a list change event, call the corresponding read API again. Count connected players using `inGame` in the `DSListPlayers` response. [AstroTuxLauncher player counting](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/dedicatedserver.py#L525)
 
-체커는 구독 시점의 스냅샷을 읽고 검사 결과와 작업 상태가 바뀌면 이벤트를 보냅니다. 짧은 시간에 여러 상태가 바뀌거나 스트림이 밀리면 최신 값만 전달될 수 있습니다. 재연결 시 조회 API로 목록과 화면에 남은 작업 ID를 갱신합니다. 체커는 15초마다 연결 유지 댓글을 보냅니다. 세션 만료에 따른 스트림 종료는 게이트웨이에서 처리할 항목입니다. [HTML SSE 표준](https://html.spec.whatwg.org/multipage/server-sent-events.html), [Tokio watch 채널](https://docs.rs/tokio/latest/tokio/sync/watch/)
+The checker reads the current snapshot when a client subscribes and publishes events when probe results or operation state change. When several changes occur in quick succession or a stream falls behind, the stream may deliver only the latest value. On reconnection, use the read API to refresh the lists and resolve any operation IDs still displayed. The checker sends a keepalive comment every 15 seconds. The gateway is responsible for closing streams when the corresponding sessions expire. [HTML SSE standard](https://html.spec.whatwg.org/multipage/server-sent-events.html), [Tokio watch channel](https://docs.rs/tokio/latest/tokio/sync/watch/)
 
 ```text
 event: operation.updated
@@ -123,9 +123,9 @@ data: {"server_id":"astroneer-main","operation_id":"25f7c4a1-7bc6-4de0-8f0a-d4dd
 
 ```
 
-### 관리 명령과 상태 전이
+### Management Commands and State Transitions
 
-`POST /actions`의 본문은 명령별 JSON 객체입니다. 저장, 새 월드 생성, 불러오기, 추방, 플레이어 분류 변경, 허용 목록 적용, 서버 종료를 작업으로 접수합니다. 소켓 소유자나 루트로 확인되지 않은 호출자에게는 `403`, 본문이나 인자가 잘못되면 `400`, 게임이 준비되지 않았거나 작업 대기열이 가득 차면 `503`을 반환합니다. 첫 응답에는 작업 ID와 상대 조회 URL이 들어갑니다. [RCON API 명령표](rcon-reference.md#체커-rcon-api), [HTTP 상태 코드](https://www.rfc-editor.org/rfc/rfc9110.html#name-status-codes)
+`POST /actions` accepts a command-specific JSON object. Submit game saves, world creation, world loading, player kicks, player category changes, allowlist enforcement, and server shutdown as operations. Return `403` if the caller is neither the verified socket owner nor root, `400` for an invalid body or arguments, and `503` if the game is unready or the queue is full. The initial response includes an operation ID and a relative status URL. [RCON API command table](rcon-reference.md#checker-rcon-api), [HTTP status codes](https://www.rfc-editor.org/rfc/rfc9110.html#name-status-codes)
 
 ```http
 POST /api/v1/servers/astroneer-main/actions
@@ -143,35 +143,35 @@ Idempotency-Key: 0f4f77cb-ec09-4257-b2e4-b5f3ba837a82
 }
 ```
 
-SQLite의 `operations` 테이블을 인스턴스별 작업 큐로 사용합니다. 서버당 대기 한도는 16건, 대기 기한은 60초입니다. 인증과 인자 검증을 마친 뒤 `서버 ID + 호출자 UID + Idempotency-Key`를 하나의 트랜잭션에서 확인합니다. 기존 키를 먼저 확인하고 새 작업에만 준비 상태와 큐 용량 검사를 적용합니다. 같은 요청의 재전송에는 기존 작업과 HTTP `200`을 반환하며, 키가 같고 요청 내용이 달라지면 `409`입니다. 새 작업은 호출자, 검증된 인자, 접수 시각과 함께 `queued`로 커밋한 후 HTTP `202`를 반환합니다. 실행 작업은 발송 전에 `dispatching`을 커밋하고 RCON 연결과 명령 대상을 확인합니다. 상태 수집과 명령 전송은 하나의 실행 작업에서 직렬로 처리합니다. [SQLite 트랜잭션 커밋](https://www.sqlite.org/atomiccommit.html)
+Use the SQLite `operations` table as the work queue for each instance. Each server accepts up to 16 queued operations with a 60-second queue deadline. After authenticating the caller and validating the arguments, check the combination of server ID, caller UID, and `Idempotency-Key` in one transaction. Look for an existing key first and apply the readiness and capacity checks only to new operations. For an identical request, return the existing operation with HTTP `200`. If the same key is reused with a different request, return `409`. Commit each new operation as `queued` along with the caller, validated arguments, and submission time before returning HTTP `202`. Before sending the command, the worker commits `dispatching` and verifies the RCON connection and command target. One task serializes status collection and command dispatch. [SQLite atomic commit](https://www.sqlite.org/atomiccommit.html)
 
 ```mermaid
 stateDiagram-v2
     [*] --> queued
-    queued --> dispatching: 작업 실행 권한을 얻음
-    queued --> cancelled: 대기 시간이 지났거나 체커가 재시작함
-    dispatching --> sent: RCON으로 전송함
-    dispatching --> failed: 연결 또는 대상 확인 실패
-    dispatching --> succeeded: 요청한 상태가 이미 적용됨
-    dispatching --> unknown: 실행 여부를 확인할 수 없음
-    sent --> succeeded: 후속 조회로 결과를 확인함
-    sent --> failed: 서버가 명시적으로 거부함
-    sent --> unknown: 확인 기한이 지났거나 체커가 재시작함
+    queued --> dispatching: Worker claims the operation
+    queued --> cancelled: Queue deadline passes or checker restarts
+    dispatching --> sent: Command sent over RCON
+    dispatching --> failed: Connection or target verification fails
+    dispatching --> succeeded: Requested state is already in effect
+    dispatching --> unknown: Execution cannot be verified
+    sent --> succeeded: Follow-up read confirms the result
+    sent --> failed: Server explicitly rejects the command
+    sent --> unknown: Verification deadline passes or checker restarts
 ```
 
-게임 명령과 SQLite 갱신은 하나의 원자적 작업으로 묶을 수 없습니다. 전송 중에 연결이 끊기거나 체커가 종료되면 이전의 `dispatching`과 `sent`를 `unknown`으로 정리하고 재전송하지 않습니다. `queued`는 체커 재시작 때 `cancelled`로 정리합니다. `DSSaveGame`은 저장 완료 응답을 기다리지 않으므로 `sent`를 완료로 표시하지 않습니다. 후속 저장 정보만으로 수동 저장과 자동 저장을 구분할 수 없다면 결과는 `unknown`입니다. [AstroTuxLauncher 저장 명령](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/rcon.py#L260)
+Sending a game command and updating SQLite cannot be atomic. If the connection drops or the checker stops during transmission, mark the previous `dispatching` and `sent` operations as `unknown` and suppress retries. Mark `queued` operations as `cancelled` when the checker restarts. `DSSaveGame` does not wait for a save completion response, so `sent` only confirms transmission. If the follow-up save information cannot distinguish manual saves from automatic saves, record the outcome as `unknown`. [AstroTuxLauncher save command](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/rcon.py#L260)
 
-## 권한과 운영 범위
+## Permissions and Operational Scope
 
-- 현재 체커는 Linux Unix 소켓에 연결한 프로세스의 UID로 조작 권한을 확인합니다. HTTPS 게이트웨이 도입 시에는 게이트웨이에서 사용자 역할을 검증하고 조작 요청을 권한이 있는 로컬 연결로 전달해야 합니다. 쿠키 세션을 쓰면 상태 변경 요청에 CSRF 검증을 적용합니다. [Caddy 인증 헤더 전달](https://caddyserver.com/docs/caddyfile/directives/forward_auth), [OWASP CSRF 방어 지침](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
-- 브라우저에는 자연어 콘솔 입력 대신 유형이 정해진 명령과 검증된 인자만 제공합니다. RCON 비밀번호는 체커 안에서 읽고, API 응답에는 담지 않습니다. 관리 요청에는 운영자, 대상 서버, 작업 ID, 결과를 기록합니다. [AstroTuxLauncher RCON 명령 목록](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/rcon.py#L177)
-- 게임 내 관리는 체커가 맡습니다. Docker 컨테이너의 시작·정지·재시작은 첫 배포에서 호스트의 Compose 운영 명령으로 처리합니다. 체커는 게임 서버의 네트워크에 의존하므로 게임이 정지된 상태에서도 웹에서 컨테이너를 시작해야 한다면, Compose 프로젝트별로 권한을 제한한 호스트 관리 서비스가 별도로 필요합니다. 체커에는 Docker 소켓을 마운트하지 않습니다. [Compose 서비스 시작 순서](https://docs.docker.com/compose/how-tos/startup-order/)
+- The current checker authorizes actions by the UID of the process connected to its Linux Unix socket. When an HTTPS gateway is added, it must verify user roles and forward management requests over an authorized local connection. Protect state-changing requests against CSRF when using cookie-based sessions. [Caddy authentication header forwarding](https://caddyserver.com/docs/caddyfile/directives/forward_auth), [OWASP CSRF prevention guidance](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
+- The browser exposes a fixed set of command types with validated arguments. Only the checker reads the RCON password, which is excluded from API responses. Log the operator, target server, operation ID, and result for each management request. [AstroTuxLauncher RCON commands](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/rcon.py#L177)
+- The checker manages in-game actions. The first deployment uses host-side Compose commands to start, stop, and restart Docker containers. The checker depends on the game server's network, so starting a stopped game from the web UI requires a separate host management service scoped to the corresponding Compose project. Keep the Docker socket outside the checker container. [Compose service startup order](https://docs.docker.com/compose/how-tos/startup-order/)
 
-## 구현 순서와 검증 기준
+## Implementation Order and Verification Criteria
 
-1. **실제 RCON 조회 검증**. 대상 이미지로 한 서버를 실행하고, 기존 AstroTuxLauncher가 연결된 상태에서 체커의 `DSServerStatistics`·`DSListPlayers`·`DSListGames` 조회가 동시에 동작하는지 확인합니다. 이 확인을 먼저 마친 뒤 명령 전송을 붙입니다.
-2. **서버별 상태 표시**. `8777/UDP`와 `8778/UDP`를 사용하는 두 프로젝트를 같은 이미지로 실행하고, 한 게임이 정지되거나 한 체커만 사라졌을 때 해당 서버의 로컬 상태 또는 연결 상태만 바뀌는지 확인합니다.
-3. **작업과 권한**. 같은 키로 동시에 요청해도 하나의 작업만 접수되는지 확인합니다. 키가 같고 본문이 다르면 `409`, 읽기 전용 계정으로 실행하면 `403`이어야 합니다. 전송 직후 체커를 종료해도 재기동 후 같은 작업을 다시 실행하지 않는지 확인합니다.
-4. **스트림 복구**. SSE를 끊었다 다시 연결했을 때 최신 상태로 복구되고, 연결이 끊긴 동안 접수된 명령의 결과도 작업 조회로 확인할 수 있어야 합니다. 한 서버의 연결 실패가 다른 서버의 스트림과 조작에 영향을 주지 않는지 확인합니다.
+1. **Verify reads against real RCON.** Start one server with the target image. With an existing AstroTuxLauncher client connected, verify that the checker can still query `DSServerStatistics`, `DSListPlayers`, and `DSListGames`. Add command transmission after this test passes.
+2. **Display status for each server.** Run two projects that use the same image on `8777/UDP` and `8778/UDP`. Stop one game or disconnect one checker, and verify that only the affected server's local state or connection state changes.
+3. **Verify operations and permissions.** Submit concurrent requests with the same key and confirm that only one operation is accepted. Expect `409` for a different body using the same key and `403` for an action submitted by a read-only account. Stop the checker immediately after command transmission and verify it does not execute the same operation again after restart.
+4. **Verify stream recovery.** Disconnect and reconnect the SSE stream and confirm that the client recovers the latest status. The operation API must still return results for commands submitted while the stream was offline. Confirm that a connection failure for one server leaves the other server's streams and management operations working.
 
-[Rust 체커의 조회 및 관리 명령 API](rcon-reference.md#체커-rcon-api)는 SQLite 작업 큐와 SSE를 포함합니다. 브라우저 관리 화면과 HTTPS 인증 게이트웨이는 설계 단계입니다.
+The [Rust checker read and management command API](rcon-reference.md#checker-rcon-api) includes the SQLite operation queue and SSE. The browser management UI and HTTPS authentication gateway are in the design stage.

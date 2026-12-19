@@ -1,13 +1,38 @@
-# astroneeer-cluster 개발 지침
+# astroneeer-cluster Development Guidelines
 
-Git 원격은 `git@github.com:astroneer-cluster/astroneeer-cluster.git`입니다. 통합 문서와 배포의 이슈, 커밋, 푸시는 이 레포에서 관리합니다.
+The Git remote is `git@github.com:astroneer-cluster/astroneeer-cluster.git`. Manage issues, commits, and pushes for integrated documentation and deployment in this repository.
 
-루트로부터 통합 설계나 배포 작업을 배정받으면 이 레포의 통합 문서, K3s 매니페스트와 운영 스크립트를 수정합니다. Rust 코드나 서비스 API 변경이 필요하면 대상 폴더와 계약 변경을 루트에 전달합니다. 회신에는 변경 파일, 단일·멀티노드에 미치는 영향, 렌더링·실제 클러스터 검증 결과를 구분해 기록합니다.
+## Trunk-Based Development
 
-- `docs/PRD.md`는 통합 요구사항의 기준이고 `docs/SPEC.md`는 서비스 간 계약의 기준입니다. 서비스 구현 상세는 각 Rust 크레이트의 `docs/`에서 관리합니다.
-- TDD를 적용해 배포 동작의 실패 기준과 검증 방법을 먼저 정합니다. 기동·정지, 권한 격리, PVC 보존은 모의 서버 또는 격리 클러스터에서 검증합니다.
-- Tidy First로 파일 구조·라벨·오버레이의 정리와 배포 동작 변경을 나눕니다. 존재하는 볼륨이나 운영 클러스터를 검증용으로 사용하지 않습니다.
-- DDD에서 정의한 서비스 책임을 네임스페이스와 역할에 반영합니다. Clean Architecture에 따라 인증, 게임 제어, UDP 전달, 헬스체크를 각 실행 경계에 배치합니다. Clean Code를 적용해 매니페스트와 스크립트의 대상 클러스터, 오류, 상태 변경을 명확히 표시합니다.
-- 공통 Kubernetes 리소스는 `deploy/k3s/base/`, 환경별 차이는 `deploy/k3s/overlays/`에 둡니다. 로컬 명령과 운영 자동화는 `scripts/k3s/`에 둡니다.
-- Kubernetes 접속 자격 증명, RCON 비밀번호, 월드 저장 파일, PVC 백업을 커밋하지 않습니다. PVC 수명과 앱 수명을 분리합니다.
-- 서비스 간 계약을 변경할 때 통합 SPEC와 영향받는 서비스의 SPEC를 함께 검토합니다. 실제로 검증한 상태와 설계 상태를 구분해 기록합니다.
+Trunk-Based Development is the default workflow for this repository.
+
+- Use `main` as the trunk. Integrate small, independently verifiable changes frequently and aim to integrate at least daily during active work.
+- Base each short-lived branch on the current `main` and target `main` in its pull request. Aim to merge within two days, including review, and retire the branch after integration.
+- Run the applicable repository checks before integrating and follow the repository's branch protection and CI requirements.
+- For cross-repository changes, coordinate the integration order with the orchestrator and keep each intermediate state compatible.
+
+[Trunk-Based Development guide](https://trunkbaseddevelopment.com/)
+
+## Delivery Workflow
+
+Use these steps for every repository change.
+
+1. **Brainstorm.** Agree on the goal, scope, approach, and acceptance criteria.
+2. **Record the SPEC.** Document expected behavior, deliverables, acceptance criteria, and dependencies before implementation.
+3. **Track the work in GitHub.** Open or update an issue in the owning repository. Link the SPEC and, when applicable, the parent orchestrator issue. Record the GitHub issue number before starting implementation.
+4. **Implement and verify.** Work on a short-lived branch based on the current `main`. Follow the repository's TDD and Tidy First practices and run the applicable checks.
+5. **Open a pull request.** Target `main`, link the tracking issue, and include verification steps and results.
+6. **Obtain code review.** Have someone other than the author review the pull request. Address blocking findings and rerun the applicable checks.
+7. **Merge.** Merge into `main` once the required review, CI checks, and branch protection conditions are satisfied.
+
+## Repository Work and Verification
+
+For integrated design or deployment work assigned by the root, edit the integrated docs, K3s manifests, and operations scripts in this repository. Report the owning directory and contract changes to the root if Rust code or service APIs need updates. In the handoff, list changed files, single-node and multi-node impact, and separate manifest rendering from actual cluster verification.
+
+- `docs/PRD.md` defines integrated requirements, and `docs/SPEC.md` defines service contracts. Each Rust crate's `docs/` describes its implementation.
+- Use TDD to define deployment failure criteria and verification steps first. Test start and stop, access isolation, and PVC retention with mock servers or an isolated cluster.
+- Apply Tidy First by separating file structure, label, and overlay cleanup from deployment behavior changes. Use dedicated test volumes and clusters for verification.
+- Reflect DDD service boundaries in namespaces and roles. Use Clean Architecture to place authentication, game control, UDP forwarding, and health checks in their respective execution boundaries. Use Clean Code to make the target cluster, errors, and state changes explicit in manifests and scripts.
+- Keep common Kubernetes resources in `deploy/k3s/base/` and environment differences in `deploy/k3s/overlays/`. Put local commands and operations automation in `scripts/k3s/`.
+- Keep Kubernetes credentials, RCON passwords, world saves, and PVC backups out of Git. Manage PVC lifetimes independently of application lifetimes.
+- When service contracts change, review the integrated SPEC and the affected service SPECs. Record actual verification separately from the design state.
