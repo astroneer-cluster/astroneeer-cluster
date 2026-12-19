@@ -25,6 +25,12 @@ Use an immutable, registered server ID for `server`. The registry includes exist
 
 To start the game, set the StatefulSet to `1` replica and check the current Pod's latest checker `/status`. Verify `ready`, the UDP binding, the RCON response, and the world name together. Check PlayFab registration and real external connections separately. To stop the game, scale the StatefulSet to `0` and retain the server's PVC. If Docker or Kubernetes is already recovering the game, avoid issuing another start or restart.
 
+### Checker health over K3s
+
+The initial checker Service provides read-only health access to router control at `https://{server}-checker.astro-servers.svc:8443/status`. This listener requires mTLS. Issue the checker certificate for its Service DNS name and use a dedicated client CA for router control health credentials. Mount the health certificates and private keys from Kubernetes Secrets and allow only router control to connect to the Service port. Use a TCP readiness probe for the checker listener so the Pod can report status while the game is loading. Supply the checker's Pod UID through the Downward API. The management listener for `astro-api` follows in a separate increment.
+
+The router accepts status only for the expected server and current Pod UID. It checks age against a 30-second limit and requires the observation to start strictly after the current game container entered its running state. Before committing startup, confirm that the Pod and game container identity are still current. Exercise wrong and missing client certificates, mismatched Pod UIDs, stale status, and game container restarts. Verify that a slow RCON management operation does not stop health updates, and that the Unix socket remains usable by Compose. [Checker contract](../../astro-checker/docs/SPEC.md#k3s-health-api) · [Router contract](../../astro-router/docs/SPEC.md#checker-readiness)
+
 ## Dynamic Server Provisioning
 
 This is a planned K3s and Kubernetes workflow. `astro-api` directly creates the game workload through the Kubernetes API. `astro-router control` remains responsible for route installation, first start, and later scaling. Enable provisioning after the cluster has authenticated checker HTTP, the router control and relay APIs, and an approved game image and storage profile.

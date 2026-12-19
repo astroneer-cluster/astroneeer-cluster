@@ -1,6 +1,26 @@
 # K3s Operations Scripts
 
-This directory will contain the following operations scripts once the application manifests are ready.
+## Verify checker health locally
+
+Run from the cluster repository with Docker and the sibling `astro-checker` and `astro-router` checkouts. The test image copies the two release binaries into a Python container with OpenSSL. The runtime uses a private loopback network, maps the checker Service name to that network, and creates temporary certificates, settings, and SQLite data in memory.
+
+```sh
+docker build -t astro-checker:health-test ../astro-checker
+docker build -t astro-router:health-test ../astro-router
+docker build -t astro-health-check:local \
+  --build-arg CHECKER_IMAGE=astro-checker:health-test \
+  --build-arg ROUTER_IMAGE=astro-router:health-test scripts/k3s/checker-health
+docker run --rm --network none --read-only --tmpfs /tmp \
+  --add-host factory-checker.astro-servers.svc:127.0.0.1 astro-health-check:local
+```
+
+The test expects the router to report `not ready` while the game loads, then `ready` after a mock UDP binding and RCON response identify the world. It checks that a different Pod UID or a later game start invalidates the observation. The checker must reject clients with missing or unrelated certificates and expose only the status route. The router must reject a server signed by an untrusted CA. The test also submits a slow action through the Unix socket and checks that status updates continue.
+
+The test exits zero on success. Cluster DNS, Secret mounts, NetworkPolicy and actual game startup require [deployment verification](../../deploy/k3s/README.md#checker-health).
+
+## Planned cluster operations
+
+The following scripts depend on the application manifests.
 
 | File | Responsibility |
 | --- | --- |
