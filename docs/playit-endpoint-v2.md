@@ -15,7 +15,11 @@ Store the same `reservations.json` key in the precreated `astro-route-reservatio
 | `gamePodPort` | UDP port in the selected game Pod. The game's named `game` port and `Engine.ini` setting must agree. v2 uses the same value as the external `port`. |
 | `advertisedPort` | PlayFab UDP port. Exactly `port`, with `advertisedIpv4` equal to `ipv4`. |
 
-Every port is an integer from 1 to 65535. Use canonical dotted decimal IPv4 and reject unspecified, multicast and limited broadcast addresses. The public IP can occur in more than one slot when the UDP port is distinct. `direct` uses public and Pod UDP `8777`. The existing legacy `gameServicePort` remains `8777`. Keep `id`, owner `serverId`, and registration owner UID unique across their respective sets. Use the existing server ID syntax for `id` and `serverId`. For Playit, verify the configured tunnel is assigned to the approved agent and its dashboard origin matches the intended Service address and port. Treat that operator or provider evidence separately from the relay's installed state.
+Every port is an integer from 1 to 65535. Use canonical dotted decimal IPv4 and reject unspecified, multicast and limited broadcast addresses. The public IP can occur in more than one slot when the UDP port is distinct. For `direct`, use public and Pod UDP `8777` and keep the existing direct legacy `gameServicePort` at `8777`.
+
+For `playit`, use the same UDP port for `port`, `originServicePort`, `listenerPort`, `gameServicePort`, `gamePodPort` and `advertisedPort`, including when the owner is `legacy`. The assigned public port must be available as a relay listener alongside any direct slots. Bootstrap the Pod with the same port in `Engine.ini` and the assigned public IPv4 in `AstroServerSettings.ini` before the game starts. Verify the configured tunnel belongs to the approved agent and its dashboard origin matches the intended Service address and port. Treat operator or provider evidence separately from the relay's installed state.
+
+Keep `id`, owner `serverId`, and registration owner UID unique across their respective sets. Use the existing server ID syntax for `id` and `serverId`.
 
 The [v2 fixture](../scripts/k3s/fixtures/reservations-v2.json) retains the two static Direct registrations. It uses the same documentation IPv4 for a Playit registration on UDP `35769` and a free slot on UDP `35770`. Use this sample for parser, revision and cross-service tests. It is outside deployed overlays.
 
@@ -41,7 +45,7 @@ advertisedIpv4
 advertisedPort
 ```
 
-The [fixture](../scripts/k3s/fixtures/reservations-v2.json) registration in `slot-03` yields `sha256:fab33c749ce1cb8ec352164d3ff82f4eb21d4685c6a0cbf3a931b608f66f2c2e`.
+The [fixture](../scripts/k3s/fixtures/reservations-v2.json) registration in `slot-03` yields `sha256:58996174fa49988129b2eea84abb7183d2a5d6d31a5da8612d04ed2473145c8a`.
 
 ## Rollout boundary
 
