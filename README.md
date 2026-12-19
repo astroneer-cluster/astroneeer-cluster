@@ -6,6 +6,7 @@ Integrated documentation and K3s deployment configuration for the Astroneer serv
 | --- | --- |
 | [Integrated PRD](docs/PRD.md) | Operational goals, service scope, and release criteria |
 | [Integrated SPEC](docs/SPEC.md) | Inter-service APIs, authentication, UDP routing, and PVC contracts |
+| [Compose installation guide](docs/dedicated-server.md) | Shared game builds, per-server projects, migration, backups and rollback under `~/.astroneer` |
 | [K3s Architecture Diagram](docs/astroneer-k3s-architecture.html) | Single-node and multi-node layouts |
 | [Multi-Node Operations Design](docs/kubernetes-multinode.md) | Volume migration and node failure recovery |
 | [Development Plan](docs/astro-router-development-plan.md) | Rust service implementation order and validation |
