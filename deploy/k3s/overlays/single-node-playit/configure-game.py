@@ -55,7 +55,7 @@ def update_ini(contents, section, key, value):
 
 
 def replace_file(path, contents):
-    mode = path.stat().st_mode & 0o777 if path.exists() else 0o600
+    mode = path.stat().st_mode & 0o777 if path.exists() else 0o660
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
         staged = Path(stream.name)
         try:
@@ -76,7 +76,7 @@ def configure(directory, public_ip, public_port):
         raise ValueError("configure a UDP port between 1 and 65535")
     if directory.is_symlink() or directory.parent.is_symlink():
         raise ValueError("the game configuration directory must be inside the saved volume")
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    directory.mkdir(mode=0o770, parents=True, exist_ok=True)
     patches = (
         ("Engine.ini", "URL", "Port", public_port),
         ("AstroServerSettings.ini", "/Script/Astro.AstroServerSettings", "PublicIP", address),
@@ -100,7 +100,7 @@ def main():
     parser.add_argument("--public-ip", type=IPv4Address, required=True)
     parser.add_argument("--public-port", type=int, required=True)
     args = parser.parse_args()
-    os.umask(0o077)
+    os.umask(0o007)
     try:
         configure(args.config_dir, args.public_ip, args.public_port)
     except (OSError, ValueError):
