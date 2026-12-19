@@ -6,8 +6,8 @@ This optional static pilot covers one preallocated IPv4 UDP tunnel and an isolat
 
 - The [offline installer](../scripts/k3s/README.md#initialize-the-installation-home) defaults to `--ingress direct`. Selecting `--ingress playit` requires `--public-ip`, `--public-port` and `--origin-ip`. Stage a site overlay in a fresh installation home. Preserve local edits on retry and reject conflicting site parameters. Never read an agent key or connect to a cluster during staging.
 - An operator separately supplies the `playit-agent` Secret with a `secret-key` entry in `astro-router`. Only the agent mounts this key as a read-only file. Start the pinned daemon with the file path. Keep the key out of arguments, environment variables, deployment files and logs. Use one Recreate replica, its own ServiceAccount without a token or RBAC, and a dedicated network label. Expose no new public Service.
-- Reserve `factory-relay` at the specified ClusterIP. Map the single tunnel to this IP on UDP 8777 without PROXY protocol. Only allow the agent to reach the factory relay listener on UDP 18777 inside the application, plus cluster DNS and outbound provider communications. Keep management traffic and the second listener isolated.
-- Set the static registry endpoint to the public IPv4 and UDP port. Keep `factory-game` on Service UDP 8777 and map its named target and network policy to the factory Pod's public port. Preserve the second game's UDP 8777 and both stopped StatefulSets with retained PVCs. Before starting, prepare a test PVC with matching `PublicIP` and `[URL] Port`. Configure the launcher with `OverwritePublicIP=false` and `CheckNetwork=false`. Preserve existing game state on restarts.
+- Reserve `factory-relay` at the specified ClusterIP. Use one UDP port throughout the entire path without PROXY protocol. Only allow the agent to reach the factory relay listener on this port inside the application, plus cluster DNS and outbound provider communications. Keep management traffic and the second listener isolated.
+- Set the static registry endpoint to the public IPv4 and UDP port. Set `listener_port`, `game_service_port`, both Service ports, both Pod ports and the permitted UDP route to that same port. Require an updated static router with configurable game Service ports. Reject privileged ports, the second listener and the RCON and checker ports. Preserve the second game's UDP 8777 and both stopped StatefulSets with retained PVCs. On every Pod start, initialize only `PublicIP` and `[URL] Port` on the test PVC with the approved site values before launching the game. Configure the launcher with `OverwritePublicIP=false` and `CheckNetwork=false`. Preserve existing game state on restarts.
 - Verify installer retry and rejection cases, direct and pilot renders, isolated server dry-run, mock replies from both worlds, and denied cross-world and management access. Require independent tunnel, external UDP, PlayFab registration, Steam join and reconnection evidence before considering a public rollout. A running agent alone cannot establish external reachability.
 
 ## Stage an isolated site
@@ -27,12 +27,12 @@ Use the generated `site` directory for all operations. Its parent overlay [singl
 | Hop | Example UDP destination |
 | --- | --- |
 | Public Playit allocation and advertised game endpoint | `192.0.2.55:35769` |
-| Playit local address inside K3s | `10.43.0.77:8777` on `factory-relay` |
-| Relay Pod | `18777` |
-| Game Service | `factory-game.astro-servers.svc:8777` |
+| Playit local address inside K3s | `10.43.0.77:35769` on `factory-relay` |
+| Relay Pod | `35769` |
+| Game Service | `factory-game.astro-servers.svc:35769` |
 | Game Pod named port `game` and `Engine.ini` | **`35769`** |
 
-The private Services translate ports. Setting the game's port to the private Service port would cause [PlayFab lookup](server-routing-and-lifecycle.md) to use the wrong public address.
+The game advertises its assigned port through [PlayFab](server-routing-and-lifecycle.md). Use the same UDP port for the Playit allocation, origin, relay and game.
 
 ## Validate before connecting a tunnel
 
@@ -65,10 +65,6 @@ Require both IDs from the first probe, and a factory reply and second timeout fr
      --from-file=secret-key="$PROTECTED_KEY_FILE"
    ```
 
-3. Prepare a dedicated test claim for `saved-factory-0` with a writable `world/Config/WindowsServer` directory. While stopped, set `PublicIP` in `AstroServerSettings.ini` to the allocated public IPv4 and `[URL] Port=35769` in `Engine.ini` for the example allocation. Preserve private join and RCON settings. The installer stages manifests only. Supply a site-specific writable `/astrotux/launcher.toml` in the game image or bootstrap and verify `[launcher]` settings `OverwritePublicIP=false` and `CheckNetwork=false` on every boot. Keep both StatefulSets stopped until storage, launcher and certificates are ready.
-4. After the server dry-run and site approval, apply the reviewed site once with `kubectl --context "$TEST_CONTEXT" apply -k "$site"`. Verify one agent, the reserved origin and the listener. Set the tunnel's local address to the reserved ClusterIP and UDP 8777, with PROXY protocol off. Verify external UDP with a temporary echo backend first. Remove it before starting the real test world through authenticated lifecycle control. Check the actual game binding, matching EndpointSlice, fresh checker status, exact PlayFab tuple and entry from an external Steam client. Reconnect after replacing the agent and restarting the world. Record results separately.
+3. Prepare a dedicated test claim for `saved-factory-0` with a writable `world/Config/WindowsServer` directory. The second init container sets `PublicIP` in `AstroServerSettings.ini` to the allocated public IPv4 and `[URL] Port=35769` in `Engine.ini` for the example. Verify private join and RCON settings. The game copies a writable `/astrotux/launcher.toml` with `OverwritePublicIP=false` and `CheckNetwork=false` on every boot. Keep both StatefulSets stopped until storage and certificates are ready.
+4. After the server dry-run and site approval, apply the reviewed site once with `kubectl --context "$TEST_CONTEXT" apply -k "$site"`. Verify one agent, the reserved origin and the listener. Set the tunnel's local address to the reserved ClusterIP and the allocated UDP port (35769 here), with PROXY protocol off. Verify external UDP with a temporary echo backend first. Remove it before starting the real test world through authenticated lifecycle control. Check the actual game binding, matching EndpointSlice, fresh checker status, exact PlayFab tuple and entry from an external Steam client. Reconnect after replacing the agent and restarting the world. Record results separately.
 5. To roll back, disable the tunnel, scale `deployment/playit-agent` to zero in `astro-router`, and verify the agent is disconnected. Save and stop the test world using lifecycle control. Retain the claim and addresses until recovery and traffic drain are confirmed. Review and remove pilot-only resources separately. Applying a direct overlay alone leaves the old agent and its policies behind.
-
-## Verification boundary
-
-On disposable K3s v1.35.5+k3s1 the example produced 41 resources accepted by server dry-run. With an integrated test relay image and synthetic games, EndpointSlices reported factory UDP 35769 and second UDP 8777. Four concurrent clients reached both worlds via private Services. Two independently created Playit-labeled test Pods reached factory only. Direct game traffic and both management TCP checks from the Playit source were denied. The agent ServiceAccount could not read Secrets. These checks used no agent credential. Agent connectivity, external UDP, real game startup, PlayFab and Steam remain separate acceptance tests.
