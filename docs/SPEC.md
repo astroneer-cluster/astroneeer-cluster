@@ -77,6 +77,35 @@ This is a planned K3s and Kubernetes workflow. `astro-api` directly creates the 
 - Return `202 Accepted` once the registration is durable and set `Location` to `/api/{server}/operations/{id}`. The create operation uses an `api-<UUID>` ID. The same authenticated principal, server ID, and idempotency key return the original operation, with `202` while active and `200` after completion. A different create for that ID returns `409 Conflict`. The creator with current create permission can poll their own operation before the checker starts. Other callers need per-server view permission and operation authorization.
 - Expose `pending`, `running`, `succeeded`, or `failed`, with the current stage and a stable error code on terminal failure. Use `no_ingress_slot`, `resource_conflict`, `admission_denied`, `route_rejected`, or `provisioning_timeout` when the corresponding condition prevents completion. Block ordinary start and stop requests with `409` until initial provisioning succeeds. Polling reads the operation from `astro-api` even during a checker outage.
 
+### AstroneerServer v1alpha1
+
+Install the namespaced `astroneerservers.games.astroneer-cluster.github.io` CRD separately from the static overlays. Keep provisioning disabled until admission, reservation, workload and route verification are complete. Use `games.astroneer-cluster.github.io/v1alpha1` and kind `AstroneerServer`. Consumers require namespace `astro-servers`, a nonempty Kubernetes-assigned `metadata.uid` and `metadata.name` equal to `spec.serverId`. Bind dependent resources and reservations to that UID.
+
+All six `spec` fields are required immutable strings.
+
+| Field | Value |
+| --- | --- |
+| `serverId` | The server ID from the create request, excluding `servers`. |
+| `creator` | Authenticated actor, 1–128 ASCII letters, digits or characters from `._:@-`. |
+| `idempotencyKeyDigest` | SHA-256 of the exact request key bytes, encoded as 64 lowercase hexadecimal characters. |
+| `templateRevision` | Approved deployment template revision, using the same alphabet and length as `creator`. |
+| `operationId` | `api-` followed by a canonical lowercase UUID. |
+| `acceptedAt` | RFC 3339 timestamp for the accepted request. |
+
+Create the registration without `status`. The API server owns the UID, and status writers use the `/status` subresource with the current resource version. Absent status means `pending` at `reserve_endpoint`. Omit optional fields when unavailable. A persisted status requires `state`, `stage` and an RFC 3339 `deadline`.
+
+| Status field | Value |
+| --- | --- |
+| `state` | `pending`, `running`, `succeeded` or `failed`. |
+| `stage` | `reserve_endpoint`, `prepare_resources`, `install_route` or `start_server`. |
+| `endpoint` | Once reserved, an object containing `ipv4` as a canonical IPv4 string and `port` as the integer `8777`. Keep internal slot and listener details in the reservation ConfigMap. |
+| `routeRevision` | A nonempty string identifying the assigned route. |
+| `resourcesPrepared` | Boolean, defaults to false. Set true only after resource verification with an endpoint and route revision. |
+| `errorCode` | One of the stable provisioning errors listed above. Required only on failure and forbidden otherwise. |
+| `externalJoin` | `unverified` by default. Record `verified` only after a real join. |
+
+Require a prepared route for `install_route` and `start_server`, and allow success only at `start_server`. Verify schema rejection of invalid identities and state, preservation of immutable spec on status updates and separation of ordinary writes from status writes on isolated K3s.
+
 ### Provisioning Sequence
 
 | Stage | Completion condition |
