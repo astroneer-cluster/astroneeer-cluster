@@ -1,5 +1,18 @@
 # K3s Operations Scripts
 
+## Initialize the installation home
+
+Run `python3 scripts/k3s/install.py` from the cluster checkout. The installer asks where to keep the Astroneer installation. Press Enter to use the hidden `~/.astroneer` directory. In an unattended run the installer defaults to the same location without a prompt.
+
+```sh
+python3 scripts/k3s/install.py
+python3 scripts/k3s/install.py --home "/srv/Astroneer Cluster"
+```
+
+`--home` takes precedence over `ASTRONEER_HOME`. Both overrides skip the prompt. Relative paths are resolved from the working directory, and `~/` expands to your home directory. The installer stages the deployment manifests, guides and operations scripts in a private `cluster` subdirectory inside the selected home. A second run preserves the staged configuration so operators can edit it safely. An existing unrelated `cluster` directory is reported rather than overwritten.
+
+Use the staged `cluster/deploy/k3s/README.md` to configure and apply the manifests to your chosen K3s context. The installer prepares local deployment files and each game continues storing its world on a dedicated Kubernetes PVC. Keep the operator's credential files and backups outside Git.
+
 ## Verify checker health locally
 
 Run from the cluster repository with Docker and the sibling `astro-checker` and `astro-router` checkouts. The test image copies the two release binaries into a Python container with OpenSSL. The runtime uses a private loopback network, maps the checker Service name to that network, and creates temporary certificates, settings, and SQLite data in memory.
