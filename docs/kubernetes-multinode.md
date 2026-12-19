@@ -21,6 +21,39 @@ The router checks Pod and volume state in Kubernetes alongside current checker h
 - **Retention and migration** apply per server. Keep the PVC when scaling down the StatefulSet and use the `Retain` reclaim policy as needed. To migrate a local PVC, stop the game gracefully, back up `Astro/Saved`, and restore it to a PVC in the new StorageClass. Verify the world, settings, and permissions before starting the new Pod. If the old game process may still be running on its previous node, confirm it can no longer write before reattaching the volume. [StatefulSet PVC retention](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#persistentvolumeclaim-retention), [Data risks when force-deleting StatefulSet Pods](https://kubernetes.io/docs/tasks/run-application/force-delete-stateful-set-pod/)
 - Keep world backups outside the cluster in addition to replicating storage. Recovery is possible through the last point at which the game saved. Use the save interval and failure tests to determine tolerable data loss and reconnection time.
 
+## Isolated recovery exercise
+
+Use this procedure to collect evidence for [cluster #6](https://github.com/astroneer-cluster/astroneeer-cluster/issues/6) and [router #6](https://github.com/astroneer-cluster/astro-router/issues/6). The [single-node exercise](https://github.com/astroneer-cluster/astro-router/issues/6#issuecomment-7867031286) recovered one start operation after a 34.4-second handover with simulated games. Its election mode requires a pinned node and `local-path`. Keep that mode confined to the original fixture. The [multi-node examples](../deploy/k3s/README.md#https-management) still need the replicated API, a controller supporting safe relocation and an operator-provided `astro-worlds` StorageClass.
+
+### Prepare the test environment
+
+1. Select an isolated context, two disposable worlds and a separate off-cluster backup destination. Record cluster version, image digests, game, launcher and Steam builds, placement across failure domains, approved test addresses and recovery time and data-loss targets. Ensure the control plane and storage can maintain quorum during each planned node loss.
+2. With the storage operator and router maintainer, select the replicated CSI driver, version, StorageClass and access mode. Document how the provider blocks a previous writer, which trusted source confirms it, how that record identifies the volume and old node, its freshness rules, required read permissions and how reattachment is prevented while evidence is missing. Verify this interlock also covers autonomous Kubernetes rescheduling. Defer the node fault until these checks are supported.
+3. Render both storage overlays and server-side dry-run the selected test configuration. Verify the placement and identities above, shared API authentication, one ready Lease holder, a reschedulable relay, stable ingress and two independently retained claims. Reproduce [two-world lifecycle](https://github.com/astroneer-cluster/astroneeer-cluster/issues/4) and [public UDP and Steam](https://github.com/astroneer-cluster/astroneeer-cluster/issues/5) checks before injecting live faults.
+4. Give each world a distinct saved change and setting. Record the active save, its last confirmed progress and UTC save time. Capture each server ID, route, Pod UID, game start time, node, PVC and PV names and UIDs, and CSI volume handle. Confirm a recoverable external backup before testing.
+
+### Inject one fault per run
+
+Use a common UTC clock and retain the initial failures as well as successful retries. Return the cluster to a healthy baseline and verify both worlds before the next run. Record simulated and live trials separately.
+
+| Run | Action and required observations |
+| --- | --- |
+| API and control | Submit an authenticated start for a stopped world. During startup, fail the node hosting an API replica and the Lease holder, or test each node separately if placed apart. Continuously query HTTPS through ingress. Record responses, Lease UID, holder and term, ready endpoints and scale writes. Retry the same key as the same actor. Require the original operation ID and Location, one writer and at most one game instance. Repeat with the other world explicitly stopped and then in maintenance. Verify each intent survives handover. |
+| Game and storage | Isolate the active game node while retaining independent access to storage evidence. First withhold confirmation of fencing and check that recovery waits. While its backend is absent, datagrams to this game must receive no response from either world. Then use the agreed provider procedure. Capture rejection of old-node writes or equivalent authoritative revocation evidence **before** new-node attachment. Require the same PVC UID, PV UID and volume handle, a different node and new Pod UID. Verify the original world and settings, continued health of the second world, and continued exclusion of the former writer when its node returns. |
+| Relay and ingress | Fail the active relay node. Verify a single replacement relay serves both original addresses. Test both addresses after convergence and verify the reply source and destination world. |
+
+If fencing evidence is stale, conflicting or absent, keep recovery pending and escalate to the storage operator. A new Lease term, an unreachable node, or removal of a Pod or attachment object cannot establish writer exclusion. Avoid forced deletion and forced attachment. If a replacement can write before exclusion is confirmed, halt the trial, isolate access to the test volume and preserve provider events for investigation.
+
+For each replacement game, record endpoint appearance, launcher probe and [current-instance readiness](SPEC.md#checker-health-over-k3s). After both game and relay faults, check both PlayFab registrations and recheck the access boundaries below. Record the first successful Steam rejoin at the original `IP:8777/UDP`, time from fault to rejoin, the last recovered saved change and its age at the fault. Keep an unobserved event open in the results.
+
+### Recover from an external backup
+
+1. Complete an explicit save and a graceful stop. Verify the operation and game shutdown. Archive the PVC's `world` directory mounted as `Astro/Saved`, including settings and file ownership. Keep the separate `checker` state directory out of the world archive. Record the backup timestamp, server ID, integrity digest and protected external location outside Git.
+2. Use a fresh isolated target with the game at zero replicas and a new retained claim. For local storage migration, prepare the target StatefulSet with the approved CSI claim template from the start. Keep the original claim intact and the old workload stopped. Check the backup identity and digest, restore into the target's `world` directory and verify owner, permissions, settings and active save before startup.
+3. Ensure only the recovery environment can advertise the test endpoint. Start through the authenticated API. Check fresh readiness, PlayFab registration, Steam rejoin, the saved change and the other world's isolation. Record the new claim UID and the restored save point separately from the same-claim failover result. On failure keep the target stopped, preserve both claims and verify exclusive endpoint ownership before returning to the source.
+
+Attach the sanitized timeline, versions, provider evidence and observed recovery times and save points to both issues. Keep credentials, archives and world files outside Git. Compare results to the agreed targets before approving the tested profile.
+
 ## Failover Verification Checklist
 
 | Test | Acceptance criteria |
