@@ -13,6 +13,8 @@ python3 scripts/k3s/install.py --home "/srv/Astroneer Cluster"
 
 Use the staged `cluster/deploy/k3s/README.md` to configure and apply the manifests to your chosen K3s context. The installer prepares local deployment files and each game continues storing its world on a dedicated Kubernetes PVC. Keep the operator's credential files and backups outside Git.
 
+The default `--ingress direct` keeps the existing deployment choices. To stage a single manually allocated UDP tunnel in a **fresh** home, follow the [Playit pilot](../../docs/playit-pilot.md). Only the selected site overlay sets the factory address, reserved origin and game Pod port.
+
 ## Verify checker health locally
 
 Run from the cluster repository with Docker and the sibling `astro-checker` and `astro-router` checkouts. The test image copies the two release binaries into a Python container with OpenSSL. The runtime uses a private loopback network, maps the checker Service name to that network, and creates temporary certificates, settings, and SQLite data in memory.
