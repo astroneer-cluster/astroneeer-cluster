@@ -8,7 +8,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
-from management_client import Management, add_credentials
+from management_client import Management, UnexpectedStatus, add_credentials
 
 
 @contextmanager
@@ -76,7 +76,16 @@ def exercise(client, kubectl):
     rollout = [*kubectl, "-n", "astro-router", "rollout"]
     subprocess.run([*rollout, "restart", "deployment/astro-router-control"], check=True)
     subprocess.run([*rollout, "status", "deployment/astro-router-control", "--timeout=120s"], check=True)
-    replay, replay_path = client.request("POST", "/api/factory/stop", 200, client.operator, **stop_key)
+    # A Deployment can be available before kube-proxy has installed the new endpoint.
+    deadline = time.monotonic() + 30
+    while True:
+        try:
+            replay, replay_path = client.request("POST", "/api/factory/stop", 200, client.operator, **stop_key)
+            break
+        except UnexpectedStatus as error:
+            if error.status != 503 or time.monotonic() >= deadline:
+                raise
+            time.sleep(1)
     if replay_path != stop_path or replay["state"] != "succeeded":
         raise SystemExit("Stop replay after controller restart lost its operation")
     if get("astro-servers", "statefulset/factory")["spec"]["replicas"] != 0:

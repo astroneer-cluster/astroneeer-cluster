@@ -14,6 +14,12 @@ def add_credentials(parser):
     parser.add_argument("--viewer", type=Path, required=True, help="Factory viewer token file")
 
 
+class UnexpectedStatus(SystemExit):
+    def __init__(self, path, status, expected):
+        self.status = status
+        super().__init__(f"{path} returned HTTP {status}, expected {expected}")
+
+
 class Management:
     def __init__(self, args, address, port):
         self.host = args.host
@@ -37,7 +43,7 @@ class Management:
                 client.request(method, path, body=body, headers=headers)
                 response = client.getresponse()
                 if response.status != expected:
-                    raise SystemExit(f"{path} returned HTTP {response.status}, expected {expected}")
+                    raise UnexpectedStatus(path, response.status, expected)
                 if response.getheader("Cache-Control") != "no-store":
                     raise SystemExit(f"{path} response lacks the API cache policy")
                 if expected in (200, 202):
