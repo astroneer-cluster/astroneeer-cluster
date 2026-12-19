@@ -64,7 +64,8 @@ def main():
         {"stage": "install_route"}, {"state": "succeeded"}, {"state": "failed"},
         {"errorCode": "resource_conflict"}, {"resourcesPrepared": True},
         {"endpoint": {"ipv4": "999.0.0.1", "port": 8777}},
-        {"endpoint": {"ipv4": "192.0.2.5", "port": 8778}},
+        {"endpoint": {"ipv4": "192.0.2.5", "port": 0}},
+        {"endpoint": {"ipv4": "192.0.2.5", "port": 65536}},
     ]:
         write("replace", updated | {"status": pending | change}, "--subresource=status", invalid=True)
     ready = expected | {
@@ -78,6 +79,12 @@ def main():
     result = write("replace", ready_request, "--subresource=status", "--dry-run=server")
     if result["status"] != ready or result["spec"] != spec:
         raise SystemExit("Status update changed the request or failed to record the route")
+    for port in (1, 35769, 65535):
+        endpoint = {"ipv4": "192.0.2.5", "port": port}
+        status = ready | {"endpoint": endpoint}
+        result = write("replace", updated | {"status": status}, "--subresource=status", "--dry-run=server")
+        if result["status"] != status or result["spec"] != spec:
+            raise SystemExit("Status update failed to record a valid UDP port")
     failed = pending | {"state": "failed", "errorCode": "no_ingress_slot"}
     write("replace", updated | {"status": failed}, "--subresource=status", "--dry-run=server")
     print("Verified request validation, immutable spec, status isolation, failure and route readiness.")
