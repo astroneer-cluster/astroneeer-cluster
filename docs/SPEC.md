@@ -120,7 +120,7 @@ Create the registration without `status`. The API server owns the UID, and statu
 | --- | --- |
 | `state` | `pending`, `running`, `succeeded` or `failed`. |
 | `stage` | `reserve_endpoint`, `prepare_resources`, `install_route` or `start_server`. |
-| `endpoint` | Once reserved, an object containing `ipv4` as a canonical IPv4 string and `port` as the integer `8777`. Keep internal slot and listener details in the reservation ConfigMap. |
+| `endpoint` | Once reserved, an object containing `ipv4` as a canonical IPv4 string and `port` as an integer from 1 through 65535. The reservation contract fixes v1 ports at `8777`. Keep internal slot and listener details in the reservation ConfigMap. |
 | `routeRevision` | A nonempty string identifying the assigned route. |
 | `resourcesPrepared` | Boolean, defaults to false. Set true only after resource verification with an endpoint and route revision. |
 | `errorCode` | One of the stable provisioning errors listed above. Required only on failure and forbidden otherwise. |
@@ -171,6 +171,8 @@ Prefix the lowercase SHA-256 hex digest with `sha256:`. The API records this val
 For `slot-03` in the fixture, the [sample registration](../scripts/k3s/fixtures/registration.json) with the synthetic UID yields `sha256:4f869d4f472e11047c633097472045c06dc51379a006ed8e6d6c83abffbf7171`. Run `python3 -m unittest discover -s scripts/k3s/tests` from the cluster checkout to check the vector, both legacy routes and the last free slot. Integration tests must race two registrations for that slot and recover a successful reservation whose status write was lost.
 
 Activation still requires the approved workload and storage profiles, certificate issuance and allowed Secret references, dynamic lifecycle state ownership, admission and RBAC enforcement, relay capacity limits, and authenticated route delivery and acknowledgement. Agree on those contracts with the API and router owners before enabling reconciliation.
+
+[Endpoint reservation inventory v2](playit-endpoint-v2.md) defines a compatible reader increment for Playit and other ingress with explicit ports. Installed overlays use the v1 writer contract during this increment.
 
 ### Provisioning Sequence
 

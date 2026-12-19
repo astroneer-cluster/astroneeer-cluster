@@ -72,3 +72,37 @@ class ReservationFixture(unittest.TestCase):
         ]
         digest = hashlib.sha256("\n".join(fields).encode("utf-8")).hexdigest()
         self.assertIn(f"`sha256:{digest}`", (ROOT / "docs/SPEC.md").read_text())
+
+
+class PlayitReservationFixture(unittest.TestCase):
+    def setUp(self):
+        inventory = json.loads((FIXTURES / "reservations-v2.json").read_text())
+        self.assertEqual(inventory["version"], 2)
+        self.slots = inventory["slots"]
+
+    def test_preserves_direct_routing_and_models_shared_playit_ipv4(self):
+        direct = [slot for slot in self.slots if slot["ingress"] == "direct"]
+        self.assertEqual([slot["owner"]["serverId"] for slot in direct], ["factory", "second"])
+        legacy = json.loads((FIXTURES / "reservations.json").read_text())["slots"]
+        for slot, prior in zip(direct, legacy[:2], strict=True):
+            self.assertEqual({field: slot[field] for field in prior}, prior)
+            self.assertNotIn("tunnelId", slot)
+        playit = [slot for slot in self.slots if slot["ingress"] == "playit"]
+        self.assertEqual({slot["ipv4"] for slot in playit}, {"192.0.2.3"})
+        self.assertEqual([slot["port"] for slot in playit], [35769, 35770])
+        self.assertEqual(len({slot["tunnelId"] for slot in playit}), len(playit))
+        for slot in self.slots:
+            self.assertEqual(slot["advertisedIpv4"], slot["ipv4"])
+            self.assertEqual(slot["advertisedPort"], slot["port"])
+            self.assertEqual(slot["gamePodPort"], slot["port"])
+
+    def test_playit_revision_can_be_recomputed(self):
+        slot, = (slot for slot in self.slots if slot.get("owner", {}).get("kind") == "registration")
+        owner = slot["owner"]
+        keys = (
+            "id", "ingress", "tunnelId", "originService", "originServicePort", "ipv4", "port",
+            "listenerPort", "gameServicePort", "gamePodPort", "advertisedIpv4", "advertisedPort",
+        )
+        fields = ["v2", owner["uid"], owner["serverId"], *(str(slot[key]) for key in keys)]
+        digest = hashlib.sha256("\n".join(fields).encode("utf-8")).hexdigest()
+        self.assertIn(f"`sha256:{digest}`", (ROOT / "docs/playit-endpoint-v2.md").read_text())
