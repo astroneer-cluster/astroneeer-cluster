@@ -13,7 +13,7 @@ Management HTTPS enters through `astro-api`. Game UDP enters through the relay. 
 
 ## Compose installation home
 
-The workspace supplies the installer and templates. Stage runtime data outside Git under `~/.astroneer` by default. Use `--home PATH` to select another installation home. Resolve all paths below relative to that home.
+The workspace supplies the installer and templates. Stage runtime data outside Git. The Compose installer selects the installation home from `--home PATH`, then a nonblank `ASTRONEER_HOME`, then `~/.astroneer`. Resolve all paths below relative to that home.
 
 | Path | Ownership and lifetime |
 | --- | --- |
@@ -25,7 +25,7 @@ The workspace supplies the installer and templates. Stage runtime data outside G
 | `backups/<id>/` and `tests/` | Protected per-server recovery copies and separate disposable test projects. |
 | `cluster/` | [Staged K3s deployment files](../scripts/k3s/README.md#initialize-the-installation-home). Kubernetes stores worlds on dedicated PVCs. |
 
-From the orchestrator checkout, `python3 servers/install.py <server-id> --install-dir PATH` creates a fresh project from an existing build. It leaves existing projects, Docker state and registry entries under operator control. Use the [server ID rules](#request-and-durable-state). Build or provide the checker image before starting both services.
+From the orchestrator checkout, `python3 servers/install.py <server-id> --install-dir PATH` creates a fresh project from an existing build. It leaves existing projects, Docker state and registry entries under operator control. Use the [server ID rules](#request-and-durable-state). Build or provide the checker image before starting both services. Pass `--project-name <id>` to Compose so an inherited `COMPOSE_PROJECT_NAME` cannot override the project identity.
 
 Bind the selected build read-only at `/astrotux/AstroneerServer` and explicitly mount that project's `saved/` read-write at `/astrotux/AstroneerServer/Astro/Saved`. Start the launcher directly with `AutoUpdateServer=false` so startup skips the upstream image's installation step. The checker reads only the project's INI directory from game storage, shares the game's loopback for RCON and writes to its own socket and state directories. Publish only the game UDP endpoint. Use a unique binding per project and match the advertised port, host port and `Engine.ini` port.
 

@@ -8,8 +8,8 @@ As of December 19, 2026, the research found **no public specification for queryi
 
 ```bash
 cd "$HOME/.astroneer/servers/astroneer-main"
-docker compose -f compose.yml -f compose.checker.yml up -d
-docker compose -f compose.yml -f compose.checker.yml ps
+docker compose --project-name "$(basename "$PWD")" -f compose.yml -f compose.checker.yml up -d
+docker compose --project-name "$(basename "$PWD")" -f compose.yml -f compose.checker.yml ps
 ```
 
 The checker connects to RCON through the game container's loopback interface. The installer records the installing user's UID and GID in `compose.checker.yml`. That user needs permission to read that server's INI files and write to `run` and `checker-data`. The `checker-data/operations.sqlite3` database stores records of accepted management commands and their results. When operating both services, pass both Compose files to `logs`, `stop`, and `up` as well. The default `CHECKER_STARTUP_GRACE_SECS` is 300 seconds.
