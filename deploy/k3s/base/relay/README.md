@@ -18,7 +18,7 @@ kubectl kustomize deploy/k3s/overlays/single-node-lifecycle-relay
 kubectl --context "$TEST_CONTEXT" apply --dry-run=server -k deploy/k3s/overlays/single-node-lifecycle-relay
 ```
 
-The simulated games must serve both the UDP echo described below and RCON responses that the checker can use to confirm readiness. Run the [HTTPS lifecycle exercise](../../../../scripts/k3s/README.md#verify-lifecycle-on-a-test-cluster), which starts and ends with `factory` stopped. Use `--factory-down` before and after the exercise. Run a separate authenticated start to sample UDP as soon as the game endpoint appears and again after checker readiness. Confirm that `second` continues replying from its assigned address while `factory` is stopped or its Pod is replaced.
+The simulated games must serve both the UDP echo described below and RCON responses that the checker can use to confirm readiness. Start `second` and wait for its checker to report ready. Keep `factory` stopped before running the [HTTPS lifecycle exercise](../../../../scripts/k3s/README.md#verify-lifecycle-on-a-test-cluster), and use `--factory-down` before and after the exercise. Run a separate authenticated `factory` start to sample UDP as soon as the game endpoint appears and again after checker readiness. Confirm that `second` continues replying from its assigned address while `factory` is stopped or its Pod is replaced.
 
 ## Site-specific public ingress
 
