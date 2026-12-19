@@ -1,0 +1,16 @@
+{
+  "apiVersion": "games.astroneer-cluster.github.io/v1alpha1",
+  "kind": "AstroneerServer",
+  "metadata": {
+    "name": "contract-test",
+    "namespace": "astro-servers"
+  },
+  "spec": {
+    "serverId": "contract-test",
+    "creator": "test-operator",
+    "idempotencyKeyDigest": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+    "templateRevision": "fixture-v1",
+    "operationId": "api-f518c362-86c9-441c-9c7b-46fc681a7fd5",
+    "acceptedAt": "2026-12-19T12:00:00Z"
+  }
+}

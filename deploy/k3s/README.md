@@ -59,6 +59,20 @@ The bootstrap reads the [static registry](base/management/registry.json). It cre
 
 Run one controller replica. Its Deployment uses `Recreate` to shut down the old controller before a rollout starts its replacement. Applying a configuration change to an existing deployment must preserve the live game replica counts. Use the [lifecycle exercise](../../scripts/k3s/README.md#verify-lifecycle-on-a-test-cluster) to verify the single-node flow.
 
+## Provisioning registry schema
+
+The optional [AstroneerServer CRD](registry/astroneerserver.yaml) implements the [v1alpha1 registration schema](../../docs/SPEC.md#astroneerserver-v1alpha1). Install it separately on a disposable K3s cluster with the `astro-servers` namespace. Existing static overlays remain independent. This step grants no permissions and leaves provisioning disabled.
+
+```sh
+kubectl --context "$TEST_CONTEXT" apply -k deploy/k3s/registry --dry-run=server
+kubectl --context "$TEST_CONTEXT" apply -k deploy/k3s/registry
+kubectl --context "$TEST_CONTEXT" wait --for=condition=Established   crd/astroneerservers.games.astroneer-cluster.github.io --timeout=60s
+```
+
+Run the [registration schema verification](../../scripts/k3s/README.md#verify-the-provisioning-registry) before testing any controller. Registration writers must target `astro-servers`, and readers must check the namespace and Kubernetes-assigned UID. The schema checks the name and immutable request fields. Kubernetes compares `acceptedAt` as an RFC 3339 instant, so an equivalent time zone offset represents the same acceptance time. Update operation progress through the status subresource.
+
+Keep the CRD and its registrations out of application pruning. Removing the CRD deletes its registration history. Provisioning also requires the reservation inventory, approved workload templates, restricted service accounts and admission policies. Keep it disabled until those checks pass.
+
 ## Checker health
 
 The example workloads include the checker health wiring below. Run the [isolated Docker test](../../scripts/k3s/README.md#verify-checker-health-locally) to exercise the service contract locally.

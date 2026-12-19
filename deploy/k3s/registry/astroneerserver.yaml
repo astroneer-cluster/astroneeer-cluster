@@ -1,0 +1,98 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: astroneerservers.games.astroneer-cluster.github.io
+spec:
+  group: games.astroneer-cluster.github.io
+  scope: Namespaced
+  names:
+    plural: astroneerservers
+    singular: astroneerserver
+    kind: AstroneerServer
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          x-kubernetes-validations:
+            - rule: self.metadata.name == self.spec.serverId
+              message: The registration name must equal the requested server ID.
+          properties:
+            spec:
+              type: object
+              required: [serverId, creator, idempotencyKeyDigest, templateRevision, operationId, acceptedAt]
+              x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: The accepted provisioning request is immutable.
+              properties:
+                serverId:
+                  type: string
+                  pattern: '^[a-z]([-a-z0-9]{0,38}[a-z0-9])?$'
+                  x-kubernetes-validations:
+                    - rule: self != 'servers'
+                      message: The servers collection name is reserved.
+                creator:
+                  type: string
+                  pattern: '^[A-Za-z0-9._:@-]{1,128}$'
+                idempotencyKeyDigest:
+                  type: string
+                  pattern: '^[0-9a-f]{64}$'
+                templateRevision:
+                  type: string
+                  pattern: '^[A-Za-z0-9._:@-]{1,128}$'
+                operationId:
+                  type: string
+                  pattern: '^api-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                acceptedAt:
+                  type: string
+                  format: date-time
+            status:
+              type: object
+              required: [state, stage, deadline]
+              x-kubernetes-validations:
+                - rule: (self.state == 'failed') == has(self.errorCode)
+                  message: Only failed operations must report an error code.
+                - rule: "!self.resourcesPrepared || (has(self.endpoint) && has(self.routeRevision))"
+                  message: A prepared server requires its assigned endpoint and route revision.
+                - rule: "!(self.stage in ['install_route', 'start_server']) || self.resourcesPrepared"
+                  message: Installing or starting a route requires verified resources.
+                - rule: self.state != 'succeeded' || self.stage == 'start_server'
+                  message: A successful operation must have reached first start.
+              properties:
+                state:
+                  type: string
+                  enum: [pending, running, succeeded, failed]
+                stage:
+                  type: string
+                  enum: [reserve_endpoint, prepare_resources, install_route, start_server]
+                deadline:
+                  type: string
+                  format: date-time
+                endpoint:
+                  type: object
+                  required: [ipv4, port]
+                  properties:
+                    ipv4:
+                      type: string
+                      pattern: '^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])[.]){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$'
+                    port:
+                      type: integer
+                      enum: [8777]
+                routeRevision:
+                  type: string
+                  minLength: 1
+                resourcesPrepared:
+                  type: boolean
+                  default: false
+                errorCode:
+                  type: string
+                  enum: [no_ingress_slot, resource_conflict, admission_denied, route_rejected, provisioning_timeout]
+                externalJoin:
+                  type: string
+                  default: unverified
+                  enum: [unverified, verified]

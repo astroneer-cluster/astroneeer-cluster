@@ -67,6 +67,16 @@ The script checks viewer denial and concurrent submission from an offline checke
 
 For live acceptance, save a known change on each test world and record the corresponding operation IDs and active save names. Check that repeating the same request returns its operation and using that key for a different action returns `409`. After stopping and restarting one game and replacing its Pod, verify its previous progress and settings, and check the second world independently. Record the actual game image, save progress and external joins separately from the simulated UDP and RCON results.
 
+## Verify the provisioning registry
+
+Install the [registration schema](../../deploy/k3s/README.md#provisioning-registry-schema) on a disposable cluster without provisioning controllers. This test **creates one registration and writes pending status** in `astro-servers`. It leaves the registration in place for inspection until the test cluster is discarded. Never enable provisioning on the test cluster with these fixtures present.
+
+```sh
+python3 scripts/k3s/verify-registration.py --context "$TEST_CONTEXT"
+```
+
+The script uses a unique name and operation ID for each run. The [sample request](fixtures/registration.json) uses synthetic values. The script verifies invalid identities and digests, immutable acceptance, status defaults and subresource isolation. Server-side dry runs exercise route prerequisites, completed startup, terminal failure and invalid endpoint details.
+
 ## Planned cluster operations
 
 The following scripts depend on the application manifests.
