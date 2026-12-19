@@ -1,0 +1,7 @@
+[launcher]
+AstroServerPath = "AstroneerServer"
+AutoUpdateServer = false
+CheckNetwork = false
+OverwritePublicIP = false
+OverrideWinePath = "/opt/wine/bin/wine"
+WrapperPath = ""

@@ -1,0 +1,109 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../single-node-playit
+replicas:
+  - name: playit-agent
+    count: 1
+configMapGenerator:
+  - name: astro-router-registry
+    namespace: astro-router
+    behavior: merge
+    files:
+      - registry.json
+patches:
+  - target:
+      kind: Service
+      name: factory-relay
+      namespace: astro-router
+    patch: |-
+      - op: add
+        path: /spec/clusterIP
+        value: ${originIp}
+  - target:
+      kind: Service
+      name: factory-(relay|game)
+    patch: |-
+      - op: replace
+        path: /spec/ports/0/port
+        value: ${publicPort}
+  - target:
+      kind: Deployment
+      name: astro-router-relay
+      namespace: astro-router
+    patch: |-
+      - op: test
+        path: /spec/template/spec/containers/0/ports/0/name
+        value: factory
+      - op: replace
+        path: /spec/template/spec/containers/0/ports/0/containerPort
+        value: ${publicPort}
+  - target:
+      kind: StatefulSet
+      name: factory
+      namespace: astro-servers
+    patch: |-
+      - op: add
+        path: /spec/template/spec/initContainers/-
+        value:
+          name: configure-game
+          image: ghcr.io/birdhimself/astroneer-server@sha256:b5511bd49f528a4b7184d83010337ae606363204e6ef825ff37452dce093fc6e
+          command: [python3, /config/configure-game.py]
+          env:
+            - name: PUBLIC_IP
+              value: "${publicIp}"
+            - name: SERVER_PORT
+              value: "${publicPort}"
+          args:
+            - --config-dir
+            - /saved/Config/WindowsServer
+            - --public-ip
+            - "$$(PUBLIC_IP)"
+            - --public-port
+            - "$$(SERVER_PORT)"
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: saved
+              mountPath: /saved
+              subPath: world
+            - name: playit-game-config
+              mountPath: /config
+              readOnly: true
+  - patch: |-
+      apiVersion: apps/v1
+      kind: StatefulSet
+      metadata:
+        name: factory
+        namespace: astro-servers
+      spec:
+        template:
+          spec:
+            containers:
+              - name: game
+                env:
+                  - name: CREATE_LAUNCHER_CONFIG
+                    value: "false"
+                command: [/bin/bash, -ec]
+                args:
+                  - |
+                    cp /config/launcher.toml /astrotux/launcher.toml
+                    exec /entrypoint.sh
+                volumeMounts:
+                  - name: playit-game-config
+                    mountPath: /config
+                    readOnly: true
+                ports:
+                  - $$patch: replace
+                  - name: game
+                    protocol: UDP
+                    containerPort: ${publicPort}
+            volumes:
+              - name: playit-game-config
+                configMap:
+                  name: playit-game-config

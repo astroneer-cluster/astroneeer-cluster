@@ -1,0 +1,36 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../single-node-lifecycle-relay
+  - agent.yaml
+  - network.yaml
+patches:
+  - target:
+      kind: NetworkPolicy
+      name: game-ingress
+      namespace: astro-servers
+    patch: |-
+      - op: test
+        path: /spec/ingress/1/ports/0/protocol
+        value: UDP
+      - op: replace
+        path: /spec/ingress/1/ports/0/port
+        value: game
+  - target:
+      kind: NetworkPolicy
+      name: relay-from-game-ingress
+      namespace: astro-router
+    patch: |-
+      - op: replace
+        path: /spec/ingress/0/ports
+        value:
+          - protocol: UDP
+            port: factory
+          - protocol: UDP
+            port: second
+configMapGenerator:
+  - name: playit-game-config
+    namespace: astro-servers
+    files:
+      - configure-game.py
+      - launcher.toml
