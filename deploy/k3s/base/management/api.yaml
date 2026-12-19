@@ -1,0 +1,99 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: astro-api
+  namespace: astro-router
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: astro-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: astro-api
+    spec:
+      serviceAccountName: astro-api
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          image: astro-api:local
+          args: [serve, --config, /etc/astro-api/config.json]
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            tcpSocket:
+              port: http
+          volumeMounts:
+            - name: config
+              mountPath: /etc/astro-api
+              readOnly: true
+            - name: tokens
+              mountPath: /etc/astro-api/tokens
+              readOnly: true
+            - name: checker-client
+              mountPath: /tls/checker
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: astro-api-config
+        - name: tokens
+          secret:
+            secretName: astro-api-tokens
+            defaultMode: 0440
+        - name: checker-client
+          secret:
+            secretName: astro-api-checker-client
+            defaultMode: 0440
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: astro-api
+  namespace: astro-router
+spec:
+  selector:
+    app.kubernetes.io/name: astro-api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: astro-api
+  namespace: astro-router
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [astro.example.test]
+      secretName: astro-api-ingress-tls
+  rules:
+    - host: astro.example.test
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: astro-api
+                port:
+                  name: http
