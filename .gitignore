@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+*.kubeconfig
+kubeconfig
+/secrets/
+/backups/
+/data/
+*.savegame
+*.sqlite3
+*.sqlite3-*
