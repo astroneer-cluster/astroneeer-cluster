@@ -49,13 +49,18 @@ patches:
           name: configure-game
           image: ghcr.io/birdhimself/astroneer-server@sha256:b5511bd49f528a4b7184d83010337ae606363204e6ef825ff37452dce093fc6e
           command: [python3, /config/configure-game.py]
+          env:
+            - name: PUBLIC_IP
+              value: "${publicIp}"
+            - name: SERVER_PORT
+              value: "${publicPort}"
           args:
             - --config-dir
             - /saved/Config/WindowsServer
             - --public-ip
-            - "${publicIp}"
+            - "$$(PUBLIC_IP)"
             - --public-port
-            - "${publicPort}"
+            - "$$(SERVER_PORT)"
           securityContext:
             runAsUser: 1000
             runAsGroup: 1000

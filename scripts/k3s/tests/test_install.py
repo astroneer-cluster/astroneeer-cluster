@@ -171,8 +171,10 @@ class InstallationHome(unittest.TestCase):
         storage, updater = game["template"]["spec"]["initContainers"]
         self.assertEqual(storage["name"], "initialize-storage")
         self.assertEqual(updater["command"], ["python3", "/config/configure-game.py"])
+        self.assertEqual(updater["env"], [{"name": "PUBLIC_IP", "value": "192.0.2.55"},
+                                         {"name": "SERVER_PORT", "value": "35769"}])
         self.assertEqual(updater["args"], ["--config-dir", "/saved/Config/WindowsServer",
-                                          "--public-ip", "192.0.2.55", "--public-port", "35769"])
+                                          "--public-ip", "$(PUBLIC_IP)", "--public-port", "$(SERVER_PORT)"])
         self.assertIn({"name": "saved", "mountPath": "/saved", "subPath": "world"}, updater["volumeMounts"])
         config, = [r["data"] for (kind, name), r in pilot.items()
                    if kind == "ConfigMap" and name.startswith("playit-game-config-")]
