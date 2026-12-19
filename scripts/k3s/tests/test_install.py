@@ -98,7 +98,7 @@ class InstallationHome(unittest.TestCase):
 
     def test_playit_requires_complete_valid_site_and_rejects_direct_options(self):
         for args in (PLAYIT[:2], PLAYIT[:-2], PLAYIT[2:], PLAYIT + ("--public-port", "65536"),
-                     PLAYIT + ("--public-port", "0"), PLAYIT + ("--public-port", "1_2"),
+                     PLAYIT + ("--public-port", "0"), PLAYIT + ("--public-port", "18778"), PLAYIT + ("--public-port", "1_2"),
                      PLAYIT + ("--public-ip", "127.0.0.1"), PLAYIT + ("--public-ip", "192.0.2.2", "--public-port", "8777"),
                      PLAYIT + ("--public-ip", "001.2.3.4"), PLAYIT + ("--origin-ip", "8.8.8.8")):
             with self.subTest(args=args):
@@ -158,13 +158,31 @@ class InstallationHome(unittest.TestCase):
         self.assertEqual(secret["items"], [{"key": "secret-key", "path": "secret-key"}])
         origin = pilot["Service", "factory-relay"]["spec"]
         self.assertEqual(origin["clusterIP"], "10.43.0.77")
-        self.assertEqual(origin["ports"][0]["port"], 8777)
+        self.assertEqual(origin["ports"], [{"name": "game", "protocol": "UDP", "port": 35769, "targetPort": "factory"}])
+        relay = pilot["Deployment", "astro-router-relay"]["spec"]["template"]["spec"]["containers"][0]
+        self.assertEqual([(p["name"], p["containerPort"]) for p in relay["ports"]],
+                         [("factory", 35769), ("second", 18778)])
+        self.assertEqual(pilot["Service", "factory-game"]["spec"]["ports"][0]["port"], 35769)
         ingress, = pilot["NetworkPolicy", "relay-from-playit"]["spec"]["ingress"]
-        self.assertEqual(ingress["ports"], [{"port": 18777, "protocol": "UDP"}])
+        self.assertEqual(ingress["ports"], [{"port": "factory", "protocol": "UDP"}])
         self.assertEqual(ingress["from"][0]["podSelector"], spec["selector"])
         game = pilot["StatefulSet", "factory"]["spec"]
         self.assertEqual(game["replicas"], 0)
+        storage, updater = game["template"]["spec"]["initContainers"]
+        self.assertEqual(storage["name"], "initialize-storage")
+        self.assertEqual(updater["command"], ["python3", "/config/configure-game.py"])
+        self.assertEqual(updater["args"], ["--config-dir", "/saved/Config/WindowsServer",
+                                          "--public-ip", "192.0.2.55", "--public-port", "35769"])
+        self.assertIn({"name": "saved", "mountPath": "/saved", "subPath": "world"}, updater["volumeMounts"])
+        config, = [r["data"] for (kind, name), r in pilot.items()
+                   if kind == "ConfigMap" and name.startswith("playit-game-config-")]
+        self.assertIn("configure-game.py", config)
+        self.assertIn("CheckNetwork = false", config["launcher.toml"])
+        self.assertIn("OverwritePublicIP = false", config["launcher.toml"])
         container, = [c for c in game["template"]["spec"]["containers"] if c["name"] == "game"]
+        self.assertEqual(container["env"], [{"name": "CREATE_LAUNCHER_CONFIG", "value": "false"}])
+        self.assertIn("cp /config/launcher.toml /astrotux/launcher.toml", container["args"][0])
+        self.assertEqual(updater["image"], container["image"])
         self.assertEqual(container["ports"], [{"name": "game", "protocol": "UDP", "containerPort": 35769}])
         self.assertEqual(pilot["Service", "factory-game"]["spec"]["ports"][0]["targetPort"], "game")
         self.assertEqual(pilot["NetworkPolicy", "game-ingress"]["spec"]["ingress"][1]["ports"],
@@ -173,6 +191,9 @@ class InstallationHome(unittest.TestCase):
         registry, = [r for (kind, name), r in pilot.items()
                      if kind == "ConfigMap" and name.startswith("astro-router-registry-")]
         entries = json.loads(registry["data"]["registry.json"])["servers"]
+        self.assertEqual(entries[0]["listener_port"], 35769)
+        self.assertEqual(entries[0]["game_service_port"], 35769)
+        self.assertNotIn("game_service_port", entries[1])
         self.assertEqual([s["endpoint"] for s in entries], ["192.0.2.55:35769", "192.0.2.2:8777"])
 
     def test_leaves_unrelated_destination_intact(self):

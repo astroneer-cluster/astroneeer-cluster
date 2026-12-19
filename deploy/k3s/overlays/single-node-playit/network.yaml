@@ -15,7 +15,7 @@ spec:
               app.kubernetes.io/name: playit-agent
       ports:
         - protocol: UDP
-          port: 18777
+          port: factory
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -34,7 +34,7 @@ spec:
               app.kubernetes.io/name: astro-router-relay
       ports:
         - protocol: UDP
-          port: 18777
+          port: factory
     - to:
         - namespaceSelector:
             matchLabels:

@@ -30,13 +30,20 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--factory-down", action="store_true")
     mode.add_argument("--playit", action="store_true", help="expect factory only from a Playit-labeled Pod")
+    parser.add_argument("--factory-port", type=int, default=8777, help="factory relay Service UDP port")
     parser.add_argument("--shared", help="Service DNS name for a shared test IP on 8777 and 8778")
     args = parser.parse_args()
-    blocked = {"second"} if args.playit else {"factory"} if args.factory_down else set()
+    if not 1 <= args.factory_port <= 65535 or (args.shared and args.factory_port != 8777):
+        parser.error("use a valid factory UDP port with separate Services")
+    blocked = set()
+    if args.playit:
+        blocked.add("second")
+    if args.factory_down:
+        blocked.add("factory")
     destinations = []
-    for index, server in enumerate(("factory", "second")):
+    for server in ("factory", "second"):
         host = args.shared or f"{server}-relay.astro-router.svc"
-        port = 8777 + index if args.shared else 8777
+        port = args.factory_port if server == "factory" else (8778 if args.shared else 8777)
         destinations.append((server, (socket.gethostbyname(host), port)))
     if not args.shared and destinations[0][1][0] == destinations[1][1][0]:
         raise SystemExit("Expected a distinct ingress IP for each server")

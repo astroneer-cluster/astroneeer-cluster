@@ -9,6 +9,7 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
+from string import Template
 
 
 SOURCE = Path(__file__).resolve().parents[2]
@@ -71,6 +72,10 @@ def site_registry(site):
     for server in registry["servers"]:
         if server["server_id"] == "factory":
             server["endpoint"] = endpoint
+            server["listener_port"] = site["publicPort"]
+            server["game_service_port"] = site["publicPort"]
+        elif server["listener_port"] == site["publicPort"]:
+            raise ValueError("port conflicts with another relay listener")
         elif server["endpoint"] == endpoint:
             raise ValueError("public endpoint conflicts with another static route")
 
@@ -82,42 +87,8 @@ def stage_site(bundle, site):
     directory.mkdir()
     (directory / "settings.json").write_text(json.dumps(site, indent=2) + "\n")
     (directory / "registry.json").write_text(json.dumps(site_registry(site), indent=2) + "\n")
-    (directory / "kustomization.yaml").write_text(f"""apiVersion: kustomize.config.k8s.io/v1beta1
-kind: Kustomization
-resources:
-  - ../single-node-playit
-configMapGenerator:
-  - name: astro-router-registry
-    namespace: astro-router
-    behavior: merge
-    files:
-      - registry.json
-patches:
-  - patch: |-
-      apiVersion: v1
-      kind: Service
-      metadata:
-        name: factory-relay
-        namespace: astro-router
-      spec:
-        clusterIP: {site['originIp']}
-  - patch: |-
-      apiVersion: apps/v1
-      kind: StatefulSet
-      metadata:
-        name: factory
-        namespace: astro-servers
-      spec:
-        template:
-          spec:
-            containers:
-              - name: game
-                ports:
-                  - $patch: replace
-                  - name: game
-                    protocol: UDP
-                    containerPort: {site['publicPort']}
-""")
+    template = (directory.parent / "single-node-playit/site-template.yaml").read_text()
+    (directory / "kustomization.yaml").write_text(Template(template).substitute(site))
 
 
 def existing_bundle(path, site):
