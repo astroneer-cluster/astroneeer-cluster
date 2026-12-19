@@ -4,18 +4,17 @@ As of December 19, 2026, the research found **no public specification for queryi
 
 ## Run the Rust checker
 
-Use the [optional Compose file](../../servers/_template/compose.checker.yml) in each server directory. For existing instances, copy it from the template. Run the commands from the workspace's `servers/<server-name>` directory.
+[Install the project](dedicated-server.md#create-and-start-a-project) from the orchestrator checkout. Build or supply the checker image there, then run these commands from the server's installed directory. The example uses the default installation home.
 
 ```bash
-mkdir -p -m 0700 run checker-data
-export CHECKER_UID="$(id -u)" CHECKER_GID="$(id -g)"
-docker compose -f compose.yml -f compose.checker.yml up -d --build
+cd "$HOME/.astroneer/servers/astroneer-main"
+docker compose -f compose.yml -f compose.checker.yml up -d
 docker compose -f compose.yml -f compose.checker.yml ps
 ```
 
-The checker connects to RCON through the game container's loopback interface. The checker user needs permission to read that server's INI files and write to `run` and `checker-data`. The `checker-data/operations.sqlite3` database stores records of accepted management commands and their results. When operating both services, pass both Compose files to `logs`, `stop`, and `up` as well. The default `CHECKER_STARTUP_GRACE_SECS` is 300 seconds.
+The checker connects to RCON through the game container's loopback interface. The installer records the installing user's UID and GID in `compose.checker.yml`. That user needs permission to read that server's INI files and write to `run` and `checker-data`. The `checker-data/operations.sqlite3` database stores records of accepted management commands and their results. When operating both services, pass both Compose files to `logs`, `stop`, and `up` as well. The default `CHECKER_STARTUP_GRACE_SECS` is 300 seconds.
 
-The game can remove `ConsolePort` when it rewrites the INI file at startup. The checker falls back to `1234/TCP` in this case. If you configured the game server to listen on a custom RCON port, set the checker to the same port using `CHECKER_RCON_PORT`.
+The game can remove `ConsolePort` when it rewrites the INI file at startup. The checker falls back to `1234/TCP` in this case. If you configured the game server to listen on a custom RCON port, set `CHECKER_RCON_PORT` in the checker service environment in `compose.checker.yml` and recreate the checker.
 
 ```bash
 curl --unix-socket run/checker.sock http://localhost/status
@@ -43,6 +42,8 @@ Unreal Engine provides its own handshake for game connections. Epic's general en
 
 ## AstroTuxLauncher UDP checks
 
+The following sequence applies when `CheckNetwork=true` in `launcher.toml`. The installed Compose project defaults to `CheckNetwork=false`. Enable the checks explicitly for a launcher probe test.
+
 1. Before starting the server process, the launcher checks whether the game port is free.
 2. For the local check, the launcher sends a random value from the container to `PublicIP:Port` and checks whether a temporary UDP socket receives the same value. If the router lacks NAT loopback support, the check from the same network can fail even if the external check succeeds.
 3. For the external check, the launcher opens another temporary UDP receiver on the same game port and calls the community service's `/api/check` over HTTPS. The receiver answers if it receives the expected UDP message from the service. The launcher reads `server.network` from the service response.
@@ -56,18 +57,18 @@ The PlayFab lookup indicates whether a server is listed. A router can still bloc
 
 ### Rust checker deployment
 
-Run one `astroneer` game service and one Rust `checker` service in each `servers/<server-name>` Compose project. Set `network_mode: "service:astroneer"` on the checker so the containers share a network namespace. The checker can then query the server's RCON endpoint at `127.0.0.1`. Each server gets its own namespace, so both projects can use internal RCON port `1234/TCP`. Publish only each project's game UDP port on the host. [Docker Compose network modes](https://docs.docker.com/compose/how-tos/networking/#change-the-network-mode), [Docker network sharing](https://docs.docker.com/engine/network/#container-networks)
+Run one `astroneer` game service and one Rust `checker` service in each `~/.astroneer/servers/<id>` Compose project. Set `network_mode: "service:astroneer"` on the checker so the containers share a network namespace. The checker can then query the server's RCON endpoint at `127.0.0.1`. Each server gets its own namespace, so both projects can use internal RCON port `1234/TCP`. Publish only each project's game UDP port on the host. [Docker Compose network modes](https://docs.docker.com/compose/how-tos/networking/#change-the-network-mode), [Docker network sharing](https://docs.docker.com/engine/network/#container-networks)
 
 ```mermaid
 flowchart LR
     Client["External game client"] --> Host["Public IP, firewall, and Docker host"]
-    subgraph Main["servers/astroneer-main shared network"]
+    subgraph Main["~/.astroneer/servers/astroneer-main shared network"]
         A["Astroneer"]
         C1["Rust checker"]
         C1 -->|"127.0.0.1:1234/TCP · RCON statistics"| A
         C1 --> H1["Checker container health status"]
     end
-    subgraph Second["servers/astroneer-second shared network"]
+    subgraph Second["~/.astroneer/servers/astroneer-second shared network"]
         B["Astroneer"]
         C2["Rust checker"]
         C2 -->|"127.0.0.1:1234/TCP · RCON statistics"| B
@@ -79,7 +80,7 @@ flowchart LR
 
 - **Read settings.** The checker mounts its server's `./saved/Config/WindowsServer` directory as read-only. The launcher may create settings during startup, so the checker reports `starting` until the files appear and reads the current settings on each check.
 - **Check readiness.** The Rust checker verifies that the game UDP port is bound in the shared namespace. It reports `ready` once it also receives a valid `DSServerStatistics` response. The Docker `healthcheck` queries `/readyz` over the checker Unix socket. [Docker health checks](https://docs.docker.com/reference/dockerfile/#healthcheck)
-- **Start and redeploy.** Start the checker after the game container starts. Allow it to retry during the Steam download and world initialization. When replacing the game container, recreate the checker in the same Compose project so it joins the new network namespace. [Compose startup order](https://docs.docker.com/compose/how-tos/startup-order/)
+- **Start and redeploy.** Start the checker after the game container starts. Allow it to retry during Wine startup and world initialization. When replacing the game container, recreate the checker in the same Compose project so it joins the new network namespace. [Compose startup order](https://docs.docker.com/compose/how-tos/startup-order/)
 - **Check external connectivity.** A checker status of `ready` describes local game server readiness. Test router port forwarding and whether a client can enter the world from an external network, then display those results separately.
 
 See the [management architecture](server-management-architecture.md) for the API, streaming, and access controls when running the web interface.
@@ -89,7 +90,7 @@ See the [management architecture](server-management-architecture.md) for the API
 - Inspect the server network namespace for a UDP socket bound to `[URL] Port`. Record Docker's published host port separately. A bound socket can belong to a running process that fails to respond. [Linux UDP socket behavior](https://man7.org/linux/man-pages/man7/udp.7.html), [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
 - Read `ConsolePort` and `ConsolePassword` from the instance's `AstroServerSettings.ini` and run the authenticated read-only `DSServerStatistics` command over the shared loopback interface. Check the statistics response as well as the TCP connection. For example, verify that the JSON object's `build` and `serverName` are nonempty. Check `saveGameName` if the world must be loaded. Zero players is a valid state. [RCON connection and authentication code](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/rcon.py#L50), [Launcher statistics validation](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/dedicatedserver.py#L1079)
 - RCON sends the password over TCP, so run it over container loopback and keep `1234/TCP` unpublished. Set separate connection and response timeouts. TCP can split JSON across reads, so continue reading until a complete JSON response parses, subject to a total response size limit. Keep passwords and raw configuration out of check logs. [RCON authentication implementation](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/rcon.py#L60), [TCP byte stream specification](https://www.rfc-editor.org/rfc/rfc9293.html)
-- Use the local readiness result for the Docker `healthcheck`. Measure the time required for the first Steam download, Wine initialization, and registration to choose `start_period`. Start with a 30-second interval, a five-second timeout, and three consecutive failures, then adjust based on operation. Docker marks containers `unhealthy` based on the check. The `restart: unless-stopped` policy applies when the process exits. [Docker health check settings](https://docs.docker.com/reference/dockerfile/#healthcheck), [Docker restart policies](https://docs.docker.com/engine/containers/start-containers-automatically/)
+- Use the local readiness result for the Docker `healthcheck`. Measure Wine initialization and registration to choose `start_period`. The installed project uses a 300-second start period, a ten-second interval, a three-second timeout and one retry. Docker marks containers `unhealthy` based on the check. The `restart: unless-stopped` policy applies when the process exits. [Docker health check settings](https://docs.docker.com/reference/dockerfile/#healthcheck), [Docker restart policies](https://docs.docker.com/engine/containers/start-containers-automatically/)
 
 ### Check the game UDP path externally
 
@@ -101,7 +102,7 @@ UDP lacks the connection establishment procedure used by TCP. A successful `conn
 
 ### Per-instance results and verification criteria
 
-Use the `servers/<server-name>` Compose project name as the server ID. Read the internal game port from `Engine.ini`, take the external endpoint from the operator's configured public address and published port, and read RCON settings from the server's `AstroServerSettings.ini`. Key each check result and timestamp by project name, public address, and UDP port to keep results separate for servers that share a public IP. [Operating servers on the same host](dedicated-server.md#add-servers-on-the-same-host)
+Use the same ID for the directory under `~/.astroneer/servers/`, Compose project and checker. Read the internal game port from `Engine.ini`, take the external endpoint from the operator's configured public address and published port, and read RCON settings from the server's `AstroServerSettings.ini`. Key each check result and timestamp by project name, public address, and UDP port to keep results separate for servers that share a public IP. [Operating servers on the same host](dedicated-server.md#add-servers-on-the-same-host)
 
 | Condition | Result to record |
 | --- | --- |

@@ -1,6 +1,6 @@
 # ASTRONEER dedicated server settings
 
-The paths and defaults below apply to the `birdhimself/astroneer-docker` configuration in the [Docker Compose installation guide](dedicated-server.md). The tables show the values AstroTuxLauncher uses when it creates configuration files. Start the server once to generate the files, stop it with `docker compose stop astroneer`, and edit the INI files. Save your changes and apply them with `docker compose up -d`. [System Era INI editing guide](https://astroneer.space/dedicatedserver/), [Launcher configuration defaults and generation](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/dedicatedserver.py#L138)
+The paths and defaults below apply to the `birdhimself/astroneer-docker` configuration in the [Docker Compose installation guide](dedicated-server.md). The tables show the values AstroTuxLauncher uses when it creates configuration files. Run the [project commands](dedicated-server.md#operations-commands) from the installed server directory. Start once to generate missing files. Stop both services before editing the INI files and bring them up together after changes. [System Era INI editing guide](https://astroneer.space/dedicatedserver/), [Launcher configuration defaults and generation](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/dedicatedserver.py#L138)
 
 ## AstroServerSettings.ini
 
@@ -61,7 +61,7 @@ The file is at `./saved/Config/WindowsServer/AstroServerSettings.ini`. All prope
 
 ## Engine.ini
 
-Each server's file is at `servers/<server-name>/saved/Config/WindowsServer/Engine.ini`. The first server created from the template uses `8777/UDP`. [Add servers on the same host](dedicated-server.md#add-servers-on-the-same-host)
+Each server's file is at `~/.astroneer/servers/<id>/saved/Config/WindowsServer/Engine.ini`. The first server created from the template uses `8777/UDP`. [Add servers on the same host](dedicated-server.md#add-servers-on-the-same-host)
 
 | Section and property | Image default | Behavior |
 | --- | --- | --- |
@@ -71,11 +71,13 @@ Each server's file is at `servers/<server-name>/saved/Config/WindowsServer/Engin
 
 [System Era port configuration](https://astroneer.space/dedicatedserver/), [Launcher engine configuration code](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/dedicatedserver.py#L226), [Image startup script](https://github.com/birdhimself/astroneer-docker/blob/756ff3e7c45b1b8faa6e0f40a60979fead3d68d3/entrypoint.sh)
 
-To move a server that used the image defaults to `8777/UDP`, stop the server and set `Port=8777` in the existing `[URL]` section of `Engine.ini`. The launcher uses the same value for registration, so match it in Compose with `"8777:8777/udp"`. Update the firewall, router port forwarding, and the address you enter in the game to use the same port, then run `docker compose up -d`. If you need a different port, update the same settings. [Launcher registration code](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/dedicatedserver.py#L765), [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
+To move a server that used the image defaults to `8777/UDP`, stop the server and set `Port=8777` in the existing `[URL]` section of `Engine.ini`. The launcher uses the same value for registration, so match it in Compose with the selected bind IP, for example `"0.0.0.0:8777:8777/udp"`. Update the firewall, router port forwarding, and the address you enter in the game to use the same port, then run `docker compose -f compose.yml -f compose.checker.yml up -d`. If you need a different port, update the same settings. [Launcher registration code](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/dedicatedserver.py#L765), [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
 
 ## Compose environment variables
 
-Set these variables under `services.astroneer.environment` in `compose.yml`. Use strings such as `"true"` and `"false"` and apply changes with `docker compose up -d`.
+The [installed project](dedicated-server.md#create-and-start-a-project) bypasses the image entrypoint. It mounts the project's `launcher.toml` read-only at `/config/launcher.toml` and copies it to `/astrotux/launcher.toml` on startup so the launcher can rewrite its working copy. Edit the project file while stopped. Leave `AutoUpdateServer=false` and `AstroServerPath="AstroneerServer"` so the game uses the selected read-only version. The template sets `CheckNetwork=false` and `OverwritePublicIP=false`. Verify the public address, PlayFab registration and actual client connectivity separately. The startup command sets an empty `WrapperPath` to `/usr/local/bin/box64` when available.
+
+The following variables apply to legacy projects using the original image entrypoint. That script runs a separate install step at startup and requires a writable installation.
 
 | Variable | Default | Behavior |
 | --- | --- | --- |
@@ -84,4 +86,4 @@ Set these variables under `services.astroneer.environment` in `compose.yml`. Use
 | `CREATE_LAUNCHER_CONFIG` | `true` | Recreates `/astrotux/launcher.toml` at container startup. The startup script creates the file if it is missing even when the variable is `false`. To persist custom settings after replacing the container, prepare a TOML file, bind-mount it from the host, and leave this variable set to `false`. |
 | `FORCE_CHOWN` | `false` | When `true`, the startup script recursively changes ownership of all of `/astrotux` to the container user. This includes host files bind-mounted under that path, such as `./saved`. |
 
-The `[launcher]` section of `launcher.toml` contains `CheckNetwork=true` for network checks and `OverwritePublicIP=false` to control whether the launcher looks up the public IP again at every startup. The launcher's default for `AutoUpdateServer` is `true`. This image also calls `install` separately in the startup script. [Upstream Compose file](https://github.com/birdhimself/astroneer-docker/blob/756ff3e7c45b1b8faa6e0f40a60979fead3d68d3/compose.yml), [Image startup script](https://github.com/birdhimself/astroneer-docker/blob/756ff3e7c45b1b8faa6e0f40a60979fead3d68d3/entrypoint.sh), [Launcher TOML defaults](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/AstroTuxLauncher.py#L123)
+[Upstream Compose file](https://github.com/birdhimself/astroneer-docker/blob/756ff3e7c45b1b8faa6e0f40a60979fead3d68d3/compose.yml), [Image startup script](https://github.com/birdhimself/astroneer-docker/blob/756ff3e7c45b1b8faa6e0f40a60979fead3d68d3/entrypoint.sh), [Launcher TOML defaults](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/AstroTuxLauncher.py#L123)

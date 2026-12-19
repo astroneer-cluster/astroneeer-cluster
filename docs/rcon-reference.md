@@ -33,7 +33,7 @@ A separate test connected the Rust checker and AstroTuxLauncher's RCON client to
 
 ## Checker RCON API
 
-Connect to `servers/<server-name>/run/checker.sock` for the server you want to manage. Use `localhost` for the HTTP `Host` value. Processes with socket access can make read requests. The checker accepts action requests from the socket owner's UID or the root UID.
+Connect to `~/.astroneer/servers/<id>/run/checker.sock` under the default [installation home](SPEC.md#compose-installation-home). Use `localhost` for the HTTP `Host` value. Processes with socket access can make read requests. The checker accepts action requests from the socket owner's UID or the root UID.
 
 | RCON command | Checker API |
 | --- | --- |

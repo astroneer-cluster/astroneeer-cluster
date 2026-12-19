@@ -11,6 +11,28 @@
 
 Management HTTPS enters through `astro-api`. Game UDP enters through the relay. The checker is accessible only through an internal `ClusterIP`. A NetworkPolicy admits checker traffic from `astro-api` and the controller and game UDP from the relay. The checker verifies the caller's identity and checks management and read permissions separately. RCON uses `1234/TCP` over the game Pod's loopback interface. The controller can read registered workloads and their route reservations. Its game workload write permission covers the StatefulSet `scale` subresource.
 
+## Compose installation home
+
+The workspace supplies the installer and templates. Stage runtime data outside Git under `~/.astroneer` by default. Use `--home PATH` to select another installation home. Resolve all paths below relative to that home.
+
+| Path | Ownership and lifetime |
+| --- | --- |
+| `installs/dedicated-server/<version>/` | A complete dedicated server build. Populate a new version once, leave its `Astro/Saved/` mount point empty and share the build read-only. |
+| `servers/<id>/` | One Compose project with `compose.yml`, `compose.checker.yml` and its own `launcher.toml`. Use the same ID for the directory, Compose project, checker and any router registration. |
+| `servers/<id>/saved/` | One writable game tree containing `Config/WindowsServer/`, `SaveGames/` and `Backup/`. Keep join and RCON passwords in this server's private game configuration. |
+| `servers/<id>/run/` and `servers/<id>/checker-data/` | The checker creates the transient `run/checker.sock` socket and retains operation history in `checker-data/operations.sqlite3`. |
+| `registry/compose-projects.json` | Optional operator-managed router registry mapping IDs to canonical absolute project directories. |
+| `backups/<id>/` and `tests/` | Protected per-server recovery copies and separate disposable test projects. |
+| `cluster/` | [Staged K3s deployment files](../scripts/k3s/README.md#initialize-the-installation-home). Kubernetes stores worlds on dedicated PVCs. |
+
+From the orchestrator checkout, `python3 servers/install.py <server-id> --install-dir PATH` creates a fresh project from an existing build. It leaves existing projects, Docker state and registry entries under operator control. Use the [server ID rules](#request-and-durable-state). Build or provide the checker image before starting both services.
+
+Bind the selected build read-only at `/astrotux/AstroneerServer` and explicitly mount that project's `saved/` read-write at `/astrotux/AstroneerServer/Astro/Saved`. Start the launcher directly with `AutoUpdateServer=false` so startup skips the upstream image's installation step. The checker reads only the project's INI directory from game storage, shares the game's loopback for RCON and writes to its own socket and state directories. Publish only the game UDP endpoint. Use a unique binding per project and match the advertised port, host port and `Engine.ini` port.
+
+Configure the game service with `stop_signal: SIGINT` and `stop_grace_period: 2m` so the pinned launcher handles graceful shutdown. Verify that it exits within the grace period and that a restart restores a known saved change.
+
+Verify two projects can share one build with separate world data, sockets, operation history and UDP endpoints. Prepare updates in a new version directory. Save, stop and back up one project at a time. Change its build mount, recreate its containers and verify the selected world and checker identity while the other project stays available. Retain the previous build, project configuration and saved data for rollback. [Installation and recovery procedures](dedicated-server.md)
+
 ## Shared Management Contract
 
 | Public route | Internal request |

@@ -11,13 +11,13 @@ flowchart LR
     Browser["Management browser"] <-->|"HTTPS · JSON API · SSE"| Gateway["Management gateway · Caddy<br/>Authentication · UI · Per-server routing"]
     Player["Game client"]
 
-    subgraph Main["servers/astroneer-main"]
+    subgraph Main["~/.astroneer/servers/astroneer-main"]
         Checker1["Rust checker + Axum"]
         Astro1["Astroneer"]
         Checker1 -->|"Shared loopback · RCON 1234/TCP"| Astro1
     end
 
-    subgraph Second["servers/astroneer-second"]
+    subgraph Second["~/.astroneer/servers/astroneer-second"]
         Checker2["Rust checker + Axum"]
         Astro2["Astroneer"]
         Checker2 -->|"Shared loopback · RCON 1234/TCP"| Astro2
@@ -30,7 +30,7 @@ flowchart LR
 ```
 
 - **Game server and checker.** Each instance's `checker` uses `network_mode: "service:astroneer"` as described in the [network design](server-healthcheck.md#rust-checker-deployment). It accesses RCON over shared loopback and mounts its server's INI directory read-only. [Docker Compose network mode](https://docs.docker.com/compose/how-tos/networking/#change-the-network-mode)
-- **Checker web server.** Axum serves HTTP exclusively over a Unix domain socket. For example, the checker creates `servers/astroneer-main/run/checker.sock` on the host, and the gateway mounts only that `run` directory, read-only. Set directory and socket permissions so the checker and gateway can access only the sockets they need. The Docker health check uses `/readyz` on the same socket. Mounting the parent directory lets the gateway reconnect to the new socket after a checker restart. [Axum UnixListener support](https://docs.rs/axum/latest/axum/serve/trait.Listener.html), [Caddy Unix socket upstreams](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#upstream-addresses)
+- **Checker web server.** Axum serves HTTP exclusively over a Unix domain socket. For example, the checker creates `~/.astroneer/servers/astroneer-main/run/checker.sock` on the host, and the gateway mounts only that `run` directory, read-only. Set directory and socket permissions so the checker and gateway can access only the sockets they need. The Docker health check uses `/readyz` on the same socket. Mounting the parent directory lets the gateway reconnect to the new socket after a checker restart. [Axum UnixListener support](https://docs.rs/axum/latest/axum/serve/trait.Listener.html), [Caddy Unix socket upstreams](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#upstream-addresses)
 - **Shared gateway.** Caddy serves the admin UI and handles authentication at one HTTPS address. It routes `/api/v1/servers/astroneer-main/` and `/api/v1/servers/astroneer-second/` to their operator-registered sockets. The server list uses the same registry, so an outage of one checker leaves the other servers manageable. Resolve each server ID to its registered socket path. [Caddy authentication integration](https://caddyserver.com/docs/caddyfile/directives/forward_auth)
 
 ## Protocol Selection
@@ -54,19 +54,19 @@ flowchart LR
 | `checker` `http` | Serve the Axum read and operation APIs, SSE, and Docker's `/readyz` on the Unix socket. |
 | `admin` Caddy and web UI | Verify login sessions, enforce access controls, serve the server list and UI, and forward API requests to registered sockets. |
 
-All instances use the same `checker` image. To add a server, use the existing [server template](../../servers/_template/compose.yml) and configure its ports, then register the same server ID in the management list. Use the following file layout for implementation.
+[Install each Compose project](dedicated-server.md#create-and-start-a-project) in its own directory. Register the same ID and socket path in the proposed gateway's `servers.toml`. The [local router registry](dedicated-server.md#optional-local-router-registration) maps IDs to project directories for lifecycle operations.
 
 ```text
-astro-checker/                       Rust source and Dockerfile
-admin/                               Caddy configuration and admin UI
-  servers.toml                       Server IDs, display names, and registered socket paths
-servers/astroneer-main/
-  compose.yml                        astroneer
-  compose.checker.yml                checker
-  saved/Config/WindowsServer/        Game INI files → read-only for checker
-  run/checker.sock                   Checker HTTP socket → Caddy
-  checker-data/operations.sqlite3    Command history → checker only
-servers/astroneer-second/            Same layout, separate 8778/UDP port
+~/.astroneer/
+  installs/dedicated-server/<version>/   Shared read-only game build
+  servers/astroneer-main/
+    compose.yml                         Game and UDP binding
+    compose.checker.yml                 Checker
+    launcher.toml                       Per-server launcher settings
+    saved/Config/WindowsServer/          Game INI files → read-only for checker
+    run/checker.sock                    Checker HTTP socket → gateway
+    checker-data/operations.sqlite3      Command history → checker only
+  servers/astroneer-second/              Same layout, separate 8778/UDP port
 ```
 
 Generate the management list and Caddy routes from the same `servers.toml` at deployment time. Before applying the gateway configuration, verify that the new Compose project name, socket path, and public game port are unique. In the first release, both `viewer` and `operator` can view registered servers, and only `operator` can change their state. Caddy forwards only the registered servers' public API routes and strips the server-specific prefix. For example, it forwards `/api/v1/servers/astroneer-main/status` to `/status` on the `main` socket. Docker's `/readyz` and SQLite have no gateway routes. [Caddy request rewriting](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#rewrites)
@@ -94,7 +94,7 @@ Generate the management list and Caddy routes from the same `servers.toml` at de
 | `external.state` | `unknown`, `passed`, `failed` | Use a client test from outside the network. Use `unknown` if it has yet to run or the last result is stale. |
 | UI connection state | `connected`, `checker_unreachable` | If the gateway receives no response from the checker, the UI reports `checker_unreachable` and timestamps the last successful response. |
 
-`GET /status` returns the check result with HTTP `200` whenever the checker itself is running, including when the game is starting or unresponsive. Docker's `/readyz` returns `200` when `local.state` is `ready` and `503` otherwise. The management UI displays `local`, `external`, and checker connectivity individually. Start with a 10-second interval between healthy checks and degrade after three consecutive failures. Measure the initial Steam installation and world load times in the deployment environment to set the startup grace period.
+`GET /status` returns the check result with HTTP `200` whenever the checker itself is running, including when the game is starting or unresponsive. Docker's `/readyz` returns `200` when `local.state` is `ready` and `503` otherwise. The management UI displays `local`, `external`, and checker connectivity individually. Start with a 10-second interval between healthy checks and degrade after three consecutive failures. Measure Wine startup and world load times in the deployment environment to set the startup grace period.
 
 ```json
 {

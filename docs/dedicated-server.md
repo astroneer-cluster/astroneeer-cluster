@@ -1,6 +1,6 @@
 # Install and operate an ASTRONEER dedicated server
 
-Run the ASTRONEER dedicated server on a Linux host with Docker Compose and `birdhimself/astroneer-docker`. The image uses Wine and a modified version of AstroTuxLauncher. At container startup, the launcher downloads or updates the Windows dedicated server from Steam (App ID `728470`) and starts it. The `latest` image supports `linux/amd64` and `linux/arm64` and enables connection encryption by default. [Image README](https://github.com/birdhimself/astroneer-docker/blob/756ff3e7c45b1b8faa6e0f40a60979fead3d68d3/README.md), [Startup script](https://github.com/birdhimself/astroneer-docker/blob/756ff3e7c45b1b8faa6e0f40a60979fead3d68d3/entrypoint.sh), [AstroTuxLauncher installation code](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/AstroTuxLauncher.py)
+Run the ASTRONEER dedicated server on a Linux host with Docker Compose and `birdhimself/astroneer-docker`. The image uses Wine and a modified version of AstroTuxLauncher. Prepare one versioned Windows dedicated server build from Steam (App ID `728470`) and share it read-only across independent Compose projects. The `latest` image supports `linux/amd64` and `linux/arm64` and enables connection encryption by default. [Image README](https://github.com/birdhimself/astroneer-docker/blob/756ff3e7c45b1b8faa6e0f40a60979fead3d68d3/README.md), [Startup script](https://github.com/birdhimself/astroneer-docker/blob/756ff3e7c45b1b8faa6e0f40a60979fead3d68d3/entrypoint.sh), [AstroTuxLauncher installation code](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/AstroTuxLauncher.py)
 
 ## Verified runtime and server versions
 
@@ -26,28 +26,69 @@ The upstream Dockerfile was rebuilt on `amd64` using the vendor's Wine `11.20` b
 
 ## 2. Create the first server
 
-From the workspace root, copy the [Compose template](../../servers/_template/compose.yml) and [Engine.ini](../../servers/_template/saved/Config/WindowsServer/Engine.ini) from `servers/_template` to `servers/astroneer-main`. Both files use the official default of `8777/UDP`. To move an existing server to this port, follow the [port change procedure](server-properties.md#engineini). [System Era port configuration](https://astroneer.space/dedicatedserver/)
+Use a Linux shell at the [orchestrator workspace](https://github.com/astroneer-cluster/orchestrator) root with Python 3. The [installation home](SPEC.md#compose-installation-home) defaults to `~/.astroneer`. To use another location, set `astro_home` below and pass the same absolute path to `--home`. Keep the operator's installation home private.
+
+### Prepare a shared build
+
+Set `astro_home` and `build_root` first. If you already have a complete version directory, skip the download. Otherwise use the pinned image to install the Windows dedicated server into a new staging directory. Record the version in `build.version`. Keep the build separate from worlds and check that `Astro/Saved` is empty before publishing it for use.
 
 ```bash
-mkdir servers/astroneer-main &&
-  cp -R servers/_template/. servers/astroneer-main/
+astro_home="$HOME/.astroneer"
+build_root="$astro_home/installs/dedicated-server"
+game_image=ghcr.io/birdhimself/astroneer-server@sha256:b5511bd49f528a4b7184d83010337ae606363204e6ef825ff37452dce093fc6e
+(
+  set -eu
+  umask 077
+  mkdir -p "$build_root"
+  stage=$(mktemp -d "$build_root/.staging.XXXXXXXX")
+  docker run --rm --entrypoint /bin/bash \
+    --mount "type=bind,source=$stage,target=/astrotux/AstroneerServer" \
+    "$game_image" -ec '
+      cd /astrotux
+      source ./venv/bin/activate
+      python3 AstroTuxLauncher.py install
+      test -s AstroneerServer/AstroServer.exe
+      test -s AstroneerServer/build.version
+      mkdir -p AstroneerServer/Astro/Saved
+      test -z "$(ls -A AstroneerServer/Astro/Saved)"
+      chmod -R a+rX AstroneerServer
+    '
+  version=$(sed -nE '1s/^([0-9]+(\.[0-9]+)+).*/\1/p' "$stage/build.version")
+  test -n "$version"
+  test ! -e "$build_root/$version"
+  mv -T --no-clobber "$stage" "$build_root/$version"
+  test ! -d "$stage"
+  printf 'Installed %s\n' "$build_root/$version"
+)
 ```
 
-The server keeps its configuration and saves in `servers/astroneer-main/saved`, which persists when you replace the container. You can also use `docker.io/whalybird/astroneer-server:latest` from Docker Hub. The `experimental` tag is for testing. [Image README](https://github.com/birdhimself/astroneer-docker/blob/756ff3e7c45b1b8faa6e0f40a60979fead3d68d3/README.md), [Docker bind mounts](https://docs.docker.com/engine/storage/bind-mounts/)
+If installation fails or the version already exists, inspect the staging directory and the existing version before retrying. Keep every active version in place. Check that the selected directory contains a readable `AstroServer.exe`, `build.version` and game files. Choose the version printed above in the next example.
+
+### Create and start a project
 
 ```bash
-cd servers/astroneer-main
-docker compose config --quiet
-docker compose pull
-docker compose up -d
-docker compose logs -f astroneer
+build_dir="$build_root/1.47.12.0"
+docker build -t astro-checker:local astro-checker
+python3 servers/install.py astroneer-main --home "$astro_home" \
+  --install-dir "$build_dir" --port 8777
 ```
 
-On first launch, the server downloads its files, fills in missing settings in `Engine.ini`, and creates `AstroServerSettings.ini` under `./saved/Config/WindowsServer/`. A log entry of `Dedicated Server ready!` means registration is complete. Press `Ctrl+C` to exit the log view while the container continues running in the background. [AstroTuxLauncher server startup code](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/dedicatedserver.py), [Docker Compose logs](https://docs.docker.com/reference/cli/docker/compose/logs/)
+The installer creates `servers/astroneer-main/` under the selected home and rejects an existing directory. Choose a unique [server ID](SPEC.md#request-and-durable-state) and an available port. The default game port is `8777/UDP`. Start the containers and register the project separately. It uses `astro-checker:local` and the pinned game image by default. Select another prebuilt checker with `--checker-image IMAGE`. An override via `--game-image IMAGE` must support the same Wine and launcher paths and startup command.
+
+The default `--bind-ip 0.0.0.0` publishes game UDP on all host IPv4 interfaces. Use `--bind-ip 127.0.0.1` for a local-only test. Keep the public route closed until you have configured access. The host bind address and the public IPv4 address advertised to players can differ behind NAT.
+
+```bash
+cd "$astro_home/servers/astroneer-main"
+docker compose -f compose.yml -f compose.checker.yml config --quiet
+docker compose -f compose.yml -f compose.checker.yml up -d
+docker compose -f compose.yml -f compose.checker.yml logs -f astroneer
+```
+
+The game mounts the shared build read-only at `/astrotux/AstroneerServer` and its own `./saved` read-write at `/astrotux/AstroneerServer/Astro/Saved`. The project starts the launcher directly with `AutoUpdateServer=false`. The generated `launcher.toml` disables [launcher UDP probes](server-healthcheck.md#astrotuxlauncher-udp-checks) by default. On first launch, check for `Engine.ini` and `AstroServerSettings.ini` in `./saved/Config/WindowsServer/`. Press `Ctrl+C` to leave the log view. Verify launcher registration, [checker readiness](server-healthcheck.md#run-the-rust-checker) and external client entry separately.
 
 ## 3. Set the server name, owner, and public address
 
-Stop the server with `docker compose stop astroneer`. Edit the following settings in the existing `[/Script/Astro.AstroServerSettings]` section of `./saved/Config/WindowsServer/AstroServerSettings.ini`. Replace the sample names and password with your own values.
+Stop both services with `docker compose -f compose.yml -f compose.checker.yml stop`. Edit the following settings in the existing `[/Script/Astro.AstroServerSettings]` section of `./saved/Config/WindowsServer/AstroServerSettings.ini`. Replace the sample names and password with your own values.
 
 ```ini
 [/Script/Astro.AstroServerSettings]
@@ -62,8 +103,8 @@ Confirm that `PublicIP` matches the host's public IPv4 address. If the field is 
 Allow `8777/UDP` through the host firewall and cloud security group. If you use a router, forward external `8777/UDP` to `8777/UDP` at the Docker host's LAN IP. If that port is already in use, [change it in both Engine.ini and Compose](server-properties.md#engineini). [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/), [System Era self-hosting guide](https://astroneer.space/dedicatedserver/)
 
 ```bash
-docker compose up -d
-docker compose ps
+docker compose -f compose.yml -f compose.checker.yml up -d
+docker compose -f compose.yml -f compose.checker.yml ps
 docker compose port --protocol udp astroneer 8777
 ```
 
@@ -71,69 +112,105 @@ In the game, open **Dedicated Servers → Add Dedicated Server** and add `PUBLIC
 
 ## Add servers on the same host
 
-Create a separate `servers/<server-name>` directory for each server. Compose uses the directory name as the project name by default. Choose a name that's unique among your Compose projects. Each project keeps its settings and worlds in the `saved` directory under its own project directory. [Docker Compose project names](https://docs.docker.com/compose/how-tos/project-name/), [Docker bind mounts](https://docs.docker.com/engine/storage/bind-mounts/)
+From the workspace root, install the second project using the same build and a different UDP port. Each project's ID is its directory name, Compose project name and checker ID. Keep the host mapping and the project's [Engine.ini port](server-properties.md#engineini) matched.
 
-| Server directory | Example public address | Save directory |
-| --- | --- | --- |
-| `servers/astroneer-main` | `PUBLIC_IPV4:8777` | `servers/astroneer-main/saved` |
-| `servers/astroneer-second` | `PUBLIC_IPV4:8778` | `servers/astroneer-second/saved` |
+```bash
+python3 servers/install.py astroneer-second --home "$astro_home" \
+  --install-dir "$build_dir" --port 8778
+cd "$astro_home/servers/astroneer-second"
+docker compose -f compose.yml -f compose.checker.yml config --quiet
+docker compose -f compose.yml -f compose.checker.yml up -d
+docker compose port --protocol udp astroneer 8778
+```
 
-1. From the workspace root, copy the template for the second server.
+[Configure the second server's owner and access](#3-set-the-server-name-owner-and-public-address) independently. Forward `8778/UDP` when publishing this world. Under each project, `saved/SaveGames/` holds its worlds, `saved/Backup/` holds game-managed copies, `checker-data/` holds its operation database and `run/` holds its checker socket. Use a separate home under `~/.astroneer/tests/` and distinct project IDs and endpoints for disposable tests. The [K3s installer](../scripts/k3s/README.md#initialize-the-installation-home) stages deployment files under `cluster/` in the selected home.
 
-   ```bash
-   mkdir servers/astroneer-second &&
-     cp -R servers/_template/. servers/astroneer-second/
-   ```
+### Optional local router registration
 
-2. Before starting the server, set the port mapping in `servers/astroneer-second/compose.yml` to `"8778:8778/udp"` and set `Port=8778` in the corresponding `saved/Config/WindowsServer/Engine.ini`. For each additional server, choose a port that is available on the host. [Game server port configuration](server-properties.md#engineini)
-3. Run the following commands from the workspace root. After the first launch, [set the server name and owner](#3-set-the-server-name-owner-and-public-address). Servers sharing a public IPv4 address use distinct game ports. To publish the second server, allow `8778/UDP` through the firewall and forward it on the router.
+After both containers exist in each project, create a private `registry/compose-projects.json` under the installation home or add entries to the existing `projects` list. Replace the sample directories with canonical absolute paths. Keep credentials out of the registry.
 
-   ```bash
-   cd servers/astroneer-second
-   docker compose config --quiet
-   docker compose up -d
-   docker compose port --protocol udp astroneer 8778
-   ```
+```json
+{
+  "projects": [
+    {"server_id": "astroneer-main", "directory": "/home/operator/.astroneer/servers/astroneer-main"},
+    {"server_id": "astroneer-second", "directory": "/home/operator/.astroneer/servers/astroneer-second"}
+  ]
+}
+```
+
+```bash
+export ROUTER_COMPOSE_REGISTRY_FILE="$astro_home/registry/compose-projects.json"
+astro-router compose-runtime astroneer-main status
+astro-router compose-runtime astroneer-second status
+```
+
+The [local adapter](https://github.com/astroneer-cluster/astro-router/blob/main/docs/SPEC.md#local-compose-runtime) can start or stop the installed containers. Check world readiness over the project's Unix socket after a start.
 
 ## Operations commands
 
-Run these commands from the `servers/<server-name>` directory of the server you want to manage.
+Run these commands in the selected project. Include both Compose files when changing the project so the checker shares the current game's network namespace.
 
 | Task | Command or procedure |
 | --- | --- |
-| Check status | `docker compose ps` |
-| View recent logs | `docker compose logs --tail=100 astroneer` |
+| Check containers | `docker compose -f compose.yml -f compose.checker.yml ps` |
+| Check local readiness | `curl --unix-socket run/checker.sock http://localhost/status` |
+| View recent logs | `docker compose -f compose.yml -f compose.checker.yml logs --tail=100 astroneer` |
 | Open the launcher console | `docker compose attach astroneer` |
 | Save from the console | Run `savegame save` and confirm the save completes. |
 | Detach from the console | Press `Ctrl+P`, then `Ctrl+Q`. Pressing `Ctrl+C` while attached requests a server shutdown. |
-| Stop the server | `docker compose stop astroneer` |
-| Start the server and apply Compose changes | `docker compose up -d` |
-| Update the container image | Back up the server, run `docker compose pull`, then run `docker compose up -d`. |
+| Stop both services | `docker compose -f compose.yml -f compose.checker.yml stop` |
+| Start or apply project changes | `docker compose -f compose.yml -f compose.checker.yml up -d` |
 
-`docker compose pull` downloads the container image. The container checks the Steam game server files at startup. Keep the server and clients on matching game versions. [Startup script](https://github.com/birdhimself/astroneer-docker/blob/756ff3e7c45b1b8faa6e0f40a60979fead3d68d3/entrypoint.sh), [Launcher console commands](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/utils/interface.py#L315), [Docker Compose up](https://docs.docker.com/reference/cli/docker/compose/up/)
+Compose sends `SIGINT` to the game service and allows two minutes for the launcher's graceful shutdown. Check the logs for a clean exit before copying data. After restarting, confirm that the most recent saved change is present in the expected world. [Launcher shutdown handler](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/AstroTuxLauncher.py#L511)
 
 ## Import and back up saves
 
-- **Use an existing world.** Stop the server and copy a save named in the form `BaseName$2026.12.19-20.00.00.savegame` to `./saved/SaveGames/`. Set `ActiveSaveFileDescriptiveName` to the portion of the actual filename before `$`, then restart the server. [System Era save file guide](https://astroneer.space/dedicatedserver/), [Save path in the image](https://github.com/birdhimself/astroneer-docker/issues/16)
-- **Back up.** If the server is running, save from the launcher console. Detach, stop the server, and archive all of `./saved` so you can restore the configuration and saves together. The backup can contain the join password.
-- **Restore.** Stop the server, rename the current `saved` directory to keep a copy, and restore the backup's `saved` directory next to `compose.yml`. Start the server with `docker compose up -d` and verify the active world and owner permissions.
+- **Import a world.** Stop both services and copy a save named in the form `BaseName$2026.12.19-20.00.00.savegame` to `./saved/SaveGames/`. Set `ActiveSaveFileDescriptiveName` to the portion of the filename before `$`, then restart both services. [System Era save file guide](https://astroneer.space/dedicatedserver/)
+- **Back up.** Save from the launcher console, confirm completion and detach. Stop both services and archive the full `saved/` tree together with the project files. These private archives can contain join and RCON passwords. Keep a recovery copy off the host.
 
 ```bash
-docker compose stop astroneer
-mkdir -p backups
-tar -czf "backups/astroneer-$(date +%Y%m%d-%H%M%S).tar.gz" saved
-docker compose up -d
+(
+  set -eu
+  umask 077
+  backup_dir="../../backups/$(basename "$PWD")"
+  docker compose -f compose.yml -f compose.checker.yml stop
+  mkdir -p "$backup_dir"
+  archive=$(mktemp "$backup_dir/project.XXXXXXXX.tar.gz")
+  tar -czf "$archive" compose.yml compose.checker.yml launcher.toml saved
+  tar -tzf "$archive" >/dev/null
+  printf 'Backup %s\n' "$archive"
+)
 ```
+
+- **Restore.** While stopped, extract the chosen archive into a private staging directory. Verify its identity, build path and permissions. Set aside the current files before replacing them with the recovered project files and `saved/`. Keep checker history separate from the world archive. Recreate both containers and verify the active save, player progress, owner permissions and published endpoint.
+
+## Migrate an existing project
+
+1. Record the original project ID, game build, bind address, UDP port, public address, active world and owner. Quiesce management actions, save and stop both old services. Preserve their configuration, complete `saved/` tree and stopped `checker-data/` directory under `backups/<id>/`. Keep the old project available for rollback.
+2. Generate a fresh destination using the matching shared build and endpoint. While stopped, replace its starter `saved/` with a copy of the original tree, preserving permissions. Confirm `Engine.ini`, `AstroServerSettings.ini`, save names and game-managed backups. Carry over deliberate launcher settings while keeping automatic updates disabled. Leave `run/` empty. Copy stopped checker data only for an unchanged server ID. When renaming a server, archive the old database under the original ID and start a fresh operation history.
+3. Verify the rendered project, port and both game mounts. Retire old containers that would conflict with the new project name or endpoint while retaining their files. Start the destination and check the checker ID, active world, saved progress, access settings, PlayFab registration and actual Steam join. Update the optional registry with the new canonical directory and check router status. Verify the other world remains available before moving it.
+4. To roll back, stop the destination, preserve any newer saves separately and release its project name and binding. Restore the prior registry entry and restart the original project using its matching configuration and data. Verify the same world and endpoint before resuming management.
+
+## Update one server at a time
+
+[Stage the next build](#prepare-a-shared-build) in a separate version directory while current servers run. Schedule downtime only for the project being upgraded. Save, stop and [back up](#import-and-back-up-saves) that project. Change the shared build source in its `compose.yml`, keeping the nested `saved/` mount. Check the rendered paths and recreate both services.
+
+```bash
+docker compose -f compose.yml -f compose.checker.yml config --quiet
+docker compose -f compose.yml -f compose.checker.yml up -d --force-recreate
+```
+
+Confirm the expected game build, checker status, saved world and client compatibility. Leave other projects pinned to their existing build until their own maintenance windows. For rollback, stop the upgraded project and restore the previous configuration and compatible pre-upgrade data from its archive. Retain each version until every project using it has moved and its rollback window has closed.
 
 ## Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
-| The container is running but the server doesn't appear | Check the logs for Steam file download and server registration completion. Confirm that `PublicIP` matches the actual public IPv4 address and that the game versions match. |
+| The container is running but the server doesn't appear | Check the selected build, launcher logs and PlayFab registration. Confirm that `PublicIP` matches the actual public IPv4 address and that the game versions match. |
 | External clients can't connect | Run `docker compose port --protocol udp astroneer 8777` to check the mapping, using the port configured in that server's `Engine.ini`. Check the host firewall, cloud security group, and router forwarding, then try joining from an external network. Carrier-grade NAT (CGNAT) can block direct inbound connections even if the router forwards the port. |
 | External clients can connect but clients behind the same router can't | Check whether the router supports NAT loopback. [Upstream LAN connection issue](https://github.com/birdhimself/astroneer-docker/issues/20) |
 | Settings revert or changes have no effect | Confirm that you edited the INI file with the server stopped. Review [launcher-managed settings and their defaults](server-properties.md). |
-| The container can't write to `saved` | Check the mount path and file ownership. See [Compose environment variables](server-properties.md#compose-environment-variables) for the scope of `FORCE_CHOWN`. |
+| The container can't write to `saved` | Check that the nested mount is writable and its files belong to the intended server. |
 | Progress stalls on the first mission | If starting a new world is an option, back up the existing world and create a session in **Server Admin → Manage Game Session → Start a New Game**. [Upstream workaround](https://github.com/birdhimself/astroneer-docker/blob/756ff3e7c45b1b8faa6e0f40a60979fead3d68d3/README.md#if-you-cant-progress-past-the-first-mission) |
 
 See the [dedicated server settings reference](server-properties.md) for property names, defaults, and file locations. See the [health check research](server-healthcheck.md) for automated status and external UDP checks and the [management architecture](server-management-architecture.md) for the Rust checker and management interface.
