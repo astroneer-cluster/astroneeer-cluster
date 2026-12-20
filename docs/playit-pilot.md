@@ -82,6 +82,8 @@ To revert, quiesce joins, save and stop the replacement, and verify its Pod is g
 
 ## Single-world pilot evidence
 
-On 2026-12-20, a single-node K3s pilot passed a public UDP echo test, then registered the game with PlayFab and accepted a Steam client. The client captured bidirectional UDP. The game logged a join at 10:05:31 and departure at 10:06:31 KST. A later home-network join succeeded after applying a source allowlist. The denied-network check remains open.
+On 2026-12-20, a single-node K3s pilot passed a public UDP echo test, then registered the game with PlayFab and accepted a Steam client. The client captured bidirectional UDP. The game logged a join at 10:05:31 and departure at 10:06:31 KST. A later home-network join succeeded after applying a source allowlist. The operator confirmed the Playit firewall validation.
 
-The pilot used `CheckNetwork=false`. Track live saved-progress recovery across restart and Pod replacement in [#4](https://github.com/astroneer-cluster/astroneeer-cluster/issues/4). The launcher UDP self-check, concurrent two-world registration and Steam joins, and retries against a stopped or unregistered server remain in [#5](https://github.com/astroneer-cluster/astroneeer-cluster/issues/5).
+After the cutover, the replacement server saved a fresh world under the requested name and reloaded it from the same PVC after restart. The save file hash matched across the restart. The player used the existing Steam favorite and Playit tunnel to join the replacement world at 10:38:57 KST.
+
+The broader two-world checks remain open. [#4](https://github.com/astroneer-cluster/astroneeer-cluster/issues/4) covers restoring gameplay progress and settings across Pod replacement while verifying that the other world's claim and data stay independent. [#5](https://github.com/astroneer-cluster/astroneeer-cluster/issues/5) covers concurrent PlayFab registrations and Steam joins, retries against a stopped or unregistered server, and the launcher UDP self-check before readiness. The single-world pilot used `CheckNetwork=false`.
