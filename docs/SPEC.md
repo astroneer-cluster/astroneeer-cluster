@@ -271,3 +271,9 @@ For an orphan investigation, freeze new requests and writers, drain in-flight re
 - Single-node K3s uses `local-path` for restarts on the same node. Multi-node clusters use movable, replicated CSI volumes. Fence writes from the previous game Pod before attaching the volume to another node. The controller uses a Kubernetes `Lease` to prevent duplicate execution.
 
 For detailed topology, see the [HTML architecture diagram](astroneer-k3s-architecture.html), [routing design](server-routing-and-lifecycle.md), and [multi-node operations guide](kubernetes-multinode.md).
+
+### Empty-world Playit relay rollout
+
+[Cluster #5](https://github.com/astroneer-cluster/astroneeer-cluster/issues/5#issuecomment-7887866770) permits an optional [maintenance rollout](provisioning.md#empty-world-playit-relay-rollout) at an enabled Playit v2 test site. Require a maintenance window, fresh empty rosters for every game using the relay and capacity for one additional relay. Apply the patch only to `astro-router/astro-router-relay`. Require two replicas, dynamic routes enabled and TCP readiness on 8446. Preserve those settings and all default profiles. Set `RollingUpdate` with `maxUnavailable: 0`, `maxSurge: 1` and a three-second relay Pod termination grace period.
+
+Verify that both routes return to `installed` at their original revisions. For each route, the acknowledged relay Pod UIDs must equal the ready, nonterminating origin EndpointSlice targets and the two replacement relay UIDs. Check fresh UDP flows to both worlds and record any interruption. The game can observe a different UDP peer after replacement. Active session preservation remains open under [router #29](https://github.com/astroneer-cluster/astro-router/issues/29).

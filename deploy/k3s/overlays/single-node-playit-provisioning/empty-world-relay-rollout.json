@@ -1,0 +1,13 @@
+[
+  {"op": "test", "path": "/kind", "value": "Deployment"},
+  {"op": "test", "path": "/metadata/namespace", "value": "astro-router"},
+  {"op": "test", "path": "/metadata/name", "value": "astro-router-relay"},
+  {"op": "test", "path": "/spec/replicas", "value": 2},
+  {"op": "test", "path": "/spec/template/spec/containers/0/name", "value": "relay"},
+  {"op": "test", "path": "/spec/template/spec/containers/0/env/0",
+   "value": {"name": "ROUTER_DYNAMIC_ROUTES_ENABLED", "value": "true"}},
+  {"op": "test", "path": "/spec/template/spec/containers/0/readinessProbe/tcpSocket/port", "value": 8446},
+  {"op": "replace", "path": "/spec/strategy",
+   "value": {"type": "RollingUpdate", "rollingUpdate": {"maxUnavailable": 0, "maxSurge": 1}}},
+  {"op": "add", "path": "/spec/template/spec/terminationGracePeriodSeconds", "value": 3}
+]
