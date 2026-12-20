@@ -10,7 +10,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 PROFILE = ROOT / "deploy/k3s/overlays/single-node-playit-provisioning"
 FIXTURES = ROOT / "scripts/k3s/fixtures"
-sys.path.insert(0, str(PROFILE))
+SHARED = ROOT / "deploy/k3s/base/provisioning"
+sys.path.insert(0, str(SHARED))
 import admission
 import inventory
 
@@ -110,4 +111,4 @@ class Protection(unittest.TestCase):
             self.assertIs(config["provisioning"][feature], False)
         self.assertEqual(config["provisioning"]["playit_slots"], [])
         for name in ("relay.yaml", "control.yaml"):
-            self.assertIn('ROUTER_DYNAMIC_ROUTES_ENABLED, value: "false"', (PROFILE / name).read_text())
+            self.assertIn('ROUTER_DYNAMIC_ROUTES_ENABLED, value: "false"', (SHARED / name).read_text())

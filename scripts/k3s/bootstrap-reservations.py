@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] /
-                       "deploy/k3s/overlays/single-node-playit-provisioning"))
+                       "deploy/k3s/base/provisioning"))
 import inventory
 
 
