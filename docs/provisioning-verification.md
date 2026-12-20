@@ -1,0 +1,50 @@
+# Isolated verification for Playit provisioning
+
+Use a disposable single-node K3s cluster with the provisioning overlay and separate test certificates, slots, and claims. Keep the site inventory, router registry, and approved template together. The mock phase can use documentation IPv4 endpoints because it probes the private origin Services. External acceptance uses distinct test tunnels and a test agent. Keep existing production firewall rules and retained volumes outside both environments.
+
+## Mock cluster
+
+1. Record the source commits and image digests. Build the production release images for `astro-api`, `astro-router`, and `astro-checker`. For the mock-only site, build and import `scripts/k3s/provisioning-game` and pin the imported digest in the staged approved template. Keep the same init, Services, checker sidecar, listener ports, storage, and policy. The fixture loads its port and RCON settings from the PVC and replies to UDP with its world identity.
+2. Verify the cluster's `kube-system` UID and explicitly select its kubeconfig and context. Prepare the namespaces, schema, isolated TLS credentials, static routes, test origins, and scoped certificate issuer. Run the isolated server dry-run before applying the reviewed site. Use only prewired fixture slots in the allocation allowlist.
+3. Run two separate scenarios. Configure one approved free slot for `last-slot`, then use a fresh inventory in a disposable fixture with two approved free slots for `two-worlds`. Two API replicas should serve the management ingress. Give the operator cluster create permission. For the optional stop/restart verification, give it operate on the two chosen test IDs. Start a dedicated mock UDP probe Pod in `astro-router` allowed to reach the test origin ports and denied access to management listeners.
+
+```sh
+python3 -B scripts/k3s/verify-provisioning.py \
+  --kubeconfig "$TEST_KUBECONFIG" --context "$TEST_CONTEXT" \
+  --kube-system-uid "$TEST_CLUSTER_UID" --host astro.example.test \
+  --ca "$TEST_PKI/server-ca.crt" --operator "$TEST_PKI/operator.token" \
+  --viewer "$TEST_PKI/viewer.token" --scenario two-worlds --slot slot-03 --slot slot-04 \
+  --server provisioning-first --server provisioning-second \
+  --probe-pod provisioning-udp-probe --verify-lifecycle
+```
+
+For the last-slot race, use `--scenario last-slot --slot slot-03`. The script checks same-key contention, different-key conflict, scope and request validation, replay after API replacement, terminal status, actual inventory ownership, claim/Pod identity and preservation of unrelated reservations. In the single-slot case the losing operation must end at `reserve_endpoint` with `no_ingress_slot` and produce no game resources. With a probe Pod it also asserts that each origin replies only from its own mock world. Optional lifecycle verification checks no forwarding while stopped, then the same PVC and route after restart.
+
+Collect the JSON summary on exit, deploy and rollout timestamps, and Kubernetes observations for each injected failure. Verify interrupted reservation commits and startup response loss against the same UID and operation. Replace a relay, withhold one relay acknowledgement, let a snapshot expire, and replace the control leader while a start is pending. Record the interval in which installation is pending and the fresh acknowledgements that return it to installed. Keep logs for delayed or denied admission, conflicting or Pending claims, missing backends, replaced game containers and stale checker samples. A passing smoke run covers its recorded steps only.
+
+## External acceptance
+
+### Configure each Playit slot
+
+1. In the Playit dashboard, assign one preallocated UDP port to each free slot and select the existing agent for the target cluster. Use the test agent and its own account allocations for isolated external verification. Retain the existing agent identity and private Secret during a production rollout.
+2. Set the tunnel origin IP to the private IPv4 ClusterIP of that slot's relay origin Service in `astro-router`. Set the origin UDP port to the public port allocated by Playit. Choose `None` for PROXY protocol. For example, a slot allocated UDP 35769 keeps 35769 through the origin Service, router listener, game Service, game process and PlayFab advertisement.
+3. Assign the firewall that allows the intended client networks and verify access from allowed and denied networks. Record the tunnel UUID, public IPv4 and UDP port, origin Service name and port, and slot ID in the reviewed site inventory and matching router origin map. Add only the approved free slot IDs to `playit_slots`. Keep provider credentials separate from the inventory. [Static pilot procedure](playit-pilot.md)
+
+Use approved dedicated game images and test PVCs. Request each world through the API, verify local readiness separately, and record each published PlayFab endpoint. Use external Steam clients to join both worlds, save separate progress, stop and restart, and restore progress on the same claims. Record firewall allow/deny evidence, launcher network verification, observed external UDP and both Steam sessions with timestamps. Static pilot evidence and in-cluster mock UDP are separate test results.
+
+Record which gates passed and which remain open before any enablement decision. Keep test credentials, raw logs containing identities, and world files out of Git. Follow [provisioning recovery](SPEC.md#recovery-and-acceptance) during cleanup.
+
+## Isolated acceptance record
+
+On 2026-12-20, the last-slot rerun and two-world exercise used disposable single-node K3s v1.35.5+k3s1 with simulated games, an actual checker sidecar, two API replicas and two relays. The runtime images were built from API `3d78444`, Router `5fd61d1` and the existing checker fixture. C#7 supplied the approved template, CRD, admission and issuer scopes. [Cluster infrastructure PR](https://github.com/astroneer-cluster/astroneeer-cluster/pull/37)
+
+| In-cluster evidence | Result |
+| --- | --- |
+| Scoped admission | The actual API ServiceAccount could create the five approved resources with the StatefulSet at zero replicas. Thirteen alternate resource mutations were denied. The scoped issuer created and reused the correctly bound cert and readiness marker. Router scale outside the allowed range and after terminal failure was denied. |
+| Last-slot race and durable intake | Same request key yielded one acceptance receipt. A different server ID lost the last-slot race at `reserve_endpoint/no_ingress_slot` and left no workload or config. API replacement preserved the winning operation and both terminal responses. The unrelated occupied slot kept its original UID, PVC, Pod and UDP response. |
+| Bootstrap and fail-closed routing | The first run exposed empty K3s EndpointSlices with null port and endpoint lists. After the [Router fix](https://github.com/astroneer-cluster/astro-router/pull/23), both prepared registrations remained pending with zero eligible relays across API and controller replacement. |
+| Two dynamic first starts and stop/restart | With two relays running, both registrations reached `succeeded/start_server`. Replacing the controller during first start retained the original Router operation ID. Both worlds had distinct claims and correct UDP replies. Stopping one world dropped that origin's traffic while the other served. Restart created a new game Pod UID on the original claim, with the same registration, provisioning operation and route revision. Final internal status showed fresh game readiness and two acknowledgements on the current snapshot. |
+| Partial relay acknowledgement, expiry and replacement | Pausing one relay beyond its acknowledgement expiry produced `pending` while both EndpointSlice targets remained eligible and both games reported ready. Resuming restored the route. During a control outage both dynamic UDP paths expired. Control recovery and relay Pod replacement produced fresh snapshot evidence, the same route revisions and PVCs, and correct UDP responses. |
+| External acceptance | Test Playit tunnels and Steam clients are pending. External UDP, launcher validation, concurrent PlayFab registration, real Steam entry and saved gameplay restoration still gate enablement. |
+
+The in-cluster runs used documentation endpoints and left `external_join=unverified`. Locked Rust tests separately simulate committed Kubernetes and initial-start replies lost in transit. Provisioning remains opt-in in shipped configurations.

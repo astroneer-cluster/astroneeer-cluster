@@ -42,11 +42,12 @@ class Management:
                 client.sock = self.context.wrap_socket(sock, server_hostname=self.host)
                 client.request(method, path, body=body, headers=headers)
                 response = client.getresponse()
-                if response.status != expected:
+                statuses = (expected,) if isinstance(expected, int) else expected
+                if response.status not in statuses:
                     raise UnexpectedStatus(path, response.status, expected)
                 if response.getheader("Cache-Control") != "no-store":
                     raise SystemExit(f"{path} response lacks the API cache policy")
-                if expected in (200, 202):
+                if response.status in (200, 202):
                     return json.load(response), response.getheader("Location")
         finally:
             client.close()
