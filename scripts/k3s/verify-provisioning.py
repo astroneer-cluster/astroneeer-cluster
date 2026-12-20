@@ -173,8 +173,7 @@ def proof(command, server, operation, allowed_slots):
 
 def verify_udp(command, probe_pod, assignments, blocked=()):
     """Run the existing relay probe inside the isolated cluster's authorized probe Pod."""
-    probe = (Path(__file__).parent / "verify-relay.py").read_text()
-    functions = probe.split('if __name__ == "__main__":', 1)[0]
+    source = (Path(__file__).parent / "verify-relay.py").read_text()
     invocation = """
 import json
 import sys
@@ -188,7 +187,8 @@ probe([(server, (socket.gethostbyname(host), port)) for server, host, port in ta
         destinations.append((server, f"{slot['originService']}.{ROUTER_NS}.svc", slot["originServicePort"]))
     subprocess.run([*command, "-n", ROUTER_NS, "exec", "-i", probe_pod, "--", "python3", "-",
                     json.dumps((destinations, blocked))],
-                   input=functions + invocation, text=True, check=True, timeout=25)
+                   input="__name__ = 'provisioning_udp_probe'\n" + source + invocation,
+                   text=True, check=True, timeout=25)
 
 
 def lifecycle_operation(client, server, action, deadline):
