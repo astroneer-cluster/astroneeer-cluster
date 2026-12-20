@@ -1,0 +1,26 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: astro-router-relay
+  namespace: astro-router
+spec:
+  template:
+    spec:
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: relay
+          env:
+            - {name: ROUTER_DYNAMIC_ROUTES_ENABLED, value: "false"}
+            - {name: ROUTER_RELAY_SERVER_CA_FILE, value: /tls/relay/ca.crt}
+            - {name: ROUTER_RELAY_CLIENT_CERT_FILE, value: /tls/relay/tls.crt}
+            - {name: ROUTER_RELAY_CLIENT_KEY_FILE, value: /tls/relay/tls.key}
+            - name: ROUTER_POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - name: ROUTER_POD_UID
+              valueFrom: {fieldRef: {fieldPath: metadata.uid}}
+          volumeMounts:
+            - {name: client, mountPath: /tls/relay, readOnly: true}
+      volumes:
+        - name: client
+          secret: {secretName: astro-relay-client, defaultMode: 0440}

@@ -25,6 +25,14 @@ class ConfigurePlayitGameTest(unittest.TestCase):
         self.assertEqual(self.server.read_text(), "[/Script/Astro.AstroServerSettings]\nPublicIP=192.0.2.55\n")
         self.assertEqual(self.engine.stat().st_mode & 0o777, 0o660)
 
+    def test_rcon_generated_once_for_private_volume(self):
+        CONFIGURE.configure(self.directory, "192.0.2.55", 35769, initialize_rcon=True)
+        before = self.server.read_text()
+        self.assertRegex(before, "ConsolePassword=[0-9a-f]{48}")
+        self.assertIn("ConsolePort=1234", before)
+        CONFIGURE.configure(self.directory, "192.0.2.55", 35769, initialize_rcon=True)
+        self.assertEqual(self.server.read_text(), before)
+
     def test_preserves_world_properties_and_other_sections_across_restart(self):
         self.directory.mkdir(parents=True)
         self.engine.write_text("[Unrelated]\nPort=1234\n\n[url]\n; note\n Port = 8777\nOther=1\n")

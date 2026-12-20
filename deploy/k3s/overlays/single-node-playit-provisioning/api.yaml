@@ -1,0 +1,17 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: astro-api
+  namespace: astro-router
+spec:
+  template:
+    spec:
+      automountServiceAccountToken: true
+      containers:
+        - name: api
+          volumeMounts:
+            - {name: provisioning, mountPath: /etc/astro-provisioning, readOnly: true}
+      volumes:
+        - name: provisioning
+          configMap:
+            name: astro-provisioning
