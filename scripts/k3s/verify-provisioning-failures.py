@@ -155,7 +155,7 @@ def main():
     parser.add_argument("--scenario", choices=("deny", "foreign-pvc"), required=True)
     args = parser.parse_args()
     if not args.context.startswith("k3d-astroneer-provisioning-") or not re.fullmatch(
-            r"provisioning-[a-z0-9](?:[a-z0-9-]{0,24}[a-z0-9])?", args.server):
+            recovery.FIXTURE_SERVER_ID, args.server):
         parser.error("Use a disposable cluster and a fresh provisioning- test server")
     command = ["kubectl", "--kubeconfig", args.kubeconfig, "--context", args.context]
     uid = verify.kubectl(command, "get", "ns", "kube-system", "-o", "jsonpath={.metadata.uid}")
