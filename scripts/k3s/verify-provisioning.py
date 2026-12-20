@@ -15,9 +15,8 @@ from pathlib import Path
 
 from management_client import Management, UnexpectedStatus, add_credentials
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] /
-                       "deploy/k3s/overlays/single-node-playit-provisioning"))
-from inventory import revision
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "deploy/k3s/base/provisioning"))
+from inventory import parse, revision, validate
 
 
 WORLD_NS = "astro-servers"
@@ -83,10 +82,33 @@ def retry(request, deadline):
 
 def inventory(command):
     config = resource(command, WORLD_NS, "configmap", "astro-route-reservations")
-    require(config is not None, "Missing isolated v2 inventory")
-    data = json.loads(config["data"]["reservations.json"])
-    require(data["version"] == 2, "An isolated v2 inventory is required")
+    require(config is not None, "Missing isolated inventory")
+    data = parse(config["data"]["reservations.json"])
+    validate(data)
     return {slot["id"]: slot for slot in data["slots"]}
+
+
+def profile(slot):
+    return "direct-v1" if "ingress" not in slot else slot["ingress"]
+
+
+def origin(slot):
+    if profile(slot) == "direct-v1":
+        return f"{slot['id']}-relay", slot["port"]
+    return slot["originService"], slot["originServicePort"]
+
+
+def verify_public_checker(client, server, deadline):
+    for endpoint in ("status", "players"):
+        path = f"/api/{server}/{endpoint}"
+        client.request("GET", path, 401)
+        client.request("GET", path, 403, client.viewer)
+        body, _ = retry(lambda: client.request("GET", path, 200, client.operator), deadline)
+        if endpoint == "status":
+            require(body["server_id"] == server and body["server_name"] == server
+                    and body["local"]["state"] == "ready", f"Invalid public checker status for {server}")
+        else:
+            require(body == [], f"Mock world {server} should have no players")
 
 
 def check_results(scenario, operations):
@@ -141,9 +163,10 @@ def proof(command, server, operation, allowed_slots):
             f"{server} slot has unexpected owner or origin")
     endpoint = {"ipv4": slot["ipv4"], "port": slot["port"]}
     require(endpoint == operation["endpoint"] == status["endpoint"], f"{server} endpoint mismatch")
-    require(slot["ingress"] == "playit" and all(slot[name] == slot["port"] for name in (
-        "originServicePort", "listenerPort", "gameServicePort", "gamePodPort", "advertisedPort"
-    )), f"{server} has inconsistent Playit ports")
+    game = resource(command, WORLD_NS, "service", f"{server}-game")
+    service_port = {"port": slot["gameServicePort"], "targetPort": "game", "protocol": "UDP"}
+    require(game is not None and any(all(p.get(k) == v for k, v in service_port.items())
+            for p in game["spec"]["ports"]), f"{server} game Service ports do not match its slot")
     require(status["resourcesPrepared"] and status["routeRevision"] == revision(slot),
             f"{server} did not record an approved route")
     operation_id = status.get("startupOperationId", "")
@@ -159,6 +182,10 @@ def proof(command, server, operation, allowed_slots):
     pod, = pods
     require(any(v.get("persistentVolumeClaim", {}).get("claimName") == claim["metadata"]["name"]
                 for v in pod["spec"]["volumes"]), f"{server} Pod is not using its claim")
+    require(any(port.get("name") == "game" and port.get("protocol") == "UDP"
+                and port.get("containerPort") == slot["port"]
+                for container in pod["spec"]["containers"] for port in container.get("ports", [])),
+            f"{server} game Pod port does not match its slot")
     return {
         "registration_uid": uid,
         "api_operation_id": operation["operation_id"],
@@ -183,8 +210,8 @@ probe([(server, (socket.gethostbyname(host), port)) for server, host, port in ta
     slots = inventory(command)
     destinations = []
     for server, assignment in assignments.items():
-        slot = slots[assignment["slot"]]
-        destinations.append((server, f"{slot['originService']}.{ROUTER_NS}.svc", slot["originServicePort"]))
+        name, port = origin(slots[assignment["slot"]])
+        destinations.append((server, f"{name}.{ROUTER_NS}.svc", port))
     subprocess.run([*command, "-n", ROUTER_NS, "exec", "-i", probe_pod, "--", "python3", "-",
                     json.dumps((destinations, blocked))],
                    input="__name__ = 'provisioning_udp_probe'\n" + source + invocation,
@@ -206,10 +233,10 @@ def lifecycle_operation(client, server, action, deadline):
     raise RuntimeError(f"{server} {action} exceeded the verification deadline")
 
 
-def run(client, command, scenario, slots, servers, timeout):
+def run(client, command, scenario, slots, servers, timeout, expected_profile="playit"):
     before = inventory(command)
-    require(all(slot in before and "owner" not in before[slot] and before[slot]["ingress"] == "playit"
-                for slot in slots), "Provide free, isolated Playit test slots")
+    require(all(slot in before and "owner" not in before[slot] and profile(before[slot]) == expected_profile
+                for slot in slots), f"Provide free, isolated {expected_profile} test slots")
     require(all(resource(command, WORLD_NS, REGISTRATION, server) is None
                 and not members(command, WORLD_NS, "statefulsets,services,persistentvolumeclaims,pods",
                                 f"{INSTANCE_LABEL}={server}") for server in servers),
@@ -290,11 +317,14 @@ def main():
     parser.add_argument("--context", required=True)
     parser.add_argument("--kube-system-uid", required=True)
     parser.add_argument("--scenario", choices=("last-slot", "two-worlds"), required=True)
+    parser.add_argument("--profile", choices=("playit", "direct-v1"), default="playit")
     parser.add_argument("--slot", action="append", required=True)
     parser.add_argument("--server", action="append", help="Use these two authorized test server IDs")
     parser.add_argument("--probe-pod", help="Existing authorized UDP probe Pod in astro-router")
     parser.add_argument("--verify-lifecycle", action="store_true",
-                        help="Stop/restart one mock world, requiring operate on both test IDs")
+                        help="Stop/restart each ready mock world, requiring operate on both test IDs")
+    parser.add_argument("--verify-checker", action="store_true",
+                        help="Verify public checker reads, requiring an explicit grant on both test IDs")
     parser.add_argument("--timeout", type=int, default=1050)
     args = parser.parse_args()
     required_slots = 1 if args.scenario == "last-slot" else 2
@@ -308,31 +338,36 @@ def main():
         parser.error("Select two unused lowercase test IDs prefixed provisioning-")
     if args.verify_lifecycle and (not args.server or not args.probe_pod):
         parser.error("Lifecycle verification requires preauthorized --server IDs and an authorized UDP --probe-pod")
+    if args.verify_checker and not args.server:
+        parser.error("Checker verification requires preauthorized --server IDs")
     command = ["kubectl", "--kubeconfig", str(args.kubeconfig), "--context", args.context]
     actual_uid = kubectl(command, "get", "namespace", "kube-system", "-o", "jsonpath={.metadata.uid}")
     require(actual_uid == args.kube_system_uid, "Cluster UID does not match the disposable test context")
     servers = args.server or [f"provisioning-{uuid.uuid4().hex[:12]}" for _ in range(2)]
     with forwarded_ingress(command) as port:
         client = Management(args, "127.0.0.1", port)
-        evidence = run(client, command, args.scenario, set(args.slot), servers, args.timeout)
+        evidence = run(client, command, args.scenario, set(args.slot), servers, args.timeout, args.profile)
         routes = {server: result for server, result in evidence["resources"].items() if "slot" in result}
+        if args.verify_checker:
+            for server in routes:
+                verify_public_checker(client, server, time.monotonic() + args.timeout)
+            evidence["public_checker"] = "passed"
         if args.probe_pod:
             verify_udp(command, args.probe_pod, routes)
             evidence["mock_udp"] = "passed"
         if args.verify_lifecycle:
-            server = next(iter(routes))
-            deadline = time.monotonic() + args.timeout
-            lifecycle_operation(client, server, "stop", deadline)
-            verify_udp(command, args.probe_pod, routes, blocked=(server,))
-            lifecycle_operation(client, server, "start", deadline)
-            after = proof(command, server, evidence["operations"][server], set(args.slot))
-            before = routes[server]
-            require(after["pod_uid"] != before["pod_uid"], "Restart did not replace the stopped Pod")
-            require({key: v for key, v in before.items() if key != "pod_uid"}
-                    == {key: v for key, v in after.items() if key != "pod_uid"},
-                    "Restart changed durable registration, route, operation or claim identity")
-            verify_udp(command, args.probe_pod, routes)
-            evidence["mock_restart"] = {"server": server, "replacement_pod_uid": after["pod_uid"]}
+            evidence["mock_restarts"] = {}
+            for server, before in routes.items():
+                deadline = time.monotonic() + args.timeout
+                lifecycle_operation(client, server, "stop", deadline)
+                verify_udp(command, args.probe_pod, routes, blocked=(server,))
+                lifecycle_operation(client, server, "start", deadline)
+                after = proof(command, server, evidence["operations"][server], set(args.slot))
+                require(after["pod_uid"] != before["pod_uid"], "Restart did not replace the stopped Pod")
+                require(before | {"pod_uid": after["pod_uid"]} == after,
+                        "Restart changed durable registration, route, operation or claim identity")
+                verify_udp(command, args.probe_pod, routes)
+                evidence["mock_restarts"][server] = {"replacement_pod_uid": after["pod_uid"]}
     print(json.dumps(evidence, indent=2, sort_keys=True))
 
 

@@ -15,12 +15,20 @@ python3 -B scripts/k3s/verify-provisioning.py \
   --ca "$TEST_PKI/server-ca.crt" --operator "$TEST_PKI/operator.token" \
   --viewer "$TEST_PKI/viewer.token" --scenario two-worlds --slot slot-03 --slot slot-04 \
   --server provisioning-first --server provisioning-second \
-  --probe-pod provisioning-udp-probe --verify-lifecycle
+  --probe-pod provisioning-udp-probe --verify-lifecycle --verify-checker
 ```
 
-For the last-slot race, use `--scenario last-slot --slot slot-03`. The script checks same-key contention, different-key conflict, scope and request validation, replay after API replacement, terminal status, actual inventory ownership, claim/Pod identity and preservation of unrelated reservations. In the single-slot case the losing operation must end at `reserve_endpoint` with `no_ingress_slot` and produce no game resources. With a probe Pod it also asserts that each origin replies only from its own mock world. Optional lifecycle verification checks no forwarding while stopped, then the same PVC and route after restart.
+For the last-slot race, use `--scenario last-slot --slot slot-03`. The script checks same-key contention, different-key conflict, scope and request validation, replay after API replacement, terminal status, actual inventory ownership, claim/Pod identity and preservation of unrelated reservations. In the single-slot case the losing operation must end at `reserve_endpoint` with `no_ingress_slot` and produce no game resources. With a probe Pod it also asserts that each origin replies only from its own mock world. Optional lifecycle verification checks no forwarding while each world is stopped, then the same PVC and route after restart. For Direct v1, supply `--profile direct-v1` and use origins named `<slot-id>-relay` on UDP 8777 in the test fixture.
 
 Collect the JSON summary on exit, deploy and rollout timestamps, and Kubernetes observations for each injected failure. Verify interrupted reservation commits and startup response loss against the same UID and operation. Replace a relay, withhold one relay acknowledgement, let a snapshot expire, and replace the control leader while a start is pending. Record the interval in which installation is pending and the fresh acknowledgements that return it to installed. Keep logs for delayed or denied admission, conflicting or Pending claims, missing backends, replaced game containers and stale checker samples. A passing smoke run covers its recorded steps only.
+
+### Stage replacement and retained-claim failure
+
+Run `scripts/k3s/verify-provisioning-recovery.py` on a fresh mock fixture with two free slots and two authorized, unused `provisioning-*` server IDs. It uses the same ingress, context, cluster UID, token and UDP probe arguments as the two-world exercise. The test installs temporary admission gates scoped to the chosen registrations. The gates hold progress after a reservation, after resource preparation, before initial start, and after the Router operation ID has been recorded. At each gate it replaces all API Pods and verifies the same public receipt and durable Kubernetes identities. Use an API Deployment with at least two replicas.
+
+The second registration reaches first start and binds its claim. The test temporarily invalidates the dedicated origin Service and requires a terminal `route_rejected` result with the same registration, slot, route revision, StatefulSet and bound PVC. It restores the Service and verifies the failure remains terminal after API replacement and same-key replay. Collect the JSON summary and leave the test claims available for inspection. Do not connect this fixture to external tunnels or reuse its inventory for production.
+
+Verify both dynamic public checker reads through the ingress. Give the test operator an explicit per-server grant and leave the unrelated viewer ungranted for the dynamic IDs. Check authenticated `status` and `players` for the correct world, `401` without credentials and `403` for the unrelated viewer.
 
 ## External acceptance
 
@@ -47,4 +55,18 @@ On 2026-12-20, the last-slot rerun and two-world exercise used disposable single
 | Partial relay acknowledgement, expiry and replacement | Pausing one relay beyond its acknowledgement expiry produced `pending` while both EndpointSlice targets remained eligible and both games reported ready. Resuming restored the route. During a control outage both dynamic UDP paths expired. Control recovery and relay Pod replacement produced fresh snapshot evidence, the same route revisions and PVCs, and correct UDP responses. |
 | External acceptance | Test Playit tunnels and Steam clients are pending. External UDP, launcher validation, concurrent PlayFab registration, real Steam entry and saved gameplay restoration still gate enablement. |
 
-The in-cluster runs used documentation endpoints and left `external_join=unverified`. Locked Rust tests separately simulate committed Kubernetes and initial-start replies lost in transit. Provisioning remains opt-in in shipped configurations.
+The mock runs used documentation endpoints and left `external_join=unverified`. Locked Rust tests separately simulate committed Kubernetes and initial-start replies lost in transit.
+
+### Recovery matrix with final service images
+
+On 2026-12-20 a fresh K3s v1.35.5+k3s1 Playit fixture ran API `47cb63e` (image index `bac502b7`) and Router `0d39544` (image index `bab4849b`) with two API replicas and simulated games. The verifier recorded complete API Pod replacement at `reserve_endpoint`, `prepare_resources`, `install_route` and `start_server`. The active receipt, registration UID, reservation binding, deadline, prepared resource UIDs and first-start ID held at their respective stages. The first world completed provisioning.
+
+The second world reached first start and bound a separate PVC. Invalidating its origin mapping produced `route_rejected`. The original bound PVC, underlying volume, StatefulSet, route revision and operation survived. After origin restoration and a further API rollout, the same request replayed the terminal result and the failing route still dropped traffic. The first world kept answering UDP. Both worlds passed the public checker read and access checks. A separate rollout check on the earlier matrix fixture confirmed the final API returned `409` for a checker mutation on a failed registration and the retained PVC still contained the mock world's identity marker.
+
+## Production activation decision
+
+Keep dynamic provisioning disabled in production. The readiness receipt verifies the installed route and local game readiness. The existing isolated Playit run recorded PlayFab registration on both worlds. World A passed Steam gameplay and construction recovery on its original PVC. World B passed server connection and file-level restart checks. World B gameplay restoration, immediate Steam entry, the launcher check before readiness, and the external firewall matrix remain acceptance gates. [Existing live evidence](https://github.com/astroneer-cluster/astroneeer-cluster/issues/8)
+
+Direct v1 verification uses private origin Services. An operator must verify the deployed public IPv4 mappings and real client joins before enabling that profile. [Direct relay verification](provisioning.md#direct-relay-verification)
+
+Keep the multi-node provisioning preview inactive until the approved replicated CSI profile proves previous-writer fencing, reattachment of the same claim, stable external routes and off-cluster restore under a real node failure. Two-node relay coverage verifies route delivery independently of workload and volume failover. [Multi-node recovery issue](https://github.com/astroneer-cluster/astroneeer-cluster/issues/6)
