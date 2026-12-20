@@ -1,6 +1,7 @@
 """Replace every API replica at each durable stage in a disposable provisioning cluster."""
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import re
@@ -20,6 +21,9 @@ spec.loader.exec_module(verify)
 
 STAGES = ("reserve_endpoint", "prepare_resources", "install_route", "start_server")
 API_SELECTOR = "app.kubernetes.io/name=astro-api"
+GATE_LABEL = "provisioning-response-gate"
+GATE_CONTAINER = "response-gate"
+GATE_STATE = "/tmp/response-gate"
 
 
 def create(command, manifest):
@@ -62,18 +66,19 @@ def hold_stage(command, server, stage):
         verify.kubectl(command, "delete", f"validatingadmissionpolicy/{name}")
 
 
-def replace_api(command):
-    def pod_uids():
-        return {pod["metadata"]["uid"] for pod in verify.members(command, verify.ROUTER_NS, "pods", API_SELECTOR)}
+def api_pod_uids(command):
+    return {pod["metadata"]["uid"] for pod in verify.members(command, verify.ROUTER_NS, "pods", API_SELECTOR)}
 
-    before = pod_uids()
+
+def replace_api(command):
+    before = api_pod_uids(command)
     verify.require(len(before) >= 2, "The fixture needs at least two API Pods")
     verify.kubectl(command, "-n", verify.ROUTER_NS, "rollout", "restart", "deployment/astro-api")
     subprocess.run([*command, "-n", verify.ROUTER_NS, "rollout", "status", "deployment/astro-api",
                     "--timeout=120s"], check=True, timeout=130, stdout=subprocess.DEVNULL)
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
-        after = pod_uids()
+        after = api_pod_uids(command)
         if len(after) == len(before) and not before & after:
             return sorted(after)
         time.sleep(0.5)
@@ -150,6 +155,92 @@ def stage_ready(command, server, stage):
             and bool(claim["volume"]))
 
 
+def gate_exec(command, pod, *arguments):
+    return verify.kubectl(command, "-n", verify.ROUTER_NS, "exec", pod, "-c", GATE_CONTAINER, "--", *arguments)
+
+
+def gate_events(command, pod):
+    output = gate_exec(command, pod, "python3", "-c",
+                       "from pathlib import Path; import sys; p = Path(sys.argv[1]); "
+                       "print(p.read_text() if p.is_file() else '', end='')",
+                       f"{GATE_STATE}/events.jsonl")
+    return [json.loads(line) for line in output.splitlines()]
+
+
+def wait_for_gate(command, pod, decision, deadline):
+    while time.monotonic() < deadline:
+        for event in gate_events(command, pod):
+            if event["decision"] == decision:
+                return event
+        time.sleep(0.5)
+    raise RuntimeError(f"The response gate did not log a {decision} reply")
+
+
+def router_slot_state(command, identity):
+    configmap = verify.resource(command, verify.ROUTER_NS, "configmap",
+                                f"astro-router-slot-state-{identity['slot']}")
+    verify.require(configmap is not None, "The Router slot state is missing")
+    return json.loads(configmap["data"]["state.json"])
+
+
+def check_start_evidence(server, identity, slot_state, event):
+    key_digest = hashlib.sha256(f"provision-start:{identity['api_operation_id']}".encode("ascii")).digest()
+    expected_binding = {
+        "registration_uid": identity["registration_uid"],
+        "api_operation_id": identity["api_operation_id"],
+        "route_revision": identity["route_revision"],
+        "statefulset_uid": identity["resources"][f"StatefulSet/{server}"],
+    }
+    lifecycle = slot_state["lifecycle"]
+    verify.require(slot_state["binding"] == expected_binding and lifecycle["server_id"] == server,
+                   "The durable Router slot binding differs from the registration")
+    verify.require(len(lifecycle["operations"]) == 1, "Expected exactly one durable Router operation")
+    initial, = lifecycle["operations"]
+    operation = initial["operation"]
+    verify.require(initial["initial"] is True
+                   and operation["server_id"] == server and operation["action"] == "start"
+                   and initial["requests"] == [{"actor": "astro-provisioner", "key_digest": list(key_digest)}],
+                   "The durable Router operation does not match the original provisioning request")
+    verify.require(event["server_id"] == server and event["status"] in (200, 202)
+                   and event["key_sha256"] == key_digest.hex()
+                   and event["registration_uid"] == identity["registration_uid"]
+                   and event["route_revision"] == identity["route_revision"]
+                   and event["operation_id"] == operation["operation_id"],
+                   "The observed reply differs from the durable Router operation")
+
+
+def verify_lost_start(command, pod, server, deadline):
+    lost = wait_for_gate(command, pod, "dropped", deadline)
+
+    def check_before_release():
+        record = registration(command, server)
+        status = record["status"]
+        verify.require(status["state"] == "running" and status["stage"] == "start_server"
+                       and status.get("startupOperationId") is None,
+                       "The API already recorded a first-start operation while the gate was closed")
+        identity = durable_identity(command, server)
+        verify.require(identity["router_operation_id"] is None, "The API learned the Router ID before release")
+        check_start_evidence(server, identity, router_slot_state(command, identity), lost)
+        return identity
+
+    before = check_before_release()
+    old_pods = api_pod_uids(command)
+    replacement = replace_api(command)
+    verify.require(not old_pods.intersection(replacement), "The lost-response rollout retained an old API Pod")
+    after = check_before_release()
+    for field in before.keys() - {"pvc"}:
+        verify.require(before[field] == after[field], f"API replacement changed {field}")
+    if before["pvc"] is not None:
+        verify.require(after["pvc"] is not None and before["pvc"]["uid"] == after["pvc"]["uid"],
+                       "API replacement changed the first-start claim UID")
+    gate_exec(command, pod, "touch", f"{GATE_STATE}/release")
+    forwarded = wait_for_gate(command, pod, "forwarded", deadline)
+    check_start_evidence(server, after, router_slot_state(command, after), forwarded)
+    print("start_server: a committed Router reply was dropped and all API Pods were replaced", file=sys.stderr)
+    return {"dropped": lost, "forwarded": forwarded, "original_api_pods": sorted(old_pods),
+            "replacement_api_pods": replacement, "identity_before_release": after}
+
+
 @contextmanager
 def reject_origin(command, slot):
     name, port = verify.origin(slot)
@@ -180,13 +271,21 @@ def reject_origin(command, slot):
             change(bad_target, original)
 
 
-def run(client, command, servers, slots, probe, timeout, expected_profile):
+def run(client, command, servers, slots, probe, timeout, expected_profile, response_gate_pod=None):
     before = verify.inventory(command)
     verify.require(all(slot in before and "owner" not in before[slot]
                        and verify.profile(before[slot]) == expected_profile for slot in slots),
                    f"Select two free {expected_profile} fixture slots")
     verify.require(all(registration(command, server) is None for server in servers), "Use new fixture IDs")
     good, failing = servers
+    response_gate_uid = None
+    if response_gate_pod is not None:
+        original_gate = verify.resource(command, verify.ROUTER_NS, "pod", response_gate_pod)
+        verify.require(original_gate is not None
+                       and original_gate["metadata"].get("labels", {}).get("app.kubernetes.io/name") == GATE_LABEL,
+                       "Select the test-only response gate Pod")
+        response_gate_uid = original_gate["metadata"]["uid"]
+        verify.require(not gate_events(command, response_gate_pod), "Use a fresh response gate")
     keys = {server: f"fixture-{uuid.uuid4()}" for server in servers}
     deadline = time.monotonic() + timeout
 
@@ -200,15 +299,17 @@ def run(client, command, servers, slots, probe, timeout, expected_profile):
                             and stage_ready(command, server, stage))
 
     restarts = {}
+    lost_start = None
     with ExitStack() as cleanup:
         gates = {}
         for stage in STAGES:
-            gate = ExitStack()
-            cleanup.enter_context(gate)
-            gate.enter_context(hold_stage(command, good, stage))
-            gates[stage] = gate
+            stage_hold = cleanup.enter_context(ExitStack())
+            stage_hold.enter_context(hold_stage(command, good, stage))
+            gates[stage] = stage_hold
         receipt, location = submit(good, 202)
         for stage in STAGES:
+            if stage == "start_server" and response_gate_pod is not None:
+                lost_start = verify_lost_start(command, response_gate_pod, good, deadline)
             result = await_stage(good, location, stage)
             identity = durable_identity(command, good)
             verify_receipt(good, receipt, location, identity)
@@ -223,7 +324,18 @@ def run(client, command, servers, slots, probe, timeout, expected_profile):
             gates[stage].close()
     ready = await_result(client, good, location, deadline, "start_server",
                          lambda result: result["state"] == "succeeded")
-    verify_receipt(good, ready, location, durable_identity(command, good))
+    final_identity = durable_identity(command, good)
+    verify_receipt(good, ready, location, final_identity)
+    if lost_start is not None:
+        verify.require(final_identity["router_operation_id"] == lost_start["dropped"]["operation_id"],
+                       "Final registration did not record the original committed Router operation")
+        slot_state = router_slot_state(command, final_identity)
+        for event in gate_events(command, response_gate_pod):
+            check_start_evidence(good, final_identity, slot_state, event)
+        current_gate = verify.resource(command, verify.ROUTER_NS, "pod", response_gate_pod)
+        verify.require(current_gate is not None and current_gate["metadata"]["uid"] == response_gate_uid,
+                       "The response gate Pod changed during recovery")
+        lost_start["verified_identity"] = final_identity
     good_assignment = verify.proof(command, good, ready, slots)
     verify.verify_public_checker(client, good, deadline)
 
@@ -252,10 +364,13 @@ def run(client, command, servers, slots, probe, timeout, expected_profile):
         verify.require(durable_identity(command, failing) == identity, "API recovery changed the retained resources")
         verify.require(verify.proof(command, good, ready, slots) == good_assignment, "Failure affected the other world")
         verify.verify_udp(command, probe, routes, blocked=(failing,))
-    return {"profile": expected_profile, "restarts": restarts, "public_checker": "passed", "mock_udp": "passed",
-            "route_failure": {
-        "operation": failed, "retained_identity": identity, "replacement_api_pods": replacements,
-    }}
+    summary = {"profile": expected_profile, "restarts": restarts, "public_checker": "passed", "mock_udp": "passed",
+               "route_failure": {
+                   "operation": failed, "retained_identity": identity, "replacement_api_pods": replacements,
+               }}
+    if lost_start is not None:
+        summary["lost_initial_start_response"] = lost_start
+    return summary
 
 
 def main():
@@ -268,10 +383,13 @@ def main():
     parser.add_argument("--profile", choices=("playit", "direct-v1"), default="playit")
     parser.add_argument("--server", action="append", required=True)
     parser.add_argument("--probe-pod", required=True)
+    parser.add_argument("--response-gate-pod", help="test-only gate configured for the first --server")
     parser.add_argument("--timeout", type=int, default=840)
     args = parser.parse_args()
     if (not args.context.startswith("k3d-astroneer-provisioning-") or len(set(args.server)) != 2
             or len(args.server) != 2 or len(set(args.slot)) != 2 or len(args.slot) != 2 or args.timeout < 1
+             or (args.response_gate_pod is not None
+                 and not re.fullmatch(r"provisioning-response-gate(?:-[a-z0-9]+)*", args.response_gate_pod))
             or any(not re.fullmatch(r"provisioning-[a-z0-9](?:[a-z0-9-]{0,24}[a-z0-9])?", s) for s in args.server)):
         parser.error("Use a disposable provisioning context, two fresh test IDs and two dedicated slots")
     command = ["kubectl", "--kubeconfig", str(args.kubeconfig), "--context", args.context]
@@ -279,7 +397,8 @@ def main():
     verify.require(actual_uid == args.kube_system_uid, "Cluster UID does not match the disposable test context")
     with verify.forwarded_ingress(command) as port:
         client = Management(args, "127.0.0.1", port)
-        result = run(client, command, args.server, set(args.slot), args.probe_pod, args.timeout, args.profile)
+        result = run(client, command, args.server, set(args.slot), args.probe_pod, args.timeout, args.profile,
+                     args.response_gate_pod)
     print(json.dumps(result, indent=2, sort_keys=True))
 
 
