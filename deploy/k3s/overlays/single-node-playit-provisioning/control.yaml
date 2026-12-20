@@ -1,0 +1,33 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: astro-router-control
+  namespace: astro-router
+spec:
+  template:
+    spec:
+      containers:
+        - name: control
+          env:
+            - {name: ROUTER_DYNAMIC_ROUTES_ENABLED, value: "false"}
+            - {name: ROUTER_DYNAMIC_ORIGINS_FILE, value: /etc/astro-provisioning/origins.json}
+            - {name: ROUTER_RELAY_CONTROL_LISTEN, value: "0.0.0.0:8445"}
+            - {name: ROUTER_RELAY_CLIENT_CA_FILE, value: /tls/relay/client-ca.crt}
+          volumeMounts:
+            - {name: provisioning, mountPath: /etc/astro-provisioning, readOnly: true}
+            - {name: relay-clients, mountPath: /tls/relay, readOnly: true}
+      volumes:
+        - name: provisioning
+          configMap:
+            name: astro-provisioning
+        - name: relay-clients
+          secret: {secretName: astro-relay-client-ca, defaultMode: 0440}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: astro-router-control
+  namespace: astro-router
+spec:
+  ports:
+    - {name: relay, port: 8445, targetPort: 8445}

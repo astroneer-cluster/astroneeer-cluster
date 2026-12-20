@@ -1,0 +1,133 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: astro-provisioner, namespace: astro-servers}
+rules:
+  - apiGroups: [games.astroneer-cluster.github.io]
+    resources: [astroneerservers]
+    verbs: [get, list, create]
+  - apiGroups: [games.astroneer-cluster.github.io]
+    resources: [astroneerservers/status]
+    verbs: [get, patch]
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [astro-route-reservations]
+    verbs: [update]
+  - apiGroups: [""]
+    resources: [services, configmaps]
+    verbs: [get, create]
+  - apiGroups: [apps]
+    resources: [statefulsets]
+    verbs: [get, create]
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims, pods]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: astro-provisioner, namespace: astro-servers}
+subjects:
+  - {kind: ServiceAccount, name: astro-api, namespace: astro-router}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: astro-provisioner}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: astro-dynamic-control, namespace: astro-servers}
+rules:
+  - apiGroups: [games.astroneer-cluster.github.io]
+    resources: [astroneerservers]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [astro-route-reservations]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [services, pods, persistentvolumeclaims]
+    verbs: [get]
+  - apiGroups: [apps]
+    resources: [statefulsets]
+    verbs: [get]
+  - apiGroups: [apps]
+    resources: [statefulsets/scale]
+    verbs: [get, update, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: astro-dynamic-control, namespace: astro-servers}
+subjects:
+  - {kind: ServiceAccount, name: astro-router-control, namespace: astro-router}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: astro-dynamic-control}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: astro-relay-coverage, namespace: astro-router}
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [astro-router-slot-state-slot-03, astro-router-slot-state-slot-04]
+    verbs: [get, update]
+  - apiGroups: [""]
+    resources: [services]
+    resourceNames: [slot-03-relay, slot-04-relay]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: astro-relay-coverage, namespace: astro-router}
+subjects:
+  - {kind: ServiceAccount, name: astro-router-control, namespace: astro-router}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: astro-relay-coverage}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: astro-admission, namespace: astro-router}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: astro-admission, namespace: astro-servers}
+rules:
+  - apiGroups: [games.astroneer-cluster.github.io]
+    resources: [astroneerservers]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [astro-route-reservations]
+    verbs: [get]
+  - apiGroups: [apps]
+    resources: [statefulsets]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: astro-admission, namespace: astro-servers}
+subjects:
+  - {kind: ServiceAccount, name: astro-admission, namespace: astro-router}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: astro-admission}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: astro-checker-issuer, namespace: astro-router}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: astro-checker-issuer, namespace: astro-servers}
+rules:
+  - apiGroups: [games.astroneer-cluster.github.io]
+    resources: [astroneerservers]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [configmaps, secrets]
+    verbs: [get, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: astro-checker-issuer, namespace: astro-servers}
+subjects:
+  - {kind: ServiceAccount, name: astro-checker-issuer, namespace: astro-router}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: astro-checker-issuer}

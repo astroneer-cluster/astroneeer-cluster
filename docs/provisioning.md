@@ -18,3 +18,41 @@ The [first-start fixture](../scripts/k3s/fixtures/first-start.json) extends the 
 ## Release boundary
 
 Ship with all dynamic writers disabled. Before rollout, prove two fresh registrations in a disposable cluster, last-slot contention, recovery after each lost response or process replacement, and admission denials under actual ServiceAccounts. Verify two separate game saves, listener isolation, external UDP, launcher checks, concurrent PlayFab registration and Steam sessions. Record evidence for each test and overlay. Preserve the static agent and occupied slots when freezing dynamic operations. Follow [orphan recovery](SPEC.md#recovery-and-acceptance) for confirmed drain, previous-writer fencing, backup and separately authorized conditional release. Direct live acceptance and replicated-volume failover retain their independent release gates.
+
+## Prepare an isolated profile
+
+Use the [single-node provisioning overlay](../deploy/k3s/overlays/single-node-playit-provisioning/kustomization.yaml) in a **fresh staged checkout** on a disposable cluster. It contains the static example registrations `factory` and `second`, two synthetic Playit listener examples and a stopped agent. Keep running installations outside its apply and prune scope. The profile extends the [single-controller deployment](../deploy/k3s/README.md#single-controller-lifecycle). It needs the CRD and state stores installed separately, Kubernetes validating admission policies and webhooks, working NetworkPolicy enforcement, local-path storage and credentials from separate test CAs. Supply `TEST_CONTEXT` and the independently verified disposable `kube-system` namespace UID as `TEST_UID`.
+
+1. Freeze registration, reservation and scale writers. Render both base storage profiles and run the tests. Check that all site images can be pulled or imported by digest. The checker example pins the imported linux/amd64 manifest of the management-enabled checker. Replace site-specific local names and digests with verified artifacts, including the init containers. Use an independent version of `template.json` and matching `template_revision` whenever a deployed template changes. Never recycle an accepted revision while registrations depend on it. Stage a mock game on test volumes during internal checks.
+2. Prepare `INVENTORY` as a reviewed v2 JSON file with no dynamic owners and all legacy assignments from `REGISTRY`. The [example fixture](../scripts/k3s/fixtures/reservations-v2.json) contains synthetic ownership for parser tests. Prepare fresh test slots, omitting their owners. Match `origins.json`, origin Services, numeric relay ports, per-slot state Role resource names and both ingress and egress policies to those approved slots. Verify actual private ClusterIPs against the agent dashboard before using tunnels. Preserve the site's static agent paths. The webhook exempts `factory` and `second` from dynamic scale validation only because this sample registry owns those static names. Before staging another site, match that list and the static Roles to its exact static registry.
+3. Install the [registry](../deploy/k3s/README.md#provisioning-registry-schema) and seed the static lifecycle records. Run the bootstrap first without `--apply`, review the comparison, then commit while writers are quiescent. It conditionally replaces a current ConfigMap and checks the result. Re-run from a fresh read after a conflict or lost response. It appends approved slots, preserves live bindings and refuses migration of a pool containing owned v1 registrations. Store inventory and slot state independently of the overlay.
+
+```sh
+profile=deploy/k3s/overlays/single-node-playit-provisioning
+python3 -B -m unittest discover -s scripts/k3s/tests
+kubectl kustomize deploy/k3s/overlays/single-node
+kubectl kustomize deploy/k3s/overlays/multi-node
+kubectl kustomize "$profile"
+kubectl --context "$TEST_CONTEXT" apply -f deploy/k3s/base/namespaces.yaml
+kubectl --context "$TEST_CONTEXT" apply --dry-run=server -k deploy/k3s/registry
+kubectl --context "$TEST_CONTEXT" apply -k deploy/k3s/registry
+python3 scripts/k3s/bootstrap-lifecycle.py --context "$TEST_CONTEXT"
+python3 scripts/k3s/bootstrap-reservations.py --context "$TEST_CONTEXT" --registry "$REGISTRY" --inventory "$INVENTORY"
+python3 scripts/k3s/bootstrap-reservations.py --context "$TEST_CONTEXT" --registry "$REGISTRY" --inventory "$INVENTORY" --apply
+```
+
+4. In `astro-router`, supply `astro-admission-tls` (`tls.crt`, `tls.key`) with SAN `astro-admission.astro-router.svc`. Patch the staged webhook's `clientConfig.caBundle` with the base64 PEM trust root. The repository profile supplies no site CA. In the same namespace provision `astro-relay-client` (`tls.crt`, `tls.key`, server trust `ca.crt`) and `astro-relay-client-ca` (`client-ca.crt`, dedicated relay trust). The control server uses its existing certificate for both listeners. Configure the existing checker trust and API credentials. Keep the API, relay and control Deployments stopped during policy setup. Run `kubectl --context "$TEST_CONTEXT" apply --dry-run=server -k "$profile"`. Install webhook credentials, Service, read permissions and Deployment first. Bind the validating webhook and zero-or-one policy before granting dynamic writer Roles. Verify an unapproved request returns an explicit admission denial. Transport or trust errors block activation.
+5. Run [the issuer](../scripts/k3s/issue-checker.py) with Python 3.11+ and cryptography 41+ under a dedicated kubeconfig for `system:serviceaccount:astro-router:astro-checker-issuer`. Use a protected signing key for checker serving certificates and the independent health client CA. Keep signing material outside Kubernetes application mounts and Git. Scope credentials to the issuer's RoleBinding. Dynamic names require individual Secret GETs within `astro-servers`. Keep unrelated Secrets out of that namespace. The issuer can create only approved UID-bound Secrets and readiness ConfigMaps through the webhook. It has no list or modification rights over Secrets. It validates the existing key, certificate chain, SAN, trust and expiry on retry. Stop for an ownership conflict, expiry or an orphaned marker. Rotate credentials through a separately reviewed maintenance procedure before expiry.
+6. Use a distinct test slot and a fresh registration name for the following policy exercise. Keep the API worker off. It creates a retained fixture and marks it failed after dry-run scaling. Use a separate cluster for end-to-end acceptance. The impersonation mode below requires test-admin impersonation rights. For ordinary issuance omit `--impersonate-issuer`, supply the issuer kubeconfig and run with `--watch` under supervision.
+
+```sh
+sh scripts/k3s/verify-workload-access.sh "$TEST_CONTEXT" --provisioning
+python3 scripts/k3s/verify-provisioning-access.py --context "$TEST_CONTEXT" --cluster-uid "$TEST_UID" \
+  --template "$profile/template.json" --slot "$TEST_SLOT" --server "$TEST_ID" --prepare-only
+python3 scripts/k3s/issue-checker.py --context "$TEST_CONTEXT" --impersonate-issuer \
+  --ca "$CHECKER_CA" --key "$CHECKER_KEY" --client-ca "$HEALTH_CLIENT_CA"
+python3 scripts/k3s/verify-provisioning-access.py --context "$TEST_CONTEXT" --cluster-uid "$TEST_UID" \
+  --template "$profile/template.json" --slot "$TEST_SLOT" --server "$TEST_ID"
+```
+
+7. Before isolated integration, review the negative cases for wrong selectors, exposed Services, images, privilege, host access, Secret references, storage and stale scale. Set `ROUTER_DYNAMIC_ROUTES_ENABLED=true` for control and relay together and add the relay readiness probe `tcpSocket: {port: 8446}` in the enabled site patch. Mixed relays preserve static listeners after first installation while expired dynamic routes stop forwarding. Recheck the live Service and all current relay acknowledgements independently of TCP readiness. Only in the approved test environment, populate the API's `playit_slots`, grant the test caller `servers:create`, enable `reserve_endpoints` and `reconcile_servers`, and open `allow_new_registrations` last. Keep the agent stopped during internal verification. Record public traffic, game and storage evidence using the release gates above.

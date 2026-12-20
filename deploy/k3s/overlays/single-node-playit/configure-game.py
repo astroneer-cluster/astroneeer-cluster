@@ -4,6 +4,7 @@ import argparse
 import codecs
 import os
 import re
+import secrets
 import tempfile
 from ipaddress import IPv4Address
 from pathlib import Path
@@ -12,7 +13,7 @@ from pathlib import Path
 SECTION = re.compile(r"^\s*\[([^\[\]]+)\]\s*(?:[;#].*)?$")
 
 
-def update_ini(contents, section, key, value):
+def update_ini(contents, section, key, value, *, preserve=False):
     bom, encoding = b"", "utf-8"
     for marker, codec in ((codecs.BOM_UTF8, "utf-8"), (codecs.BOM_UTF16_LE, "utf-16-le"),
                           (codecs.BOM_UTF16_BE, "utf-16-be")):
@@ -42,7 +43,8 @@ def update_ini(contents, section, key, value):
             match = assignment.match(line)
             if match:
                 ending = line[len(line.rstrip("\r\n")):]
-                line = f"{match.group(1)}{key}={value}{ending}"
+                if not preserve or not line.split("=", 1)[1].strip():
+                    line = f"{match.group(1)}{key}={value}{ending}"
                 seen_key = True
         result.append(line)
 
@@ -68,7 +70,7 @@ def replace_file(path, contents):
             staged.unlink(missing_ok=True)
 
 
-def configure(directory, public_ip, public_port):
+def configure(directory, public_ip, public_port, *, initialize_rcon=False):
     address = IPv4Address(public_ip)
     if address.is_unspecified or address.is_multicast or int(address) == 0xffffffff:
         raise ValueError("configure a unicast IPv4 address")
@@ -88,6 +90,9 @@ def configure(directory, public_ip, public_port):
             raise ValueError(f"{filename} must be a regular game settings file")
         original = path.read_bytes() if path.exists() else b""
         updated = update_ini(original, section, key, value)
+        if initialize_rcon and filename == "AstroServerSettings.ini":
+            updated = update_ini(updated, section, "ConsolePort", 1234)
+            updated = update_ini(updated, section, "ConsolePassword", secrets.token_hex(24), preserve=True)
         if original != updated:
             updates.append((path, updated))
     for path, updated in updates:
@@ -99,10 +104,11 @@ def main():
     parser.add_argument("--config-dir", type=Path, required=True)
     parser.add_argument("--public-ip", type=IPv4Address, required=True)
     parser.add_argument("--public-port", type=int, required=True)
+    parser.add_argument("--initialize-rcon", action="store_true")
     args = parser.parse_args()
     os.umask(0o007)
     try:
-        configure(args.config_dir, args.public_ip, args.public_port)
+        configure(args.config_dir, args.public_ip, args.public_port, initialize_rcon=args.initialize_rcon)
     except (OSError, ValueError):
         parser.exit(1, "Unable to apply the Playit endpoint to the game settings.\n")
 

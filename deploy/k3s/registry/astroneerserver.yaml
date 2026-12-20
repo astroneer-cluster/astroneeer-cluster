@@ -87,6 +87,9 @@ spec:
                 routeRevision:
                   type: string
                   minLength: 1
+                startupOperationId:
+                  type: string
+                  pattern: '^router-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
                 resourcesPrepared:
                   type: boolean
                   default: false
