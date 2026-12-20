@@ -89,7 +89,7 @@ Scope request replay to the actor, server and action. Concurrent requests for th
 
 ## Dynamic Server Provisioning
 
-This is a planned K3s and Kubernetes workflow. `astro-api` directly creates the game workload through the Kubernetes API. `astro-router control` remains responsible for route installation, first start, and later scaling. Enable provisioning after the cluster has authenticated checker HTTP, the router control and relay APIs, and an approved game image and storage profile.
+The first opt-in profile uses one K3s node and preallocated Playit v2 slots. See the [provider and recovery contract](provisioning.md). `astro-api` directly creates the game workload through the Kubernetes API. `astro-router control` remains responsible for route installation, first start, and later scaling. Enable provisioning after the cluster has authenticated checker HTTP, the router control and relay APIs, and an approved game image and storage profile.
 
 ### Request and Durable State
 
@@ -122,6 +122,7 @@ Create the registration without `status`. The API server owns the UID, and statu
 | `stage` | `reserve_endpoint`, `prepare_resources`, `install_route` or `start_server`. |
 | `endpoint` | Once reserved, an object containing `ipv4` as a canonical IPv4 string and `port` as an integer from 1 through 65535. The reservation contract fixes v1 ports at `8777`. Keep internal slot and listener details in the reservation ConfigMap. |
 | `routeRevision` | A nonempty string identifying the assigned route. |
+| `startupOperationId` | Optional internal `router-<uuid>` of the first durable start. Preserve this association across retries at `start_server`. |
 | `resourcesPrepared` | Boolean, defaults to false. Set true only after resource verification with an endpoint and route revision. |
 | `errorCode` | One of the stable provisioning errors listed above. Required only on failure and forbidden otherwise. |
 | `externalJoin` | `unverified` by default. Record `verified` only after a real join. |
@@ -172,7 +173,7 @@ For `slot-03` in the fixture, the [sample registration](../scripts/k3s/fixtures/
 
 Activation still requires the approved workload and storage profiles, certificate issuance and allowed Secret references, dynamic lifecycle state ownership, admission and RBAC enforcement, relay capacity limits, and authenticated route delivery and acknowledgement. Agree on those contracts with the API and router owners before enabling reconciliation.
 
-[Endpoint reservation inventory v2](playit-endpoint-v2.md) defines a compatible reader increment for Playit and other ingress with explicit ports. Installed overlays use the v1 writer contract during this increment.
+[Endpoint reservation inventory v2](playit-endpoint-v2.md) defines the compatible reader and gated writer contract for Playit and other ingress with explicit ports. Allocation stays disabled by default.
 
 ### Provisioning Sequence
 
@@ -245,7 +246,7 @@ For an orphan investigation, freeze new requests and writers, drain in-flight re
 - Concurrent requests for one server create one registration, one StatefulSet, and at most one Pod. Concurrent requests for two servers compete safely for the last slot.
 - Restart `astro-api` after each stage and after an ambiguous start response. Confirm that reconciliation reuses the same resources and never requests a duplicate start.
 - Confirm fresh checker and installed route are both required. Exercise placement failure, a conflicting or unbound PVC, stale checker, route rejection, and exhausted slot capacity. Verify that a failed or stopped server never sends traffic to a different world.
-- Verify the cross-namespace RoleBinding and admission denials on an isolated K3s cluster. Start and stop two servers and confirm PVC retention, `8777/UDP` routing on distinct addresses, and access to the checker only through allowed internal callers. Verify PlayFab registration and external client joins independently. For multi-node recovery, confirm that the new Pod mounts the same PVC and retains the same route after failover.
+- Verify the cross-namespace RoleBinding and admission denials on an isolated K3s cluster. Start and stop two servers and confirm PVC retention, routing on distinct public IPv4/UDP tuples (Direct v1 on different addresses at `8777/UDP`, Playit v2 on each assigned port), and access to the checker only through allowed internal callers. Verify PlayFab registration and external client joins independently. For multi-node recovery, confirm that the new Pod mounts the same PVC and retains the same route after failover.
 
 ## Game Routing and Storage
 
