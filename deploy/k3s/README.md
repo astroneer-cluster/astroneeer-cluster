@@ -17,6 +17,16 @@ The [opt-in single-node Playit provisioning profile](../../docs/provisioning.md#
 
 Use the [static UDP relay overlays](base/relay/README.md) for private two-world forwarding checks and site-specific load balancer configuration.
 
+## Graceful game termination
+
+The [game hook](base/stop-game.py) uses the pinned image's Python 3 interpreter and a Linux process file descriptor to send SIGINT only to the foreground launcher child of PID 1. Verify that the target kernel and runtime support `pidfd_open`, `pidfd_send_signal` and `/proc/1/task/1/children`. Keep container PID namespaces separate. Recheck the direct child command and PID 1 signal handling whenever changing the image. With no matching child, including the mock game, the hook returns without sending any signal.
+
+The hook returns immediately after signaling. The pinned Bash process continues waiting for the launcher when kubelet requests termination. Waiting inside the hook can leave its process running when the PID namespace exits. [Kubernetes hook ordering](https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/) · [Linux PID namespaces](https://man7.org/linux/man-pages/man7/pid_namespaces.7.html)
+
+For a static update, save and stop one world before updating its Pod template. Retain the previous ConfigMap until no Pod template or rollback depends on it. Follow the [provisioning revision procedure](../../docs/provisioning.md#game-hook-revisions) for dynamic sites.
+
+During a test stop, watch the game logs, Pod container termination status and events before the Pod disappears. Record the launcher's graceful shutdown message, game exit code 0, elapsed time below 120 seconds and any `FailedPreStopHook` event. A successful stop operation alone cannot prove graceful process exit. Restart on the original claim, verify the saved change and settings, then repeat after a separate Pod replacement while checking the second world's availability and data. [Acceptance criteria](../../docs/SPEC.md#graceful-k3s-game-termination)
+
 ## HTTPS management
 
 Select either `single-node-management` or `multi-node-management` to add the [initial management transport](../../docs/SPEC.md#initial-management-transport) to its corresponding storage overlay. Both run one API Pod and one control Pod. Multi-node leader election and storage failover require separate verification. To switch storage classes, follow the [world storage migration procedure](../../docs/kubernetes-multinode.md#world-storage). The existing StatefulSet claim template is immutable.

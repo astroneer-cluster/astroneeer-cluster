@@ -1,5 +1,5 @@
 {
-  "revision": "playit-v2-1",
+  "revision": "playit-v2-2",
   "resources": [
     {
       "apiVersion": "v1",
@@ -161,6 +161,17 @@
                 ],
                 "image": "ghcr.io/birdhimself/astroneer-server@sha256:b5511bd49f528a4b7184d83010337ae606363204e6ef825ff37452dce093fc6e",
                 "imagePullPolicy": "IfNotPresent",
+                "lifecycle": {
+                  "preStop": {
+                    "exec": {
+                      "command": [
+                        "python3",
+                        "-B",
+                        "/etc/astro-stop/stop-game.py"
+                      ]
+                    }
+                  }
+                },
                 "name": "game",
                 "ports": [
                   {
@@ -181,6 +192,11 @@
                 "terminationMessagePath": "/dev/termination-log",
                 "terminationMessagePolicy": "File",
                 "volumeMounts": [
+                  {
+                    "mountPath": "/etc/astro-stop",
+                    "name": "game-stop",
+                    "readOnly": true
+                  },
                   {
                     "mountPath": "/config",
                     "name": "playit-game-config",
@@ -442,6 +458,13 @@
             "serviceAccountName": "astro-game",
             "terminationGracePeriodSeconds": 120,
             "volumes": [
+              {
+                "configMap": {
+                  "defaultMode": 420,
+                  "name": "astro-game-stop-a4a81afc469c556f"
+                },
+                "name": "game-stop"
+              },
               {
                 "configMap": {
                   "defaultMode": 420,
