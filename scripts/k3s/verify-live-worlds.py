@@ -234,11 +234,14 @@ def snapshot(command, client, args):
 
     control = controller(command)
     worlds = [inspect(server) for server in args.server]
+    observations = {}
     for world, marker in zip(worlds, args.marker):
         if world["game"]:
-            observed = observe_game(command, client, world["server"], world["game"], marker, control["name"])
-            require(inspect(world["server"]) == world, "Game instance changed during observation")
-            world["game"] = observed
+            server = world["server"]
+            observations[server] = observe_game(command, client, server, world["game"], marker, control["name"])
+    for world in worlds:
+        require(inspect(world["server"]) == world, "Game instance changed during observation")
+        world["game"] = observations.get(world["server"])
     require(controller(command)["uid"] == control["uid"], "Controller changed during observation")
     return {"cluster_uid": args.kube_system_uid, "control_uid": control["uid"], "step": args.step,
             "observed_at": now(), "worlds": worlds,

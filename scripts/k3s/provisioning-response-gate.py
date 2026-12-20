@@ -12,9 +12,9 @@ from threading import Lock
 
 
 UPSTREAM = "astro-router-control.astro-router.svc"
-SERVER_ID = r"[a-z](?:[a-z0-9-]{0,28}[a-z0-9])?"
+SERVER_ID = r"[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?"
 ROUTER_ID = r"router-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}"
-FIXTURE_ID = r"provisioning-[a-z0-9](?:[a-z0-9-]{0,14}[a-z0-9])?"
+FIXTURE_ID = r"provisioning-[a-z0-9](?:[a-z0-9-]{0,25}[a-z0-9])?"
 FORWARDED_HEADERS = (
     "Content-Type", "Idempotency-Key", "X-Astro-Actor", "X-Astro-Permission", "X-Astro-Server-Id",
 )

@@ -31,14 +31,15 @@ def reject_invalid_creates(client, server):
                    **{"Idempotency-Key": "fixture-" + uuid.uuid4().hex})
 
 
-def check_failure(result, server, operation, code):
+def check_failure(result, server, operation, code, slot, status):
+    endpoint = {"ipv4": slot["ipv4"], "port": slot["port"]}
     expected = dict(server_id=server, operation_id=operation, stage="prepare_resources",
-                    state="failed", error={"code": code}, external_join="unverified")
-    if "endpoint" in result:
-        endpoint = result["endpoint"]
-        verify.require(isinstance(endpoint, dict) and set(endpoint) == {"ipv4", "port"}, "Unexpected endpoint fields")
-        expected["endpoint"] = endpoint
+                    state="failed", error={"code": code}, external_join="unverified", endpoint=endpoint)
     verify.require(result == expected, f"{server} returned an unexpected public failure")
+    verify.require(status.get("endpoint") == endpoint and status.get("stage") == expected["stage"]
+                   and status.get("state") == expected["state"] and status.get("errorCode") == code
+                   and status.get("externalJoin") == expected["external_join"],
+                   f"{server} registration differs from the public failure")
 
 
 def deny_workload(server, name):
@@ -123,11 +124,11 @@ def exercise(client, command, server, scenario):
         result = recovery.await_result(client, server, location, deadline, "prepare_resources",
                                        lambda value: value["state"] == "failed")
     code = "resource_conflict" if foreign else "admission_denied"
-    check_failure(result, server, op, code)
     identity = recovery.durable_identity(command, server)
     verify.require(identity["slot"] in before and "owner" not in before[identity["slot"]]
                    and identity["api_operation_id"] == op and identity["router_operation_id"] is None,
                    "Failed request lost its reservation or started a game")
+    check_failure(result, server, op, code, before[identity["slot"]], recovery.registration(command, server)["status"])
     if foreign:
         verify.require(identity["pvc"]["uid"] == foreign_uid and identity["pvc"]["owner_uid"] is None
                        and not identity["resources"], "Conflicting claim was replaced or adopted")

@@ -24,6 +24,7 @@ API_SELECTOR = "app.kubernetes.io/name=astro-api"
 GATE_LABEL = "provisioning-response-gate"
 GATE_CONTAINER = "response-gate"
 GATE_STATE = "/tmp/response-gate"
+FIXTURE_SERVER_ID = r"provisioning-[a-z0-9](?:[a-z0-9-]{0,25}[a-z0-9])?"
 
 
 def create(command, manifest):
@@ -209,6 +210,27 @@ def check_start_evidence(server, identity, slot_state, event):
                    "The observed reply differs from the durable Router operation")
 
 
+def check_first_start_identity(previous, current, checkpoint):
+    for field in ("registration_uid", "api_operation_id", "deadline", "slot", "binding_revision",
+                  "route_revision", "resources"):
+        verify.require(previous[field] == current[field], f"{checkpoint} changed {field}")
+    if previous["router_operation_id"] is not None:
+        verify.require(current["router_operation_id"] == previous["router_operation_id"],
+                       f"{checkpoint} changed the Router operation ID")
+    previous_claim = previous["pvc"]
+    if previous_claim is None:
+        return
+    current_claim = current["pvc"]
+    verify.require(current_claim is not None and previous_claim["uid"] == current_claim["uid"],
+                   f"{checkpoint} changed the PVC UID")
+    if previous_claim["volume"]:
+        verify.require(previous_claim["volume"] == current_claim["volume"],
+                       f"{checkpoint} changed the bound volume")
+    if previous_claim["owner_uid"] is not None:
+        verify.require(previous_claim["owner_uid"] == current_claim["owner_uid"],
+                       f"{checkpoint} changed the PVC registration owner")
+
+
 def verify_lost_start(command, pod, server, deadline):
     lost = wait_for_gate(command, pod, "dropped", deadline)
 
@@ -228,11 +250,7 @@ def verify_lost_start(command, pod, server, deadline):
     replacement = replace_api(command)
     verify.require(not old_pods.intersection(replacement), "The lost-response rollout retained an old API Pod")
     after = check_before_release()
-    for field in before.keys() - {"pvc"}:
-        verify.require(before[field] == after[field], f"API replacement changed {field}")
-    if before["pvc"] is not None:
-        verify.require(after["pvc"] is not None and before["pvc"]["uid"] == after["pvc"]["uid"],
-                       "API replacement changed the first-start claim UID")
+    check_first_start_identity(before, after, "API replacement before releasing the response gate")
     gate_exec(command, pod, "touch", f"{GATE_STATE}/release")
     forwarded = wait_for_gate(command, pod, "forwarded", deadline)
     check_start_evidence(server, after, router_slot_state(command, after), forwarded)
@@ -326,7 +344,11 @@ def run(client, command, servers, slots, probe, timeout, expected_profile, respo
                          lambda result: result["state"] == "succeeded")
     final_identity = durable_identity(command, good)
     verify_receipt(good, ready, location, final_identity)
+    check_first_start_identity(restarts["start_server"]["identity"], final_identity,
+                               "Final start after the start_server restart")
     if lost_start is not None:
+        check_first_start_identity(lost_start["identity_before_release"], final_identity,
+                                   "Final start after releasing the response gate")
         verify.require(final_identity["router_operation_id"] == lost_start["dropped"]["operation_id"],
                        "Final registration did not record the original committed Router operation")
         slot_state = router_slot_state(command, final_identity)
@@ -390,7 +412,7 @@ def main():
             or len(args.server) != 2 or len(set(args.slot)) != 2 or len(args.slot) != 2 or args.timeout < 1
              or (args.response_gate_pod is not None
                  and not re.fullmatch(r"provisioning-response-gate(?:-[a-z0-9]+)*", args.response_gate_pod))
-            or any(not re.fullmatch(r"provisioning-[a-z0-9](?:[a-z0-9-]{0,24}[a-z0-9])?", s) for s in args.server)):
+             or any(not re.fullmatch(FIXTURE_SERVER_ID, s) for s in args.server)):
         parser.error("Use a disposable provisioning context, two fresh test IDs and two dedicated slots")
     command = ["kubectl", "--kubeconfig", str(args.kubeconfig), "--context", args.context]
     actual_uid = verify.kubectl(command, "get", "namespace", "kube-system", "-o", "jsonpath={.metadata.uid}")

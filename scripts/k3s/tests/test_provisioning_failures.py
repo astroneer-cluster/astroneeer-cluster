@@ -26,13 +26,25 @@ class FailureEvidence(unittest.TestCase):
                             for r in requests[:-1]))
 
     def test_terminal_result_must_match_public_contract(self):
+        endpoint = {"ipv4": "192.0.2.12", "port": 8777}
+        status = dict(endpoint=endpoint, stage="prepare_resources", state="failed",
+                      errorCode="admission_denied", externalJoin="unverified")
         result = dict(server_id="provisioning-deny", operation_id="api-id", stage="prepare_resources",
-                      state="failed", error={"code": "admission_denied"}, external_join="unverified")
-        def verify(item):
-            failures.check_failure(item, "provisioning-deny", "api-id", "admission_denied")
+                      state="failed", error={"code": "admission_denied"}, external_join="unverified",
+                      endpoint=endpoint)
+
+        def verify(item, record=status):
+            failures.check_failure(item, "provisioning-deny", "api-id", "admission_denied", endpoint, record)
 
         verify(result)
+        with self.assertRaises(RuntimeError):
+            verify({k: v for k, v in result.items() if k != "endpoint"})
+        for change in ({"endpoint": endpoint | {"port": 1}}, {"state": "running"},
+                       {"errorCode": "resource_conflict"}, {"stage": "install_route"}):
+            with self.assertRaises(RuntimeError):
+                verify(result, status | change)
         for change in ({"operation_id": "api-other"}, {"server_id": "second"}, {"state": "running"},
+                       {"endpoint": endpoint | {"ipv4": "192.0.2.13"}}, {"endpoint": endpoint | {"port": -1}},
                        {"error": {"code": "resource_conflict"}}, {"stage": "install_route"},
                        {"error": {"code": "admission_denied", "internal": "private"}},
                        {"token": "private"}, {"external_join": "verified"}):

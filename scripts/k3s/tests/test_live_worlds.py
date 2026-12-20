@@ -4,6 +4,7 @@ import sys
 import unittest
 from copy import deepcopy
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 
@@ -23,6 +24,24 @@ LOGS = """2026-12-20T12:00:02Z INFO Checking Network Configuration...
 
 
 class LiveWorlds(unittest.TestCase):
+    def test_stopped_world_must_stay_stopped_while_observing_peer(self):
+        args = SimpleNamespace(server=["a", "b"], marker=["a", "b"], step="stopped", kube_system_uid="lab")
+        a = dict(server="a", game=None)
+        b = dict(server="b", game={"pod_uid": "b"})
+        seen = set()
+
+        def inspect(server, *unused):
+            if server == "a" and "b" in seen:
+                return dict(server="a", game={"pod_uid": "unexpected"})
+            seen.add(server)
+            return deepcopy(a if server == "a" else b)
+
+        with patch.object(live, "controller", return_value={"name": "control", "uid": "1"}), \
+                patch.object(live.verify, "members"), patch.object(live.verify, "resource"), \
+                patch.object(live, "workload", side_effect=inspect), \
+                patch.object(live, "observe_game", return_value=b["game"]), self.assertRaises(RuntimeError):
+            live.snapshot([], None, args)
+
     def test_ansi_launcher_distinguishes_both_sides_of_udp_from_rcon(self):
         for message, local, external in (
             ("Network configuration looks good", True, True),

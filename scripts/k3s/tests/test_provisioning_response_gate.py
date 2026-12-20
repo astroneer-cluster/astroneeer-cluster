@@ -7,6 +7,7 @@ import sys
 from contextlib import contextmanager, redirect_stderr
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
@@ -31,6 +32,22 @@ def load_recovery():
     finally:
         sys.path.pop(0)
     return recovery
+
+
+def load_gate():
+    spec = importlib.util.spec_from_file_location("provisioning_response_gate", SCRIPT)
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+    return gate
+
+
+def identity_snapshot():
+    return {
+        "registration_uid": "registration-uid", "api_operation_id": API_ID, "router_operation_id": ROUTER_ID,
+        "route_revision": REVISION, "binding_revision": REVISION, "slot": "slot-03",
+        "deadline": "2026-12-20T12:15:00Z", "resources": {f"StatefulSet/{SERVER}": "workload-uid"},
+        "pvc": {"uid": "claim-uid", "volume": "bound-volume", "owner_uid": "registration-uid", "phase": "Bound"},
+    }
 
 
 @contextmanager
@@ -71,6 +88,37 @@ class RouterFixture(BaseHTTPRequestHandler):
 
 
 class ResponseGate(unittest.TestCase):
+    def test_first_start_identity_rejects_replaced_claim_volume_and_workload(self):
+        recovery = load_recovery()
+        original = identity_snapshot()
+        changes = (
+            ({"pvc": None}, "PVC UID"),
+            ({"pvc": {**original["pvc"], "uid": "replacement-claim"}}, "PVC UID"),
+            ({"pvc": {**original["pvc"], "volume": "replacement-volume"}}, "bound volume"),
+            ({"resources": {f"StatefulSet/{SERVER}": "replacement-workload"}}, "resources"),
+            ({"registration_uid": "replacement-registration"}, "registration_uid"),
+        )
+        for change, reason in changes:
+            with self.subTest(reason=reason), self.assertRaisesRegex(RuntimeError, reason):
+                recovery.check_first_start_identity(original, {**original, **change}, "final start")
+        recovery.check_first_start_identity(
+            {**original, "pvc": None, "router_operation_id": None}, original, "final start",
+        )
+        recovery.check_first_start_identity(
+            {**original, "pvc": {**original["pvc"], "volume": None, "phase": "Pending"}},
+            original, "final start",
+        )
+
+    def test_gate_matches_the_40_character_server_and_fixture_boundary(self):
+        gate = load_gate()
+        recovery = load_recovery()
+        fixture = "provisioning-" + "a" * 27
+        for pattern in (gate.SERVER_ID, gate.FIXTURE_ID, recovery.FIXTURE_SERVER_ID):
+            with self.subTest(pattern=pattern):
+                self.assertIsNotNone(re.fullmatch(pattern, fixture))
+                self.assertIsNone(re.fullmatch(pattern, fixture + "a"))
+                self.assertIsNone(re.fullmatch(pattern, fixture[:-1] + "-"))
+
     def test_recovery_evidence_matches_the_durable_router_operation(self):
         recovery = load_recovery()
         key_digest = hashlib.sha256(KEY.encode()).digest()
@@ -109,11 +157,11 @@ class ResponseGate(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             recovery.check_start_evidence(SERVER, identity, slot, event)
 
-    def test_recovery_checks_the_gate_pod_identity_after_closing_all_stage_holds(self):
+    def test_recovery_checks_original_gate_and_claim_identities_after_all_stage_holds(self):
         recovery = load_recovery()
         slots = {"slot-03", "slot-04"}
         recovery.verify.inventory = lambda _command: {slot: {"ingress": "playit"} for slot in slots}
-        identity = {"api_operation_id": API_ID, "router_operation_id": ROUTER_ID}
+        identity = identity_snapshot()
         fired = []
 
         @contextmanager
@@ -134,21 +182,34 @@ class ResponseGate(unittest.TestCase):
                 return {"server_id": SERVER, "operation_id": API_ID, "stage": current}, f"/api/{SERVER}/operations/{API_ID}"
 
         original = {"uid": "gate-uid", "labels": {"app.kubernetes.io/name": "provisioning-response-gate"}}
-        for uid in ("gate-uid", "recreated-uid"):
-            with self.subTest(uid=uid):
+        changed_claim = {**identity, "pvc": {**identity["pvc"], "uid": "new-claim"}}
+        changed_volume = {**identity, "pvc": {**identity["pvc"], "volume": "new-volume"}}
+        outcomes = (
+            ("gate-uid", identity, identity, None),
+            ("recreated-uid", identity, identity, "The response gate Pod changed"),
+            ("gate-uid", changed_claim, changed_claim, "releasing the response gate.*PVC UID"),
+            ("gate-uid", identity, changed_volume, "start_server restart.*bound volume"),
+        )
+        for uid, at_start, final, error in outcomes:
+            with self.subTest(error=error):
                 fired.clear()
+                def durable_identity(*args):
+                    return final if len(fired) == len(recovery.STAGES) else at_start
+
                 with patch.multiple(recovery, registration=lambda *args: None, hold_stage=hold,
-                                    replace_api=lambda *args: ["replaced"], durable_identity=lambda *args: identity,
+                                    replace_api=lambda *args: ["replaced"], durable_identity=durable_identity,
                                     await_result=lambda client, *_: client.request()[0],
                                     router_slot_state=lambda *args: {},
                                     gate_events=lambda *args: [],
-                                    verify_lost_start=lambda *args: {"dropped": {"operation_id": ROUTER_ID}}), \
+                                    verify_lost_start=lambda *args: {
+                                        "dropped": {"operation_id": ROUTER_ID},
+                                        "identity_before_release": {**identity, "router_operation_id": None},
+                                    }), \
                      patch.object(recovery.verify, "resource", side_effect=[
                          {"metadata": original}, {"metadata": {**original, "uid": uid}},
                      ]), patch.object(recovery.verify, "proof", side_effect=FixtureComplete):
-                    outcome = self.assertRaises(FixtureComplete) if uid == "gate-uid" else self.assertRaisesRegex(
-                        RuntimeError, "The response gate Pod changed"
-                    )
+                    outcome = self.assertRaises(FixtureComplete) if error is None else self.assertRaisesRegex(
+                        RuntimeError, error)
                     with outcome, redirect_stderr(io.StringIO()):
                         recovery.run(Client(), [], (SERVER, "provisioning-other"), slots,
                                      "unused", 5, "playit", "provisioning-response-gate")
@@ -156,9 +217,7 @@ class ResponseGate(unittest.TestCase):
 
     def test_hides_an_accepted_start_until_release_and_passes_unrelated_requests(self):
         self.assertTrue(SCRIPT.exists(), "the provisioning response gate is missing")
-        spec = importlib.util.spec_from_file_location("provisioning_response_gate", SCRIPT)
-        gate = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(gate)
+        gate = load_gate()
         router = ThreadingHTTPServer(("127.0.0.1", 0), RouterFixture)
         router.requests = []
         with TemporaryDirectory() as temporary, listening(router) as router_port:
@@ -183,6 +242,9 @@ class ResponseGate(unittest.TestCase):
 
                 body = json.dumps({"route_revision": REVISION})
                 self.assertEqual(request("GET", f"/servers/{SERVER}"), (204, b""))
+                longest = "provisioning-" + "a" * 27
+                self.assertEqual(request("GET", f"/servers/{longest}"), (204, b""))
+                self.assertEqual(request("GET", f"/servers/{longest}a")[0], 404)
                 self.assertEqual(request("POST", "/servers/provisioning-second/start", body)[0], 202)
                 path = f"/servers/{SERVER}/start"
                 with self.assertRaises(http.client.RemoteDisconnected):
