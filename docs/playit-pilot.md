@@ -86,4 +86,8 @@ On 2026-12-20, a single-node K3s pilot passed a public UDP echo test, then regis
 
 After the cutover, the replacement server saved a fresh world under the requested name and reloaded it from the same PVC after restart. The save file hash matched across the restart. The player used the existing Steam favorite and Playit tunnel to join the replacement world at 10:38:57 KST.
 
+Later that day, the static production server `new-world` stopped and restarted through the management API. The replacement Pod reused the original `local-path` PVC `saved-new-world-0` and PV `astroneer-new-world-local` on the same node. The SHA-256 hash of the active `new_world` save matched the hash recorded while the server was stopped.
+
+The launcher logged a fresh PlayFab registration at 16:03:05 KST. The game logged a join at 16:07:05 and departure at 16:10:23 KST. The operator confirmed reconnecting through Steam at the existing endpoint and playing during the session. The server remained ready after departure. [Live verification record](https://github.com/astroneer-cluster/astroneeer-cluster/issues/4#issuecomment-7882415744)
+
 The broader two-world checks remain open. [#4](https://github.com/astroneer-cluster/astroneeer-cluster/issues/4) covers restoring gameplay progress and settings across Pod replacement while verifying that the other world's claim and data stay independent. [#5](https://github.com/astroneer-cluster/astroneeer-cluster/issues/5) covers concurrent PlayFab registrations and Steam joins, retries against a stopped or unregistered server, and the launcher UDP self-check before readiness. The single-world pilot used `CheckNetwork=false`.
