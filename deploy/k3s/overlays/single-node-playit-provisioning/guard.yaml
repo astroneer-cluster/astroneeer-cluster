@@ -1,0 +1,78 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: astro-admission, namespace: astro-router}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: astro-admission}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: astro-admission}
+    spec:
+      serviceAccountName: astro-admission
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: webhook
+          image: docker.io/library/python@sha256:a61cbd76a882645de7f91423329fe43a67eed60d7da24f9e5331414bb3618b20
+          command: [python3, -B, /guard/admission.py]
+          ports:
+            - {containerPort: 9443, name: webhook}
+          readinessProbe:
+            tcpSocket: {port: webhook}
+            periodSeconds: 2
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: guard, mountPath: /guard, readOnly: true}
+            - {name: tls, mountPath: /tls, readOnly: true}
+            - {name: provisioning, mountPath: /etc/astro-provisioning, readOnly: true}
+      volumes:
+        - name: guard
+          configMap: {name: astro-admission}
+        - name: tls
+          secret: {secretName: astro-admission-tls, defaultMode: 0440}
+        - name: provisioning
+          configMap: {name: astro-provisioning}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: astro-admission, namespace: astro-router}
+spec:
+  selector: {app.kubernetes.io/name: astro-admission}
+  ports:
+    - {name: webhook, port: 443, targetPort: webhook}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata: {name: astro-provisioning}
+webhooks:
+  - name: provisioning.games.astroneer-cluster.github.io
+    failurePolicy: Fail
+    sideEffects: None
+    admissionReviewVersions: [v1]
+    timeoutSeconds: 8
+    clientConfig:
+      service: {namespace: astro-router, name: astro-admission, path: /verify, port: 443}
+    namespaceSelector:
+      matchLabels: {kubernetes.io/metadata.name: astro-servers}
+    matchConditions:
+      - name: provisioning-or-dynamic-scale
+        expression: >-
+          request.userInfo.username in ["system:serviceaccount:astro-router:astro-api", "system:serviceaccount:astro-router:astro-checker-issuer"] ||
+          (has(request.subResource) && request.subResource == "scale" && !(request.name in ["factory", "second"]))
+    rules:
+      - operations: [CREATE, UPDATE]
+        apiGroups: [""]
+        apiVersions: [v1]
+        resources: [configmaps, services, secrets]
+      - operations: [CREATE, UPDATE]
+        apiGroups: [apps]
+        apiVersions: [v1]
+        resources: [statefulsets, statefulsets/scale]

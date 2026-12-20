@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 
-if [ "$#" -ne 1 ] || [ -z "$1" ]; then
-    echo "usage: $0 <kube-context>" >&2
+if [ -z "${1:-}" ] || [ "$#" -gt 2 ] || { [ "$#" -eq 2 ] && [ "$2" != "--provisioning" ]; }; then
+    echo "usage: $0 <kube-context> [--provisioning]" >&2
     exit 2
 fi
 
@@ -30,7 +30,29 @@ for server in factory second; do
     check_access no "$controller" patch "statefulsets.apps/$server"
 done
 
-check_access no "$controller" patch statefulsets.apps/unregistered --subresource=scale
+if [ "${2:-}" = "--provisioning" ]; then
+    # Dynamic scale is fenced by live admission after RBAC authorizes the request.
+    issuer=system:serviceaccount:astro-router:astro-checker-issuer
+    check_access yes "$api" create astroneerservers
+    check_access yes "$api" patch astroneerservers --subresource=status
+    check_access yes "$api" update configmaps/astro-route-reservations
+    check_access no "$api" update configmaps/unrelated
+    check_access no "$api" delete astroneerservers
+    check_access no "$api" get secrets
+    check_access no "$api" delete persistentvolumeclaims
+    check_access no "$api" patch statefulsets.apps
+    check_access no "$api" create rolebindings
+    check_access no "$controller" create rolebindings
+    check_access no "$controller" update configmaps/astro-route-reservations
+    check_access yes "$issuer" create secrets
+    check_access no "$issuer" list secrets
+    check_access no "$issuer" patch secrets
+    check_access no "$issuer" delete secrets
+    check_access no "$issuer" update configmaps
+    check_access no "$relay" get secrets
+else
+    check_access no "$controller" patch statefulsets.apps/unregistered --subresource=scale
+fi
 check_access no "$controller" delete persistentvolumeclaims
 check_access no "$controller" get secrets
 check_access no "$game" get pods/factory-0
