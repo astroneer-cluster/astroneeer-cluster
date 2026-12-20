@@ -66,7 +66,9 @@ The second world reached first start and bound a separate PVC. Invalidating its 
 
 ### Live Playit v2 acceptance
 
-Both isolated worlds had distinct registrations, routes and retained PVCs. Both registered with PlayFab and received external UDP. World A passed the P-6 gameplay restoration check. The player rejoined through Steam 196 seconds after PlayFab re-registration and confirmed the saved construction after Pod replacement on the original PVC. World B passed the server connection and file-level restart checks. [Live evidence and acceptance scope](https://github.com/astroneer-cluster/astroneeer-cluster/issues/8)
+**World A and World B both completed the agreed P-6 single-node Playit v2 validation.** Each world had its own registration, route and retained PVC. Both registered with PlayFab and received external UDP.
+
+World A satisfied the shared gameplay restoration criterion. The player rejoined through Steam 196 seconds after PlayFab re-registration and confirmed the saved construction after Pod replacement on the original PVC. World B passed the server connection and file retention checks across a restart. [Live evidence and acceptance scope](https://github.com/astroneer-cluster/astroneeer-cluster/issues/8)
 
 ## Production activation decision
 
