@@ -30,6 +30,25 @@ The second registration reaches first start and binds its claim. The test tempor
 
 Verify both dynamic public checker reads through the ingress. Give the test operator an explicit per-server grant and leave the unrelated viewer ungranted for the dynamic IDs. Check authenticated `status` and `players` for the correct world, `401` without credentials and `403` for the unrelated viewer.
 
+Use the [response gate](initial-start-recovery.md) for a committed first start whose reply never reaches the API. A rollout after a recorded first start covers a different failure window.
+
+### Admission denial and an existing foreign claim
+
+Use [verify-provisioning-failures.py](../scripts/k3s/verify-provisioning-failures.py) with a disposable `k3d-astroneer-provisioning-*` context, a seeded legacy `factory` ID and two unused operator-managed IDs. Reserve two free slots and keep other allocators idle. Use the same credentials as above. The operator needs create and per-server operate grants. The viewer must have neither grant for these IDs.
+
+```sh
+for scenario in deny foreign-pvc; do
+  python3 -B scripts/k3s/verify-provisioning-failures.py \
+    --kubeconfig "$TEST_KUBECONFIG" --context "$TEST_CONTEXT" \
+    --kube-system-uid "$TEST_CLUSTER_UID" --host astro.example.test \
+    --ca "$TEST_PKI/server-ca.crt" --operator "$TEST_PKI/operator.token" \
+    --viewer "$TEST_PKI/viewer.token" --scenario "$scenario" \
+    --server "provisioning-$scenario" || exit 1
+done
+```
+
+The verifier holds the reservation stage to check polling, active replay and lifecycle conflicts. One case denies creation of the selected StatefulSet by the API ServiceAccount. The other creates a deliberately unbindable, unowned PVC with the expected name. Both retain the registration and its slot for inspection. The verifier removes its temporary admission policies on normal exit and leaves storage untouched. After interruption, inspect the fixture policies and bindings before retrying with new IDs. Keep the results private.
+
 ## External acceptance
 
 ### Configure each Playit slot
@@ -70,9 +89,25 @@ The second world reached first start and bound a separate PVC. Invalidating its 
 
 World A satisfied the shared gameplay restoration criterion. The player rejoined through Steam 196 seconds after PlayFab re-registration and confirmed the saved construction after Pod replacement on the original PVC. World B passed the server connection and file retention checks across a restart. [Live evidence and acceptance scope](https://github.com/astroneer-cluster/astroneeer-cluster/issues/8)
 
+## Additional single-node checks on 2026-12-20
+
+Two disposable K3s v1.35.5+k3s1 clusters used API `6b7521d`, Router `b153f24` and Checker `f239e73`, with two API replicas and two relays. The mock fixture had no external tunnels.
+
+| Check | Observation |
+| --- | --- |
+| Authentication and replay | A cookie alone returned 401, the viewer received 403, and invalid keys, reserved IDs and extra fields returned 400. This deployment accepts bearer authentication only. Cookie-session CSRF remains conditional on enabling that feature. A legacy ID and a new key for an existing ID returned 409. Reusing a key for another ID created an independent operation. With all slots occupied it ended in `no_ingress_slot`. |
+| Lost initial start | The gate dropped 14 successful HTTP 202 replies. The Router had committed the operation while the registration lacked its startup ID. Both API Pods were replaced. Two later replies shared the original operation, route revision and request key fingerprint. The bound claim survived. The independent route rejection case retained its claim, while the first world kept replying. |
+| Admission and storage | Denying the StatefulSet returned `admission_denied` with the earlier Service retained. The foreign claim produced `resource_conflict` and retained its UID without adoption. Both failures replayed identically, with a single reservation each and no game workload. |
+| Stale checker and missing backend | A 40-second-old authenticated sample for the current Pod produced `stale_sample` despite installed routes. Blocking one Pod left zero endpoints and no UDP replies at two observations a minute apart. Its peer stayed available. Removing each fault restored readiness with the original operation IDs and claim. |
+| Placement, unbound PVC and deadline | A test-only selector for an absent node kept the Pod unschedulable and its claim Pending. Nine samples preserved the registration, reservation, resource identities, route revision and startup operations. The game had no endpoints and returned no UDP traffic while its peer served. The API reported `provisioning_timeout` at first start within two seconds of the natural 15-minute deadline. The Router recorded `startup_timeout` and same-key replay preserved the API failure. |
+| Live Playit v2 | Two game servers on build 1.47.12.0 registered with PlayFab and remained separately listed. Both started with `external_join=unverified`. The test network reached both game Pods. The assigned firewalls logged allowed traffic and blocked the external checker. No external check packets reached the Pods after filtering. |
+| Pre-ready launcher | Before firewall assignment both local UDP checks passed via the public endpoints. The external service's 29-byte datagrams reached the intended Pods before game launch. Launcher 1.1.11 expects a 25-byte message and reported both external checks unsuccessful. The local result alone cannot establish an external round trip. |
+
+Follow the [two-world observation procedure](live-worlds.md) to compare settings, marker saves, game instances and claims across a stop, controller replacement, restart and separate Pod replacement. Collect actual Steam observations separately from synthetic UDP traffic.
+
 ## Production activation decision
 
-Keep dynamic provisioning disabled in production. The readiness receipt verifies the installed route and local game readiness. Launcher checks before readiness, the dynamic firewall allow/deny matrix and the separate two-world checks remain open. Complete the remaining [recovery and failure cases](SPEC.md#recovery-and-acceptance), including API replacement after a lost initial-start response, before enabling provisioning.
+Keep dynamic provisioning disabled in production. The readiness receipt verifies the installed route and local game readiness. The external launcher check, two-client gameplay, graceful shutdown and the remaining [recovery and failure cases](SPEC.md#recovery-and-acceptance) require independent evidence before rollout.
 
 The static Playit tunnel passed both the home-network allow and external deny checks. [Static firewall evidence](https://github.com/astroneer-cluster/orchestrator/issues/7#issuecomment-7878406412)
 
