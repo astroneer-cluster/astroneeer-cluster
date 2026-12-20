@@ -24,6 +24,12 @@ Collect the JSON summary on exit, deploy and rollout timestamps, and Kubernetes 
 
 ## External acceptance
 
-Stage two preallocated test Playit tunnels on the test agent. Verify the owner, tunnel ID, firewall and exact origin/address/port from the provider and the rendered origin map. Use approved dedicated game images and test PVCs. Request each world through the API, verify local readiness separately, and record each published PlayFab endpoint. Use external Steam clients to join both worlds, save separate progress, stop and restart, and restore progress on the same claims. Record firewall allow/deny evidence, launcher network verification, observed external UDP and both Steam sessions with timestamps. Static pilot evidence and in-cluster mock UDP are separate test results.
+### Configure each Playit slot
+
+1. In the Playit dashboard, assign one preallocated UDP port to each free slot and select the existing agent for the target cluster. Use the test agent and its own account allocations for isolated external verification. Retain the existing agent identity and private Secret during a production rollout.
+2. Set the tunnel origin IP to the private IPv4 ClusterIP of that slot's relay origin Service in `astro-router`. Set the origin UDP port to the public port allocated by Playit. Choose `None` for PROXY protocol. For example, a slot allocated UDP 35769 keeps 35769 through the origin Service, router listener, game Service, game process and PlayFab advertisement.
+3. Assign the firewall that allows the intended client networks and verify access from allowed and denied networks. Record the tunnel UUID, public IPv4 and UDP port, origin Service name and port, and slot ID in the reviewed site inventory and matching router origin map. Add only the approved free slot IDs to `playit_slots`. Keep provider credentials separate from the inventory. [Static pilot procedure](playit-pilot.md)
+
+Use approved dedicated game images and test PVCs. Request each world through the API, verify local readiness separately, and record each published PlayFab endpoint. Use external Steam clients to join both worlds, save separate progress, stop and restart, and restore progress on the same claims. Record firewall allow/deny evidence, launcher network verification, observed external UDP and both Steam sessions with timestamps. Static pilot evidence and in-cluster mock UDP are separate test results.
 
 Record which gates passed and which remain open before any enablement decision. Keep test credentials, raw logs containing identities, and world files out of Git. Follow [provisioning recovery](SPEC.md#recovery-and-acceptance) during cleanup.
