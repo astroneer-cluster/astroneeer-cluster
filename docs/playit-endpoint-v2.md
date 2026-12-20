@@ -1,6 +1,6 @@
 # Endpoint reservation inventory v2
 
-Keep the existing [v1 contract](SPEC.md#endpoint-reservation-inventory-v1), including its parser rules, assigned ports and route revision. A v2 inventory represents operator-prepared Direct and Playit ingress slots. A v2 reader may inspect existing assignments. Enable v2 allocation in a later rollout after all route and provisioning consumers support the form. The operator prepares the Playit agent, secret and tunnel origins separately from reservation processing.
+Keep the existing [v1 contract](SPEC.md#endpoint-reservation-inventory-v1), including its parser rules, assigned ports and route revision. A v2 inventory represents operator-prepared Direct and Playit ingress slots. A v2 reader may inspect existing assignments. Enable the [gated writer](provisioning.md) only after all route and provisioning consumers support the form. The operator prepares the Playit agent, secret and tunnel origins separately from reservation processing.
 
 ## Inventory shape
 
@@ -49,6 +49,6 @@ The [fixture](../scripts/k3s/fixtures/reservations-v2.json) registration in `slo
 
 ## Rollout boundary
 
-Deploy compatible readers before switching storage. The existing writer may allocate v1 slots. A reader of v2 may return a matching existing assignment. Free v2 slots remain unavailable for allocation and must not be written before activation. The endpoint status schema accepts nonzero UDP ports so readers can represent a Playit assignment without changing request or authorization shapes. Router installed state requires validation of Kubernetes resources and authenticated relay acknowledgements. Public UDP, PlayFab registration and Steam join require separate verification.
+Deploy compatible readers before switching storage. The existing writer may allocate v1 slots. A reader of v2 may return a matching existing assignment. Until activation the v2 reader treats unowned slots as unavailable. The enabled writer selects only approved Playit slots, preserving all previous bindings. The endpoint status schema accepts nonzero UDP ports so readers can represent a Playit assignment without changing request or authorization shapes. Router installed state requires validation of Kubernetes resources and authenticated relay acknowledgements. Public UDP, PlayFab registration and Steam join require separate verification.
 
 Before enabling allocation, agree on and test an inventory migration that protects existing assignments and in-flight operations. Pause writers, validate the new shape and owner bindings, install and confirm the expected route revisions, and only then resume a compatible writer. Preserve PVCs and slot ownership on failures. Existing installations can continue to use v1 without migration.
