@@ -6,6 +6,7 @@ import json
 import re
 import select
 import subprocess
+import sys
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -13,6 +14,10 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from management_client import Management, UnexpectedStatus, add_credentials
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] /
+                       "deploy/k3s/overlays/single-node-playit-provisioning"))
+from inventory import revision
 
 
 WORLD_NS = "astro-servers"
@@ -68,7 +73,7 @@ def retry(request, deadline):
         try:
             return request()
         except UnexpectedStatus as error:
-            if error.status != 503 or time.monotonic() >= deadline:
+            if error.status not in (502, 503, 504) or time.monotonic() >= deadline:
                 raise
         except (OSError, http.client.HTTPException):
             if time.monotonic() >= deadline:
@@ -88,7 +93,9 @@ def check_results(scenario, operations):
     ready = [server for server, op in operations.items()
              if (op["state"], op["stage"]) == ("succeeded", "start_server")]
     if scenario == "two-worlds":
-        require(len(ready) == 2, "Two registrations must complete first start")
+        outcomes = {server: (op["state"], op.get("error", {}).get("code"))
+                    for server, op in operations.items()}
+        require(len(ready) == 2, f"Two registrations must complete first start: {outcomes}")
         endpoints = {(operations[server]["endpoint"]["ipv4"], operations[server]["endpoint"]["port"])
                      for server in ready}
         require(len(endpoints) == 2, "Expected two distinct client endpoints")
@@ -98,6 +105,7 @@ def check_results(scenario, operations):
         require((loser["state"], loser["stage"], loser.get("error", {}).get("code"))
                 == ("failed", "reserve_endpoint", "no_ingress_slot"),
                 "Last-slot loser must fail before workload preparation")
+        require("endpoint" not in loser, "Last-slot loser reported an endpoint")
     return ready
 
 
@@ -108,17 +116,23 @@ def proof(command, server, operation, allowed_slots):
     status = registration["status"]
     require(registration["spec"]["operationId"] == operation["operation_id"],
             f"{server} receipt does not match the registration")
+    require((status["state"], status["stage"], status.get("errorCode")) ==
+            (operation["state"], operation["stage"], operation.get("error", {}).get("code")),
+            f"{server} public result differs from the registration")
     require(status.get("externalJoin", "unverified") == "unverified",
             f"{server} should have no external join in the mock fixture")
     selector = f"{UID_LABEL}={uid}"
     owned_slots = [slot for slot in inventory(command).values()
                    if slot.get("owner", {}).get("uid") == uid]
-    owned_workloads = members(command, WORLD_NS, "statefulsets,services,persistentvolumeclaims,pods", selector)
+    kinds = "configmaps,statefulsets,services,persistentvolumeclaims,pods"
+    owned_workloads = members(command, WORLD_NS, kinds, selector)
     if operation["state"] == "failed":
         require(not owned_slots and not owned_workloads, f"{server} loser acquired resources")
-        require(resource(command, WORLD_NS, "statefulset", server) is None
-                and resource(command, WORLD_NS, "pvc", f"saved-{server}-0") is None,
-                f"{server} has unexpected named game resources")
+        for kind, name in (("statefulset", server), ("pvc", f"saved-{server}-0"),
+                           ("configmap", f"{server}-config"), ("service", f"{server}-pods"),
+                           ("service", f"{server}-game"), ("service", f"{server}-checker")):
+            require(resource(command, WORLD_NS, kind, name) is None,
+                    f"{server} has unexpected named {kind}/{name}")
         return {"registration_uid": uid}
 
     require(len(owned_slots) == 1, f"{server} did not acquire exactly one slot")
@@ -130,7 +144,7 @@ def proof(command, server, operation, allowed_slots):
     require(slot["ingress"] == "playit" and all(slot[name] == slot["port"] for name in (
         "originServicePort", "listenerPort", "gameServicePort", "gamePodPort", "advertisedPort"
     )), f"{server} has inconsistent Playit ports")
-    require(status["resourcesPrepared"] and status["routeRevision"].startswith("sha256:"),
+    require(status["resourcesPrepared"] and status["routeRevision"] == revision(slot),
             f"{server} did not record an approved route")
     operation_id = status.get("startupOperationId", "")
     require(operation_id.startswith("router-"), f"{server} first-start operation was not persisted")
@@ -284,11 +298,11 @@ def main():
     parser.add_argument("--timeout", type=int, default=1050)
     args = parser.parse_args()
     required_slots = 1 if args.scenario == "last-slot" else 2
-    if len(set(args.slot)) != required_slots or args.timeout < 1:
+    if len(args.slot) != required_slots or len(set(args.slot)) != required_slots or args.timeout < 1:
         parser.error(f"Select {required_slots} free isolated test slot(s) and a positive timeout")
     if not args.context.startswith("k3d-astroneer-provisioning-"):
         parser.error(f"Use a separate provisioning test context such as {ENVIRONMENT}")
-    if args.server is not None and (len(set(args.server)) != 2 or any(
+    if args.server is not None and (len(args.server) != 2 or len(set(args.server)) != 2 or any(
             not re.fullmatch(r"provisioning-[a-z0-9](?:[a-z0-9-]{0,24}[a-z0-9])?", server)
             for server in args.server)):
         parser.error("Select two unused lowercase test IDs prefixed provisioning-")
