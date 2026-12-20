@@ -1,0 +1,31 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Render only. Keep application writers stopped pending verified CSI fencing.
+resources:
+  - ../single-node-direct-provisioning
+configMapGenerator:
+  - name: astro-provisioning
+    namespace: astro-router
+    behavior: merge
+    files: [template.json]
+    options:
+      immutable: true
+  - name: astro-api-config
+    namespace: astro-router
+    behavior: merge
+    files: [config.json]
+patches:
+  - target:
+      kind: StatefulSet
+      labelSelector: app.kubernetes.io/name=astroneer-game
+    patch: |-
+      - op: replace
+        path: /spec/volumeClaimTemplates/0/spec/storageClassName
+        value: astro-worlds
+  - target:
+      kind: Deployment
+      name: astro-api|astro-router-control|astro-router-relay
+    patch: |-
+      - op: add
+        path: /spec/replicas
+        value: 0

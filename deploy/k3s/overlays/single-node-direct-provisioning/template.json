@@ -1,0 +1,508 @@
+{
+  "revision": "direct-v1-single-1",
+  "resources": [
+    {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+        "name": "${SERVER_ID}-config",
+        "namespace": "astro-servers",
+        "labels": {
+          "app.kubernetes.io/name": "astroneer-game",
+          "app.kubernetes.io/instance": "${SERVER_ID}",
+          "games.astroneer-cluster.github.io/registration-uid": "${UID}"
+        }
+      },
+      "immutable": true,
+      "data": {
+        "PUBLIC_IP": "${IPV4}",
+        "SERVER_PORT": "${PORT_TEXT}"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "name": "${SERVER_ID}-pods",
+        "namespace": "astro-servers",
+        "labels": {
+          "app.kubernetes.io/name": "astroneer-game",
+          "app.kubernetes.io/instance": "${SERVER_ID}",
+          "games.astroneer-cluster.github.io/registration-uid": "${UID}"
+        }
+      },
+      "spec": {
+        "clusterIP": "None",
+        "selector": {
+          "app.kubernetes.io/name": "astroneer-game",
+          "app.kubernetes.io/instance": "${SERVER_ID}",
+          "games.astroneer-cluster.github.io/registration-uid": "${UID}"
+        },
+        "type": "ClusterIP"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "name": "${SERVER_ID}-game",
+        "namespace": "astro-servers",
+        "labels": {
+          "app.kubernetes.io/name": "astroneer-game",
+          "app.kubernetes.io/instance": "${SERVER_ID}",
+          "games.astroneer-cluster.github.io/registration-uid": "${UID}"
+        }
+      },
+      "spec": {
+        "ports": [
+          {
+            "name": "game",
+            "port": "${GAME_SERVICE_PORT}",
+            "protocol": "UDP",
+            "targetPort": "game"
+          }
+        ],
+        "publishNotReadyAddresses": true,
+        "selector": {
+          "app.kubernetes.io/name": "astroneer-game",
+          "app.kubernetes.io/instance": "${SERVER_ID}",
+          "games.astroneer-cluster.github.io/registration-uid": "${UID}"
+        },
+        "type": "ClusterIP"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "name": "${SERVER_ID}-checker",
+        "namespace": "astro-servers",
+        "labels": {
+          "app.kubernetes.io/name": "astroneer-game",
+          "app.kubernetes.io/instance": "${SERVER_ID}",
+          "games.astroneer-cluster.github.io/registration-uid": "${UID}"
+        }
+      },
+      "spec": {
+        "ports": [
+          {
+            "name": "health",
+            "port": 8443,
+            "targetPort": "health",
+            "protocol": "TCP"
+          },
+          {
+            "name": "management",
+            "port": 8444,
+            "targetPort": "management",
+            "protocol": "TCP"
+          }
+        ],
+        "selector": {
+          "app.kubernetes.io/name": "astroneer-game",
+          "app.kubernetes.io/instance": "${SERVER_ID}",
+          "games.astroneer-cluster.github.io/registration-uid": "${UID}"
+        },
+        "type": "ClusterIP"
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "StatefulSet",
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/name": "astroneer-game",
+          "app.kubernetes.io/instance": "${SERVER_ID}",
+          "games.astroneer-cluster.github.io/registration-uid": "${UID}"
+        },
+        "name": "${SERVER_ID}",
+        "namespace": "astro-servers"
+      },
+      "spec": {
+        "persistentVolumeClaimRetentionPolicy": {
+          "whenDeleted": "Retain",
+          "whenScaled": "Retain"
+        },
+        "podManagementPolicy": "OrderedReady",
+        "replicas": 0,
+        "revisionHistoryLimit": 10,
+        "selector": {
+          "matchLabels": {
+            "app.kubernetes.io/instance": "${SERVER_ID}",
+            "app.kubernetes.io/name": "astroneer-game",
+            "games.astroneer-cluster.github.io/registration-uid": "${UID}"
+          }
+        },
+        "serviceName": "${SERVER_ID}-pods",
+        "template": {
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/instance": "${SERVER_ID}",
+              "app.kubernetes.io/name": "astroneer-game",
+              "games.astroneer-cluster.github.io/registration-uid": "${UID}"
+            }
+          },
+          "spec": {
+            "automountServiceAccountToken": false,
+            "containers": [
+              {
+                "args": [
+                  "cp /config/launcher.toml /astrotux/launcher.toml\nexec /entrypoint.sh\n"
+                ],
+                "command": [
+                  "/bin/sh",
+                  "-ec"
+                ],
+                "env": [
+                  {
+                    "name": "CREATE_LAUNCHER_CONFIG",
+                    "value": "false"
+                  }
+                ],
+                "image": "ghcr.io/birdhimself/astroneer-server@sha256:b5511bd49f528a4b7184d83010337ae606363204e6ef825ff37452dce093fc6e",
+                "imagePullPolicy": "IfNotPresent",
+                "name": "game",
+                "ports": [
+                  {
+                    "containerPort": "${PORT}",
+                    "name": "game",
+                    "protocol": "UDP"
+                  }
+                ],
+                "resources": {},
+                "securityContext": {
+                  "allowPrivilegeEscalation": false,
+                  "capabilities": {
+                    "drop": [
+                      "ALL"
+                    ]
+                  }
+                },
+                "terminationMessagePath": "/dev/termination-log",
+                "terminationMessagePolicy": "File",
+                "volumeMounts": [
+                  {
+                    "mountPath": "/config",
+                    "name": "playit-game-config",
+                    "readOnly": true
+                  },
+                  {
+                    "mountPath": "/astrotux/AstroneerServer/Astro/Saved",
+                    "name": "saved",
+                    "subPath": "world"
+                  }
+                ]
+              },
+              {
+                "env": [
+                  {
+                    "name": "CHECKER_MANAGEMENT_LISTEN",
+                    "value": "0.0.0.0:8444"
+                  },
+                  {
+                    "name": "CHECKER_MANAGEMENT_TLS_CERT_FILE",
+                    "value": "/tls/health/tls.crt"
+                  },
+                  {
+                    "name": "CHECKER_MANAGEMENT_TLS_KEY_FILE",
+                    "value": "/tls/health/tls.key"
+                  },
+                  {
+                    "name": "CHECKER_MANAGEMENT_CLIENT_CA_FILE",
+                    "value": "/tls/management/client-ca.crt"
+                  },
+                  {
+                    "name": "CHECKER_SERVER_ID",
+                    "valueFrom": {
+                      "fieldRef": {
+                        "apiVersion": "v1",
+                        "fieldPath": "metadata.labels['app.kubernetes.io/instance']"
+                      }
+                    }
+                  },
+                  {
+                    "name": "CHECKER_POD_UID",
+                    "valueFrom": {
+                      "fieldRef": {
+                        "apiVersion": "v1",
+                        "fieldPath": "metadata.uid"
+                      }
+                    }
+                  },
+                  {
+                    "name": "CHECKER_HEALTH_LISTEN",
+                    "value": "0.0.0.0:8443"
+                  },
+                  {
+                    "name": "CHECKER_HEALTH_TLS_CERT_FILE",
+                    "value": "/tls/health/tls.crt"
+                  },
+                  {
+                    "name": "CHECKER_HEALTH_TLS_KEY_FILE",
+                    "value": "/tls/health/tls.key"
+                  },
+                  {
+                    "name": "CHECKER_HEALTH_CLIENT_CA_FILE",
+                    "value": "/tls/health/client-ca.crt"
+                  },
+                  {
+                    "name": "CHECKER_CONFIG_DIR",
+                    "value": "/saved/Config/WindowsServer"
+                  },
+                  {
+                    "name": "CHECKER_STATE_DIR",
+                    "value": "/checker-data"
+                  },
+                  {
+                    "name": "CHECKER_SOCKET",
+                    "value": "/runtime/private/checker.sock"
+                  },
+                  {
+                    "name": "CHECKER_RCON_PORT",
+                    "value": "1234"
+                  }
+                ],
+                "image": "docker.io/library/astro-checker@sha256:dc2239870ad312484b00efa95879c66a13d3903dd8bd24041c881dce00f846e1",
+                "imagePullPolicy": "IfNotPresent",
+                "name": "checker",
+                "ports": [
+                  {
+                    "containerPort": 8444,
+                    "name": "management",
+                    "protocol": "TCP"
+                  },
+                  {
+                    "containerPort": 8443,
+                    "name": "health",
+                    "protocol": "TCP"
+                  }
+                ],
+                "readinessProbe": {
+                  "failureThreshold": 3,
+                  "periodSeconds": 10,
+                  "successThreshold": 1,
+                  "tcpSocket": {
+                    "port": "health"
+                  },
+                  "timeoutSeconds": 1
+                },
+                "resources": {},
+                "securityContext": {
+                  "allowPrivilegeEscalation": false,
+                  "capabilities": {
+                    "drop": [
+                      "ALL"
+                    ]
+                  },
+                  "readOnlyRootFilesystem": true,
+                  "runAsGroup": 1000,
+                  "runAsNonRoot": true,
+                  "runAsUser": 1000
+                },
+                "terminationMessagePath": "/dev/termination-log",
+                "terminationMessagePolicy": "File",
+                "volumeMounts": [
+                  {
+                    "mountPath": "/tls/management",
+                    "name": "management-client-ca",
+                    "readOnly": true
+                  },
+                  {
+                    "mountPath": "/saved",
+                    "name": "saved",
+                    "readOnly": true,
+                    "subPath": "world"
+                  },
+                  {
+                    "mountPath": "/checker-data",
+                    "name": "saved",
+                    "subPath": "checker"
+                  },
+                  {
+                    "mountPath": "/runtime",
+                    "name": "checker-run"
+                  },
+                  {
+                    "mountPath": "/tls/health",
+                    "name": "checker-health-tls",
+                    "readOnly": true
+                  }
+                ]
+              }
+            ],
+            "dnsPolicy": "ClusterFirst",
+            "initContainers": [
+              {
+                "command": [
+                  "/bin/sh",
+                  "-ec",
+                  "umask 007\nmkdir -p /storage/world /storage/checker /runtime/private\n"
+                ],
+                "image": "docker.io/library/astro-checker@sha256:dc2239870ad312484b00efa95879c66a13d3903dd8bd24041c881dce00f846e1",
+                "imagePullPolicy": "IfNotPresent",
+                "name": "initialize-storage",
+                "resources": {},
+                "securityContext": {
+                  "allowPrivilegeEscalation": false,
+                  "capabilities": {
+                    "drop": [
+                      "ALL"
+                    ]
+                  },
+                  "runAsGroup": 1000,
+                  "runAsUser": 1000
+                },
+                "terminationMessagePath": "/dev/termination-log",
+                "terminationMessagePolicy": "File",
+                "volumeMounts": [
+                  {
+                    "mountPath": "/storage",
+                    "name": "saved"
+                  },
+                  {
+                    "mountPath": "/runtime",
+                    "name": "checker-run"
+                  }
+                ]
+              },
+              {
+                "args": [
+                  "--config-dir",
+                  "/saved/Config/WindowsServer",
+                  "--public-ip",
+                  "$(PUBLIC_IP)",
+                  "--public-port",
+                  "$(SERVER_PORT)",
+                  "--initialize-rcon"
+                ],
+                "command": [
+                  "python3",
+                  "/config/configure-game.py"
+                ],
+                "env": [
+                  {
+                    "name": "PUBLIC_IP",
+                    "valueFrom": {
+                      "configMapKeyRef": {
+                        "key": "PUBLIC_IP",
+                        "name": "${SERVER_ID}-config"
+                      }
+                    }
+                  },
+                  {
+                    "name": "SERVER_PORT",
+                    "valueFrom": {
+                      "configMapKeyRef": {
+                        "key": "SERVER_PORT",
+                        "name": "${SERVER_ID}-config"
+                      }
+                    }
+                  }
+                ],
+                "image": "ghcr.io/birdhimself/astroneer-server@sha256:b5511bd49f528a4b7184d83010337ae606363204e6ef825ff37452dce093fc6e",
+                "imagePullPolicy": "IfNotPresent",
+                "name": "configure-game",
+                "resources": {},
+                "securityContext": {
+                  "allowPrivilegeEscalation": false,
+                  "capabilities": {
+                    "drop": [
+                      "ALL"
+                    ]
+                  },
+                  "readOnlyRootFilesystem": true,
+                  "runAsGroup": 1000,
+                  "runAsUser": 1000
+                },
+                "terminationMessagePath": "/dev/termination-log",
+                "terminationMessagePolicy": "File",
+                "volumeMounts": [
+                  {
+                    "mountPath": "/saved",
+                    "name": "saved",
+                    "subPath": "world"
+                  },
+                  {
+                    "mountPath": "/config",
+                    "name": "playit-game-config",
+                    "readOnly": true
+                  }
+                ]
+              }
+            ],
+            "restartPolicy": "Always",
+            "schedulerName": "default-scheduler",
+            "securityContext": {
+              "fsGroup": 1000,
+              "fsGroupChangePolicy": "OnRootMismatch",
+              "seccompProfile": {
+                "type": "RuntimeDefault"
+              }
+            },
+            "serviceAccountName": "astro-game",
+            "terminationGracePeriodSeconds": 120,
+            "volumes": [
+              {
+                "configMap": {
+                  "defaultMode": 420,
+                  "name": "playit-game-config"
+                },
+                "name": "playit-game-config"
+              },
+              {
+                "name": "management-client-ca",
+                "secret": {
+                  "defaultMode": 288,
+                  "secretName": "checker-management-client-ca"
+                }
+              },
+              {
+                "emptyDir": {},
+                "name": "checker-run"
+              },
+              {
+                "name": "checker-health-tls",
+                "secret": {
+                  "defaultMode": 288,
+                  "secretName": "${SERVER_ID}-checker-health-tls"
+                }
+              }
+            ]
+          }
+        },
+        "updateStrategy": {
+          "rollingUpdate": {
+            "partition": 0
+          },
+          "type": "RollingUpdate"
+        },
+        "volumeClaimTemplates": [
+          {
+            "apiVersion": "v1",
+            "kind": "PersistentVolumeClaim",
+            "metadata": {
+              "labels": {
+                "app.kubernetes.io/instance": "${SERVER_ID}",
+                "app.kubernetes.io/name": "astroneer-game",
+                "games.astroneer-cluster.github.io/registration-uid": "${UID}"
+              },
+              "name": "saved"
+            },
+            "spec": {
+              "accessModes": [
+                "ReadWriteOnce"
+              ],
+              "resources": {
+                "requests": {
+                  "storage": "5Gi"
+                }
+              },
+              "storageClassName": "local-path",
+              "volumeMode": "Filesystem"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

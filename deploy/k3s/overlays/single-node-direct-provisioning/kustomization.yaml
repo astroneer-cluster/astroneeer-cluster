@@ -1,0 +1,36 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../single-node-lifecycle-relay
+  - ../../base/game-config
+  - origins.yaml
+components:
+  - ../../base/provisioning
+configMapGenerator:
+  - name: playit-game-config
+    namespace: astro-servers
+    behavior: merge
+    options:
+      disableNameSuffixHash: true
+      immutable: true
+  - name: astro-provisioning
+    namespace: astro-router
+    files: [template.json, origins.json]
+    options:
+      immutable: true
+  - name: astro-api-config
+    namespace: astro-router
+    behavior: merge
+    files: [config.json]
+patches:
+  - target:
+      kind: NetworkPolicy
+      name: relay-from-game-ingress
+      namespace: astro-router
+    patch: |-
+      - op: add
+        path: /spec/ingress/0/ports/-
+        value: {protocol: UDP, port: 18779}
+      - op: add
+        path: /spec/ingress/0/ports/-
+        value: {protocol: UDP, port: 18780}

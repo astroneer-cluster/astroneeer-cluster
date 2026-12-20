@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import ssl
 import urllib.request
 from datetime import datetime, timezone
@@ -44,6 +45,8 @@ def render(template, registration, slot):
             return [expand(item) for item in value]
         if isinstance(value, dict):
             return {key: expand(item) for key, item in value.items()}
+        if value == "${GAME_SERVICE_PORT}":
+            return slot["gameServicePort"]
         if value == "${PORT}":
             return slot["port"]
         if isinstance(value, str):
@@ -98,11 +101,11 @@ def check_reservation(previous, obj, origins):
     new = inventory.parse(obj["data"]["reservations.json"])
     for entry in (old, new):
         inventory.validate(entry)
-        require(entry["version"] == 2)
+    require(old["version"] == new["version"])
     changed, = [(a, b) for a, b in zip(old["slots"], new["slots"], strict=True) if a != b]
     before, after = changed
     require("owner" not in before and after == {**before, "owner": after["owner"]})
-    require(after["ingress"] == "playit" and approved_origin(after, origins))
+    require(approved_origin(after, origins))
     owner = after["owner"]
     record = get(CR_PATH + owner["serverId"])
     require(owner["kind"] == "registration" and owner["uid"] == record["metadata"]["uid"])
@@ -116,8 +119,17 @@ def check_reservation(previous, obj, origins):
 
 
 def approved_origin(slot, origins):
-    return {"slot_id": slot["id"], "service": slot["originService"],
-            "port": slot["originServicePort"]} in origins
+    origin, = (entry for entry in origins if entry["slot_id"] == slot["id"])
+    require(type(origin["port"]) is int)
+    if "ingress" not in slot:
+        ip = IPv4Address(slot["ipv4"])
+        require(not ip.is_unspecified and not ip.is_loopback and not ip.is_multicast and int(ip) != 0xffffffff)
+        require(re.fullmatch("[a-z]([-a-z0-9]{0,61}[a-z0-9])?", origin["service"]))
+        return (set(origin) == {"slot_id", "service", "port", "direct_ipv4"}
+                and origin["port"] == 8777 and origin["direct_ipv4"] == slot["ipv4"])
+    return (slot["ingress"] == "playit" and origin == {
+        "slot_id": slot["id"], "service": slot["originService"], "port": slot["originServicePort"],
+    })
 
 
 def check_certificate(obj, registration):
@@ -175,6 +187,10 @@ def admit(request, template, origins):
         require(status["stage"] == "start_server" and status["resourcesPrepared"])
         if status["state"] != "succeeded":
             active(registration)
+        if obj["spec"].get("replicas") == 1:
+            # Portable storage still needs a verified previous-writer fence.
+            claim, = expected[-1]["spec"]["volumeClaimTemplates"]
+            require(claim["spec"]["storageClassName"] == "local-path")
         parent = get(WORKLOAD_PATH + server)
         require(parent["metadata"]["uid"] == request["oldObject"]["metadata"]["uid"])
         require(parent["spec"]["replicas"] in (0, 1))

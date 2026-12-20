@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: slot-03-relay
+  namespace: astro-router
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/name: astro-router-relay}
+  ports:
+    - {name: game, protocol: UDP, port: 8777, targetPort: 18779}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: slot-04-relay
+  namespace: astro-router
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/name: astro-router-relay}
+  ports:
+    - {name: game, protocol: UDP, port: 8777, targetPort: 18780}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: control-from-relay
+  namespace: astro-router
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: astro-router-control}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app.kubernetes.io/name: astro-router-relay}}
+      ports:
+        - {protocol: TCP, port: 8445}

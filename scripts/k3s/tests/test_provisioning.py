@@ -2,9 +2,12 @@
 
 import copy
 import json
+import shutil
+import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -112,3 +115,133 @@ class Protection(unittest.TestCase):
         self.assertEqual(config["provisioning"]["playit_slots"], [])
         for name in ("relay.yaml", "control.yaml"):
             self.assertIn('ROUTER_DYNAMIC_ROUTES_ENABLED, value: "false"', (SHARED / name).read_text())
+
+
+class DirectProtection(unittest.TestCase):
+    def setUp(self):
+        self.pool = fixture("reservations.json")
+        self.slot = self.pool["slots"][2]
+        self.registration = fixture("first-start.json")["registration"]
+        self.registration["status"].update(
+            stage="prepare_resources", resourcesPrepared=False, deadline="2099-01-01T00:00:00Z",
+            endpoint=dict(ipv4="192.0.2.3", port=8777),
+            routeRevision="sha256:4f869d4f472e11047c633097472045c06dc51379a006ed8e6d6c83abffbf7171")
+        self.profile = PROFILE.parent / "single-node-direct-provisioning"
+
+    def test_v1_reinstall_preserves_dynamic_owner_and_revision(self):
+        registry = json.loads((ROOT / "deploy/k3s/base/management/registry.json").read_text())
+        requested = copy.deepcopy(self.pool)
+        del requested["slots"][2]["owner"]
+        self.assertEqual(inventory.merge(None, requested, registry), requested)
+        self.assertEqual(inventory.merge(self.pool, requested, registry), self.pool)
+        self.assertEqual(inventory.owned(self.pool, self.registration), self.slot)
+        self.slot["gameServicePort"] = 8777
+        with self.assertRaises(ValueError):
+            inventory.owned(self.pool, self.registration)
+        with self.assertRaises(ValueError):
+            inventory.merge(fixture("reservations-v2.json"), requested, registry)
+
+    def test_direct_reservation_requires_approved_address_and_provider(self):
+        def config(pool):
+            return dict(metadata={}, data={"reservations.json": json.dumps(pool)})
+
+        after = config(self.pool)
+        del self.slot["owner"]
+        before = config(self.pool)
+        self.registration["status"]["stage"] = "reserve_endpoint"
+        origins = json.loads((self.profile / "origins.json").read_text())
+        with patch.object(admission, "get", return_value=self.registration):
+            admission.check_reservation(before, after, origins)
+            for changes in ({"direct_ipv4": "192.0.2.4"}, {"port": 8778}, {"slot_id": "other"}):
+                with self.subTest(changes=changes), self.assertRaises(ValueError):
+                    admission.check_reservation(before, after, [{**origins[0], **changes}])
+            with self.assertRaises(ValueError):
+                admission.check_reservation(before, after, json.loads((PROFILE / "origins.json").read_text()))
+            with self.assertRaises(ValueError):
+                admission.check_reservation(before, config(fixture("reservations-v2.json")), origins)
+
+    def test_direct_approval_rejects_malformed_or_ambiguous_origins(self):
+        origin = json.loads((self.profile / "origins.json").read_text())[0]
+        for invalid in ({"service": "malformed/name"}, {"unknown": True}, {"port": 8777.0}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                inventory.require(admission.approved_origin(self.slot, [{**origin, **invalid}]))
+        for ip in ("0.0.0.0", "127.0.0.1", "224.0.0.1", "255.255.255.255"):
+            with self.subTest(ip=ip), self.assertRaises(ValueError):
+                inventory.require(admission.approved_origin({**self.slot, "ipv4": ip}, [{**origin, "direct_ipv4": ip}]))
+        with self.assertRaises(ValueError):
+            admission.approved_origin(self.slot, [origin, origin])
+
+    def test_direct_resources_and_scale_gate(self):
+        for topology, storage in (("single", "local-path"), ("multi", "astro-worlds")):
+            profile = PROFILE.parent / f"{topology}-node-direct-provisioning"
+            config = json.loads((profile / "config.json").read_text())["provisioning"]
+            template = json.loads((profile / "template.json").read_text())
+            self.assertFalse(any(config[k] for k in ("allow_new_registrations", "reserve_endpoints",
+                                                    "reconcile_servers", "direct_slots", "playit_slots")))
+            self.assertEqual(config["template_revision"], template["revision"])
+            # Independently versioned templates must keep the pinned images, Pod
+            # security, TLS mounts, identity and retention rules of the approved bundle.
+            resources = json.loads((PROFILE / "template.json").read_text())["resources"]
+            resources[2]["spec"]["ports"][0]["port"] = "${GAME_SERVICE_PORT}"
+            resources[-1]["spec"]["volumeClaimTemplates"][0]["spec"]["storageClassName"] = storage
+            self.assertEqual(template["resources"], resources)
+            self.registration["spec"]["templateRevision"] = template["revision"]
+            settings, _, game, checker, parent = admission.render(template, self.registration, self.slot)
+            self.assertEqual(settings["data"], {"PUBLIC_IP": "192.0.2.3", "SERVER_PORT": "8777"})
+            self.assertEqual(game["spec"]["ports"], [dict(name="game", protocol="UDP", port=8778, targetPort="game")])
+            self.assertTrue(game["spec"]["publishNotReadyAddresses"])
+            self.assertEqual([p["port"] for p in checker["spec"]["ports"]], [8443, 8444])
+            spec = parent["spec"]
+            self.assertEqual(spec["replicas"], 0)
+            self.assertEqual(spec["template"]["spec"]["containers"][0]["ports"][0]["containerPort"], 8777)
+            self.assertEqual(spec["volumeClaimTemplates"][0]["spec"]["storageClassName"], storage)
+            self.assertEqual(spec["persistentVolumeClaimRetentionPolicy"], dict(whenDeleted="Retain", whenScaled="Retain"))
+            self.assertEqual(spec["volumeClaimTemplates"][0]["metadata"]["labels"], game["spec"]["selector"])
+            metadata = dict(uid="live-workload")
+            parent["metadata"].update(metadata)
+            self.registration["status"].update(stage="start_server", resourcesPrepared=True)
+            request = dict(namespace="astro-servers", operation="UPDATE", subResource="scale",
+                           name="contract-test", userInfo=dict(username=admission.CONTROL),
+                           oldObject=dict(metadata=metadata), object=dict(kind="Scale", spec=dict(replicas=1)))
+            origins = json.loads((self.profile / "origins.json").read_text())
+            pool = dict(data={"reservations.json": json.dumps(self.pool)})
+            with patch.object(admission, "get", side_effect=[self.registration, pool, parent]):
+                if topology == "single":
+                    admission.admit(request, template, origins)
+                else:
+                    with self.assertRaises(ValueError):
+                        admission.admit(request, template, origins)
+
+    @unittest.skipUnless(shutil.which("kubectl"), "requires kubectl and PyYAML")
+    def test_rendered_direct_profiles(self):
+        import yaml
+
+        for topology, storage in (("single", "local-path"), ("multi", "astro-worlds")):
+            profile = PROFILE.parent / f"{topology}-node-direct-provisioning"
+            rendered = subprocess.check_output(["kubectl", "kustomize", profile], text=True)
+            objects = {(r["kind"], r["metadata"]["name"]): r for r in yaml.safe_load_all(rendered)}
+            self.assertNotIn(("Deployment", "playit-agent"), objects)
+            guard = objects["Deployment", "astro-admission"]["spec"]["template"]["spec"]
+            bundle, = (v["configMap"]["name"] for v in guard["volumes"] if v["name"] == "provisioning")
+            config = objects["ConfigMap", bundle]
+            self.assertTrue(config["immutable"])
+            self.assertEqual(config["data"]["template.json"], (profile / "template.json").read_text())
+            origins = json.loads(config["data"]["origins.json"])
+            policy = objects["NetworkPolicy", "relay-from-game-ingress"]["spec"]["ingress"][0]
+            for slot in self.pool["slots"][2:]:
+                self.assertTrue(admission.approved_origin(slot, origins))
+                service = objects["Service", slot["id"] + "-relay"]["spec"]
+                self.assertEqual(service["type"], "ClusterIP")
+                self.assertEqual(service["ports"], [dict(name="game", protocol="UDP", port=8777,
+                                                         targetPort=slot["listenerPort"])])
+                self.assertIn(dict(protocol="UDP", port=slot["listenerPort"]), policy["ports"])
+            for name in ("factory", "second"):
+                spec = objects["StatefulSet", name]["spec"]
+                self.assertEqual(spec["volumeClaimTemplates"][0]["spec"]["storageClassName"], storage)
+            for name in ("astro-api", "astro-router-control", "astro-router-relay"):
+                spec = objects["Deployment", name]["spec"]
+                if topology == "multi":
+                    self.assertEqual(spec["replicas"], 0)
+                if name != "astro-router-relay":
+                    volumes = spec["template"]["spec"]["volumes"]
+                    self.assertIn(dict(name="provisioning", configMap={"name": bundle}), volumes)

@@ -1,0 +1,4 @@
+[
+  {"slot_id":"slot-03","service":"slot-03-relay","port":8777,"direct_ipv4":"192.0.2.3"},
+  {"slot_id":"slot-04","service":"slot-04-relay","port":8777,"direct_ipv4":"192.0.2.4"}
+]

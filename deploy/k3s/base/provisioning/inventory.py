@@ -86,18 +86,20 @@ def validate(pool):
 
 def revision(slot):
     owner = slot["owner"]
-    fields = ["v2", owner["uid"], owner["serverId"], *(str(slot.get(k, "")) for k in V2)]
+    version, keys = ("v2", V2) if "ingress" in slot else ("v1", BINDING)
+    fields = [version, owner["uid"], owner["serverId"], *(str(slot.get(k, "")) for k in keys)]
     return "sha256:" + hashlib.sha256("\n".join(fields).encode()).hexdigest()
 
 
 def owned(pool, registration):
     validate(pool)
     meta, status = registration["metadata"], registration["status"]
-    require(pool["version"] == 2 and meta["namespace"] == "astro-servers")
+    require(meta["namespace"] == "astro-servers")
     require(not meta.get("deletionTimestamp") and meta["name"] == registration["spec"]["serverId"])
     owner = {"kind": "registration", "serverId": meta["name"], "uid": meta["uid"]}
     slot, = (s for s in pool["slots"] if s.get("owner") == owner)
-    require(slot["ingress"] == "playit" and revision(slot) == status["routeRevision"])
+    require(pool["version"] == 1 or slot["ingress"] == "playit")
+    require(revision(slot) == status["routeRevision"])
     require(status["endpoint"] == {"ipv4": slot["ipv4"], "port": slot["port"]})
     return slot
 
@@ -105,17 +107,17 @@ def owned(pool, registration):
 def merge(current, desired, registry):
     """Preserve all live slots. Only append slots from a reviewed installation."""
     validate(desired)
-    require(desired["version"] == 2)
     result = copy.deepcopy(desired)
     target = {s["id"]: s for s in result["slots"]}
     for slot in target.values():
         require(slot.get("owner", {}).get("kind") != "registration")
     if current is not None:
         validate(current)
+        require(current["version"] <= desired["version"])
         for slot in current["slots"]:
             require(slot["id"] in target)
             other = target[slot["id"]]
-            if current["version"] == 1:
+            if current["version"] < desired["version"]:
                 require(other["ingress"] == "direct")
                 require(slot.get("owner", {}).get("kind") != "registration")
             for field, value in slot.items():

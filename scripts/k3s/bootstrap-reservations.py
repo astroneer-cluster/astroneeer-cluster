@@ -1,4 +1,4 @@
-"""Validate the approved v2 pool and seed reservations and slot state once."""
+"""Validate the approved Direct v1 or Playit v2 pool and seed reservations and slot state once."""
 
 import argparse
 import json
@@ -47,7 +47,7 @@ def main():
     registry = inventory.parse(args.registry.read_text())
     merged = inventory.merge(live, desired, registry)
     for slot in merged["slots"]:
-        if slot["ingress"] != "playit" or slot.get("owner", {}).get("kind") == "legacy":
+        if slot.get("ingress") == "direct" or slot.get("owner", {}).get("kind") == "legacy":
             continue
         name = "astro-router-slot-state-" + slot["id"]
         state = read("astro-router", name)
