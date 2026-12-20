@@ -83,6 +83,27 @@ python3 scripts/k3s/verify-provisioning-access.py --context "$TEST_CONTEXT" --cl
 
 7. Before isolated integration, review the negative cases for wrong selectors, exposed Services, images, privilege, host access, Secret references, storage and stale scale. Set `ROUTER_DYNAMIC_ROUTES_ENABLED=true` for control and relay together and add the relay readiness probe `tcpSocket: {port: 8446}` in the enabled site patch. Mixed relays preserve static listeners after first installation while expired dynamic routes stop forwarding. Recheck the live Service and all current relay acknowledgements independently of TCP readiness. Only in the approved test environment, populate exactly one of the API's `direct_slots` or `playit_slots`, grant the test caller `servers:create` and explicit per-server permissions for lifecycle and checker tests, enable `reserve_endpoints` and `reconcile_servers`, and open `allow_new_registrations` last. Keep the agent stopped during internal verification. Record public traffic, game and storage evidence using the release gates above.
 
+## Empty-world Playit relay rollout
+
+Use the [optional patch](../deploy/k3s/overlays/single-node-playit-provisioning/empty-world-relay-rollout.json) during a maintenance window on a Playit v2 test site already running two ready relay replicas with dynamic routes enabled on control and relay. Default overlays remain unchanged. [Routing requirements](SPEC.md#empty-world-playit-relay-rollout) · [Cluster #5](https://github.com/astroneer-cluster/astroneeer-cluster/issues/5#issuecomment-7887866770)
+
+1. Pause new joins, provisioning and lifecycle changes. Check fresh authenticated player lists for **every** game using these relays, including static routes. Defer on any player, unavailable or stale result. Confirm capacity for a third relay while both existing Pods remain ready. Save the previous relay Deployment including image, strategy and grace period. Record both route revisions, origin EndpointSlice targets, relay and game Pod UIDs, and baseline UDP results.
+2. Copy the patch into a separate site overlay beside its `kustomization.yaml`. Reference the enabled site as a resource so its replica count and readiness probe take effect before patching. The patch expects the relay as the first container, its first environment entry to be `ROUTER_DYNAMIC_ROUTES_ENABLED=true`, and TCP readiness on 8446. If the site orders fields differently, verify the paths and adjust indices in the site copy. Keep the guards.
+
+   ```yaml
+   resources: [../enabled-playit]
+   patches:
+     - path: empty-world-relay-rollout.json
+       target: {kind: Deployment, name: astro-router-relay, namespace: astro-router}
+   ```
+
+3. Render with `kubectl kustomize` and require exactly one changed Deployment. Verify two replicas, `RollingUpdate`, `maxUnavailable: 0`, `maxSurge: 1`, three seconds of relay termination grace and an unchanged readiness probe. Server-side dry-run the relay Deployment against the verified test context. Recheck rosters and apply only that Deployment. Changing the grace period starts a rollout. Watch `kubectl --context "$TEST_CONTEXT" -n astro-router rollout status deployment/astro-router-relay` and probe both routes with fresh UDP source ports during and after replacement.
+4. Keep joins closed until two replacement Pods are ready. For each origin, compare the ready, nonterminating EndpointSlice Pod UIDs with both replacement UIDs and with `route.relay_pod_uids` from authenticated control `GET /servers/{id}`. Require both routes `installed` at their original revisions, fresh acknowledgements, unchanged game Pods and correct world identity on each fresh UDP path. Record loss, gaps and any change of the UDP peer seen by the game.
+
+If scheduling stalls, any identity or revision differs unexpectedly, or fresh traffic fails after convergence, keep maintenance active. Remove the patch from the site, restore the saved relay Deployment including strategy, image and grace period, and repeat the checks. A revision rollback alone may leave the Deployment strategy changed. Restoring `Recreate` can interrupt both routes.
+
+In isolated trials the longest observed gap for an existing flow was 38.56 seconds with `Recreate` and 30.758 seconds with a rolling update and 30 seconds of grace. With three seconds of grace, one run measured 3.404 seconds and delivered 60 of 60 new flows. A repeat measured 3.604 and 9.610 seconds across the two worlds and delivered 61 of 62 new flows. Both routes returned to `installed` with unchanged game Pods. A replacement can change the UDP peer and interrupt a session. These observations provide no loss or interruption bound. [Active-session follow-up](https://github.com/astroneer-cluster/astro-router/issues/29)
+
 ## Direct relay verification
 
 Use the [isolated verification procedure](provisioning-verification.md#mock-cluster) with the single-node Direct profile, `--profile direct-v1`, both test slot IDs, `--verify-checker`, `--verify-lifecycle` and a probe Pod carrying the trusted game ingress label. First confirm two successful starts, distinct bound claims and UDP world identities, followed by a stop and restart of each world on its original claim. The probe must lose the stopped world's replies while the other stays reachable. Confirm that the ingress probe cannot connect to either checker port or Pod RCON.
