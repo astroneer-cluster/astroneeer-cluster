@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] /
-                       "deploy/k3s/overlays/single-node-playit-provisioning"))
+                       "deploy/k3s/base/provisioning"))
 import inventory
 from inventory import require
 

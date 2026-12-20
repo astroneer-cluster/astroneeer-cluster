@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] /
-                       "deploy/k3s/overlays/single-node-playit-provisioning"))
+                       "deploy/k3s/base/provisioning"))
 import admission
 import inventory
 from inventory import require
@@ -49,7 +49,8 @@ def main():
     cm = run("get", "cm", inventory.INVENTORY, "-o", "json", actor=api)
     pool = inventory.parse(cm["data"]["reservations.json"])
     inventory.validate(pool)
-    slot, = (x for x in pool["slots"] if x["id"] == args.slot and x["ingress"] == "playit")
+    slot, = (x for x in pool["slots"] if x["id"] == args.slot)
+    require(pool["version"] == 1 or slot["ingress"] == "playit")
     record = run("get", "astroneerserver", args.server, "--ignore-not-found", "-o", "json", actor=api)
 
     def persist(status):
@@ -102,6 +103,8 @@ def main():
                 changes = [("spec.selector", {"invalid": "selector"})]
                 if obj["spec"].get("ports"):
                     changes.append(("spec.type", "NodePort"))
+                if obj["metadata"]["name"] == args.server + "-game":
+                    changes.append(("spec.ports.0.port", slot["gameServicePort"] % 65535 + 1))
             else:
                 changes = [("data.SERVER_PORT", "42")]
             current = run("get", obj["kind"], obj["metadata"]["name"], "--ignore-not-found", "-o", "json",

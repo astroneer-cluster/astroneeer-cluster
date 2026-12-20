@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 REPO = Path(__file__).resolve().parents[3]
-SCRIPT = REPO / "deploy/k3s/overlays/single-node-playit/configure-game.py"
+SCRIPT = REPO / "deploy/k3s/base/game-config/configure-game.py"
 SPEC = importlib.util.spec_from_file_location("configure_playit_game", SCRIPT)
 CONFIGURE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(CONFIGURE)

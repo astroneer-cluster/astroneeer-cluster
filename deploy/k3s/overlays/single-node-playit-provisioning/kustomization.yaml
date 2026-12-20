@@ -2,9 +2,9 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../single-node-playit
-  - access.yaml
-  - guard.yaml
   - origins.yaml
+components:
+  - ../../base/provisioning
 configMapGenerator:
   - name: playit-game-config
     namespace: astro-servers
@@ -17,17 +17,9 @@ configMapGenerator:
     files: [template.json, origins.json]
     options:
       immutable: true
-  - name: astro-admission
-    namespace: astro-router
-    files: [admission.py, inventory.py]
-    options:
-      immutable: true
   - name: astro-api-config
     namespace: astro-router
     behavior: merge
     files: [config.json]
 patches:
-  - path: api.yaml
-  - path: control.yaml
-  - path: relay.yaml
   - path: network.yaml

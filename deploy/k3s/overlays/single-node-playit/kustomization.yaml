@@ -2,6 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../single-node-lifecycle-relay
+  - ../../base/game-config
   - agent.yaml
   - network.yaml
 patches:
@@ -28,9 +29,3 @@ patches:
             port: factory
           - protocol: UDP
             port: second
-configMapGenerator:
-  - name: playit-game-config
-    namespace: astro-servers
-    files:
-      - configure-game.py
-      - launcher.toml
