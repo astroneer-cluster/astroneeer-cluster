@@ -76,3 +76,39 @@ python3 scripts/k3s/verify-provisioning-access.py --context "$TEST_CONTEXT" --cl
 ```
 
 7. Before isolated integration, review the negative cases for wrong selectors, exposed Services, images, privilege, host access, Secret references, storage and stale scale. Set `ROUTER_DYNAMIC_ROUTES_ENABLED=true` for control and relay together and add the relay readiness probe `tcpSocket: {port: 8446}` in the enabled site patch. Mixed relays preserve static listeners after first installation while expired dynamic routes stop forwarding. Recheck the live Service and all current relay acknowledgements independently of TCP readiness. Only in the approved test environment, populate exactly one of the API's `direct_slots` or `playit_slots`, grant the test caller `servers:create` and explicit per-server permissions for lifecycle and checker tests, enable `reserve_endpoints` and `reconcile_servers`, and open `allow_new_registrations` last. Keep the agent stopped during internal verification. Record public traffic, game and storage evidence using the release gates above.
+
+## Direct relay verification
+
+Use the [isolated verification procedure](provisioning-verification.md#mock-cluster) with the single-node Direct profile, `--profile direct-v1`, both test slot IDs, `--verify-checker`, `--verify-lifecycle` and a probe Pod carrying the trusted game ingress label. First confirm two successful starts, distinct bound claims and UDP world identities, followed by a stop and restart of each world on its original claim. The probe must lose the stopped world's replies while the other stays reachable. Confirm that the ingress probe cannot connect to either checker port or Pod RCON.
+
+To verify relay eligibility across nodes while keeping the original local storage profile, add a second disposable K3s node with the taint `astro-relay-test=true:NoSchedule`. Import the same router image on both nodes. Keep games, controller, credentials and claims on the original node. In the staged test Deployment only, give the two relay replicas this Pod scheduling configuration.
+
+```yaml
+tolerations:
+  - {key: astro-relay-test, operator: Equal, value: "true", effect: NoSchedule}
+affinity:
+  podAntiAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchLabels: {app.kubernetes.io/name: astro-router-relay}
+        topologyKey: kubernetes.io/hostname
+```
+
+Verify placement with `kubectl --context "$TEST_CONTEXT" -n astro-router get pods -l app.kubernetes.io/name=astro-router-relay -o wide`. For each Service, compare the ready, nonterminating Pod UIDs on its EndpointSlices with the two running relays. Through the API's test mTLS identity, read `GET /servers/{id}` from control for both worlds. Require `route.state=installed`, the expected revision, a common snapshot ID and exactly those two UIDs in `route.relay_pod_uids`. Probe both origin Services and each relay Pod directly on both numeric listeners. Check the reply address, payload and world ID.
+
+Replace only the relay Pod on the additional node. Wait for a new Pod UID there, then repeat those checks. Require a new snapshot and acknowledgement by the replacement and the surviving relay. Verify unchanged registration, game Pod, claim, route revision and startup operation identities. This exercise leaves the game node running throughout. Perform separate [storage and controller recovery](kubernetes-multinode.md) before enabling multi-node provisioning.
+
+### Isolated Direct results on 2026-12-20
+
+Both 58-resource profiles rendered and passed server-side dry-run against fresh K3s v1.35.5+k3s1. A separate attempt to replace existing single-node claim templates with `astro-worlds` was rejected as an immutable StatefulSet change. The multi-node storage profile remained inactive.
+
+A control-plane fixture exercised the API and issuer ServiceAccounts on each slot. It approved the five resources at zero replicas, denied 14 mutations including an incorrect game Service port, authorized dry-run scale to zero and one, and refused scale after terminal failure. Reissuing checker credentials and reseeding reservations preserved the existing bindings. This fixture used a separate webhook container on the isolated Docker network with the admission identity and a test TLS URL because the first node could not start containerd. The subsequent end-to-end fixture used the deployed webhook Pod and Service.
+
+The fresh single-node Direct fixture used K3d with K3s v1.35.5+k3s1, two API replicas, two relays, one controller, scoped certificate issuance, actual checker sidecars and simulated games. Local image index digest prefixes were `52a2ff6f` (API), `f0ddbd0b` (router), `46bfd0ae` (checker) and `cc3d624c` (mock game).
+
+- Concurrent registration and replay after API replacement succeeded. Both operations reached `succeeded/start_server` with the documented endpoints and `external_join=unverified`. Public status and player reads returned 401 without a token, 403 to an unrelated viewer and 200 to the authorized operator. The ingress probe could not reach checker Services or Pods on TCP 8443/8444 or Pod TCP 1234.
+- Each world stopped and restarted independently. During each stop the probe received no reply from that origin and the other world replied correctly. Each restart changed the Pod UID and preserved the original StatefulSet, registration, first-start operation, route revision and dedicated bound 5 GiB local-path claim. The mock world identity survived on both claims. The mock process used the full 120-second termination grace period.
+- A second K3d node hosted one relay using the scheduling settings above. The controller reported two, then one, then two acknowledged relay UIDs during replacement. Both routes shared a fresh snapshot at each observation. The surviving UID was the only one present throughout. The probe verified both private Services at all three observations. Before and after replacement it also checked three payloads per listener on each relay Pod, including replies from the additional node. Both game Pod UIDs, claim UIDs, registrations and route revisions stayed unchanged.
+- After review fixes, the fixture rolled out the new relay image first, then the controller and API (router `0d39544`, index `bab4849b` and API `47cb63e`, index `bac502b7`). Both existing registrations passed fresh two-node acknowledgements, UDP listener and Service probes, claim and operation identity checks, public checker reads and private access denials. This rerun used the existing claims and registrations.
+
+Both K3d nodes shared one Docker host. These results cover internal UDP and relay replacement. They leave external Direct forwarding, launcher checks, PlayFab, Steam play, controller leadership, replicated storage, game node failure and backup restore unverified.

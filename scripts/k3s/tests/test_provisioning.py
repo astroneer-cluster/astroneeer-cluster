@@ -171,6 +171,16 @@ class DirectProtection(unittest.TestCase):
         with self.assertRaises(ValueError):
             admission.approved_origin(self.slot, [origin, origin])
 
+    def test_only_version_port_token_and_storage_differ_from_approved_bundle(self):
+        for topology, storage in (("single", "local-path"), ("multi", "astro-worlds")):
+            profile = PROFILE.parent / f"{topology}-node-direct-provisioning"
+            expected = json.loads((PROFILE / "template.json").read_text())
+            expected["revision"] = f"direct-v1-{topology}-1"
+            expected["resources"][2]["spec"]["ports"][0]["port"] = "${GAME_SERVICE_PORT}"
+            claim, = expected["resources"][-1]["spec"]["volumeClaimTemplates"]
+            claim["spec"]["storageClassName"] = storage
+            self.assertEqual(json.loads((profile / "template.json").read_text()), expected)
+
     def test_direct_resources_and_scale_gate(self):
         for topology, storage in (("single", "local-path"), ("multi", "astro-worlds")):
             profile = PROFILE.parent / f"{topology}-node-direct-provisioning"
@@ -179,12 +189,6 @@ class DirectProtection(unittest.TestCase):
             self.assertFalse(any(config[k] for k in ("allow_new_registrations", "reserve_endpoints",
                                                     "reconcile_servers", "direct_slots", "playit_slots")))
             self.assertEqual(config["template_revision"], template["revision"])
-            # Independently versioned templates must keep the pinned images, Pod
-            # security, TLS mounts, identity and retention rules of the approved bundle.
-            resources = json.loads((PROFILE / "template.json").read_text())["resources"]
-            resources[2]["spec"]["ports"][0]["port"] = "${GAME_SERVICE_PORT}"
-            resources[-1]["spec"]["volumeClaimTemplates"][0]["spec"]["storageClassName"] = storage
-            self.assertEqual(template["resources"], resources)
             self.registration["spec"]["templateRevision"] = template["revision"]
             settings, _, game, checker, parent = admission.render(template, self.registration, self.slot)
             self.assertEqual(settings["data"], {"PUBLIC_IP": "192.0.2.3", "SERVER_PORT": "8777"})
