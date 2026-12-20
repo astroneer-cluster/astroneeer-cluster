@@ -43,6 +43,10 @@ spec:
       containers:
         - name: game
           image: ghcr.io/birdhimself/astroneer-server@sha256:b5511bd49f528a4b7184d83010337ae606363204e6ef825ff37452dce093fc6e
+          lifecycle:
+            preStop:
+              exec:
+                command: [python3, -B, /etc/astro-stop/stop-game.py]
           ports:
             - name: game
               containerPort: 8777
@@ -52,6 +56,9 @@ spec:
             capabilities:
               drop: [ALL]
           volumeMounts:
+            - name: game-stop
+              mountPath: /etc/astro-stop
+              readOnly: true
             - name: saved
               mountPath: /astrotux/AstroneerServer/Astro/Saved
               subPath: world
@@ -110,6 +117,9 @@ spec:
               mountPath: /tls/health
               readOnly: true
       volumes:
+        - name: game-stop
+          configMap:
+            name: astro-game-stop-a4a81afc469c556f
         - name: checker-run
           emptyDir: {}
   volumeClaimTemplates:

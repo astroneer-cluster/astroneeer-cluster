@@ -6,6 +6,13 @@ resources:
   - access.yaml
   - scale-policy.yaml
   - servers.yaml
+configMapGenerator:
+  - name: astro-game-stop-a4a81afc469c556f
+    namespace: astro-servers
+    files: [stop-game.py]
+    options:
+      disableNameSuffixHash: true
+      immutable: true
 patches:
   - path: game-pod.yaml
     target:

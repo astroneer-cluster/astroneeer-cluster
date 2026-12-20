@@ -78,6 +78,20 @@ class Protection(unittest.TestCase):
             with self.subTest(mutation=mutation), self.assertRaises(ValueError):
                 admission.verify(changed, obj)
 
+    def test_hook_changes_require_exact_approval_and_a_new_revision(self):
+        self.assertEqual(self.template["revision"], "playit-v2-2")
+        previous = copy.deepcopy(self.registration)
+        previous["spec"]["templateRevision"] = "playit-v2-1"
+        with self.assertRaises(ValueError):
+            admission.render(self.template, previous, self.slot)
+        expected = admission.render(self.template, self.registration, self.slot)[-1]
+        changed = copy.deepcopy(expected)
+        pod = changed["spec"]["template"]["spec"]
+        game, = (c for c in pod["containers"] if c["name"] == "game")
+        game["lifecycle"]["preStop"]["exec"]["command"] = ["true"]
+        with self.assertRaises(ValueError):
+            admission.verify(changed, expected)
+
     def test_issuer_marker_is_specific_to_current_registration(self):
         self.registration["status"].update(stage="prepare_resources", deadline="2099-01-01T00:00:00Z")
         uid = self.registration["metadata"]["uid"]
@@ -175,7 +189,7 @@ class DirectProtection(unittest.TestCase):
         for topology, storage in (("single", "local-path"), ("multi", "astro-worlds")):
             profile = PROFILE.parent / f"{topology}-node-direct-provisioning"
             expected = json.loads((PROFILE / "template.json").read_text())
-            expected["revision"] = f"direct-v1-{topology}-1"
+            expected["revision"] = f"direct-v1-{topology}-2"
             expected["resources"][2]["spec"]["ports"][0]["port"] = "${GAME_SERVICE_PORT}"
             claim, = expected["resources"][-1]["spec"]["volumeClaimTemplates"]
             claim["spec"]["storageClassName"] = storage
