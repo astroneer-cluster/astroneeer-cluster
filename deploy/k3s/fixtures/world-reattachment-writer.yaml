@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: hold-probe
+  namespace: astro-servers
+spec:
+  serviceName: hold-probe
+  replicas: 1
+  selector:
+    matchLabels:
+      app: hold-probe
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  template:
+    metadata:
+      labels:
+        app: hold-probe
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 3
+      containers:
+        - name: writer
+          image: rancher/mirrored-library-busybox:1.37.0
+          command: ["sh", "-ec", "echo synthetic > /saved/marker && exec sleep 3600"]
+          volumeMounts:
+            - name: saved
+              mountPath: /saved
+  volumeClaimTemplates:
+    - metadata:
+        name: saved
+      spec:
+        storageClassName: local-path
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 16Mi
