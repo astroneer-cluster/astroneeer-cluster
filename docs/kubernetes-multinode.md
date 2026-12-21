@@ -23,7 +23,19 @@ The router checks Pod and volume state in Kubernetes alongside current checker h
 
 ## Isolated recovery exercise
 
-Use this procedure to collect evidence for [cluster #6](https://github.com/astroneer-cluster/astroneeer-cluster/issues/6) and [router #6](https://github.com/astroneer-cluster/astro-router/issues/6). The [single-node exercise](https://github.com/astroneer-cluster/astro-router/issues/6#issuecomment-7867031286) recovered one start operation after a 34.4-second handover with simulated games. Its election mode requires a pinned node and `local-path`. Keep that mode confined to the original fixture. The [multi-node examples](../deploy/k3s/README.md#https-management) still need the replicated API, a controller supporting safe relocation and an operator-provided `astro-worlds` StorageClass.
+Use this procedure to collect evidence for [cluster #42](https://github.com/astroneer-cluster/astroneeer-cluster/issues/42) and [router #26](https://github.com/astroneer-cluster/astro-router/issues/26). The [single-node exercise](https://github.com/astroneer-cluster/astro-router/issues/6#issuecomment-7867031286) recovered one start operation after a 34.4-second handover with simulated games. Its election mode requires a pinned node and `local-path`. The [two-VM exercise](https://github.com/astroneer-cluster/astroneeer-cluster/issues/6#issuecomment-7884533864) verified graceful Longhorn claim reattachment. The [multi-node examples](../deploy/k3s/README.md#https-management) still need the replicated API, a controller supporting safe relocation and an operator-provided `astro-worlds` StorageClass.
+
+### Test the hold without a fencing authority
+
+Use a fresh, disposable k3d cluster with a context named `k3d-astroneer-exclusion-*`, Kubernetes 1.35, and the K3s `local-path` provisioner. Provide the test context explicitly through a kubeconfig for the disposable cluster. The verifier requires that `astro-servers` does not yet exist.
+
+```sh
+python3 -B scripts/k3s/verify-world-reattachment-hold.py --context k3d-astroneer-exclusion-lab
+```
+
+The [standalone admission fixture](../deploy/k3s/fixtures/world-reattachment-hold.yaml) holds new claim-backed Pods in `astro-servers` even when a StatefulSet still requests one replica. The verifier first creates a synthetic local writer, then applies the hold and deletes that Pod gracefully. Compare the StatefulSet controller's denied replacement, the remaining replica intent and the original claim UID. The verifier also checks that manual claim-backed Pods are denied and unrelated Pod requests are allowed. Keep the fixture confined to the disposable cluster and remove the cluster once the results are recorded.
+
+This test records Pod admission behavior. Independent enforcement of write exclusion and positive authorization at CSI attachment remain prerequisites for injecting a game-node fault.
 
 ### Prepare the test environment
 
