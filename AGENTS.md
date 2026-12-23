@@ -49,3 +49,5 @@ For integrated design or deployment work assigned by the root, edit the integrat
 ## TypeScript operations
 
 Follow [the CLI guide](cli/AGENTS.md) and [release procedure](cli/docs/release.md). Keep operator commands and isolated verification in cli/src. Stage only approved templates and fixtures via cli/assets.json. Run npm checks from this repository root. Changes to the legacy stop hook require an updated digest, new profile revisions and isolated Linux process tests.
+
+For astroctl npm releases and release notes, use the [astroctl-release skill](.agents/skills/astroctl-release/SKILL.md). Publish only through the manual GitHub Actions workflow on reviewed main. The skill and release drafts stay outside the npm archive.
