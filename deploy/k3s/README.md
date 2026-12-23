@@ -1,5 +1,7 @@
 # K3s Deployment Configuration
 
+Start with the [Korean astroctl operator guide](../../docs/astroctl.ko.md) to inspect an existing K3s context, select an overlay and trace network paths. `astroctl cluster explain` works offline. `astroctl cluster namespaces --context "$TEST_CONTEXT"` and `astroctl cluster ports --context "$TEST_CONTEXT"` query the selected cluster with Kubernetes credentials. The base overlays below supply no management gateway.
+
 Keep common resources in `base/` and single-node or multi-node differences in the corresponding `overlays/` directory. The overlays render separate namespaces, identities, and two registered game StatefulSets, `factory` and `second`. Both start at zero replicas. The game image is pinned to the digest from the dedicated server guide. Replace the `astro-checker:local` image reference with the approved checker image for the target cluster.
 
 ```sh
@@ -52,6 +54,19 @@ Create the two [checker health Secrets](#checker-health) and the following addit
 | `astro-router` | `astro-api-ingress-tls` | Kubernetes TLS Secret containing `tls.crt` and `tls.key` for the public hostname. |
 
 On the isolated cluster, wait for both Deployments and check the [public status verification](../../scripts/k3s/README.md#verify-https-management). Confirm that API Pods can reach checker management, control Pods can reach health, and relay Pods cannot reach either listener. Verify the dedicated router control client from an API test Pod against `GET /servers/factory` and `GET /servers/second`. Check that an unrelated certificate fails the TLS handshake. Keep test credentials and in-cluster probes outside the installed manifests.
+
+### Verify operator access
+
+Deploy an API image supporting [caller discovery](../../docs/SPEC.md#authenticated-caller-discovery). The existing `/api` prefix already covers `GET /api/me`. Leave all checker and control Services private. Use the site's trusted ingress hostname, CA and a private local token file.
+
+```sh
+astroctl auth login --url https://astro.example.test --token-file /secure/viewer --ca /secure/ingress-ca.crt
+astroctl auth status
+astroctl list
+astroctl auth logout
+```
+
+In the example configuration, expect only `factory` with `view` and no cluster grants, even with both games stopped. Verify that invalid credentials return `401` and a denied read of `second` returns `403`. Run the [two-server HTTPS checks](../../scripts/k3s/README.md#verify-https-management) with running games to validate the checker path separately. Logout removes local profile data. Revoke access by rotating or removing the credential and updating the API deployment.
 
 ## Single-controller lifecycle
 

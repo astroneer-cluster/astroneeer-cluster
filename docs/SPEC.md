@@ -39,6 +39,7 @@ Verify two projects can share one build with separate world data, sockets, opera
 
 | Public route | Internal request |
 | --- | --- |
+| `GET /api/me` | Read the authenticated caller and configured grants from `astro-api` |
 | `POST /api/servers` | Submit a new server provisioning operation to `astro-api` |
 | `GET /api/{server}/status` · `/players` · `/saves` | Read API on the selected checker |
 | `POST /api/{server}/start` · `/stop` | Start or stop the server through the router control API |
@@ -48,6 +49,24 @@ Verify two projects can share one build with separate world data, sockets, opera
 Use an immutable, registered server ID for `server`. The registry includes existing operator-managed servers and servers created through the management API. Callers cannot supply arbitrary paths or remote URLs in management requests. Return `401` for authentication failures, `403` for insufficient permissions, `404` for a missing registration or operation, `409` for conflicts, and `503` for temporary service outages. Return `202` for a new asynchronous operation with a reference clients can use to retrieve it. When the same request is submitted again, return the existing operation. The reference must identify both the server and the service that owns the operation.
 
 To start the game, set the StatefulSet to `1` replica and check the current Pod's latest checker `/status`. Verify `ready`, the UDP binding, the RCON response, and the world name together. Check PlayFab registration and real external connections separately. To stop the game, scale the StatefulSet to `0` and retain the server's PVC. If Docker or Kubernetes is already recovering the game, avoid issuing another start or restart.
+
+### Authenticated caller discovery
+
+Send exactly one `Authorization: Bearer <token>` header over verified HTTPS. `GET /api/me` uses the same configured credentials as game requests and returns `200` with just the authenticated actor, cluster grants and server grants. The example viewer has a single grant.
+
+```json
+{"actor":"viewer","cluster_permissions":[],"servers":{"factory":"view"}}
+```
+
+The `servers` map contains `view` or `operate` for each granted ID and may be empty. It can include preassigned IDs before registration. The `cluster_permissions` array contains `"servers:create"` only for a caller with that grant. Provisioning can still be disabled. Check registration and readiness separately. Discovery works with both games stopped and makes no request to Kubernetes, a checker or router. Ignore public identity and permission claims. Missing, invalid or duplicate credentials return `401` with `WWW-Authenticate: Bearer` and `{"code":"unauthenticated"}`. Unsupported methods return `405` with `Allow: GET`. Set `Cache-Control: no-store` on all responses. [API schema](https://github.com/astroneer-cluster/astro-api/blob/main/docs/openapi.yaml)
+
+The [astroctl client](astroctl.ko.md) validates the origin, certificate and discovery response before replacing its profile. Keep only the HTTPS origin and local token and optional CA file paths. Reread the token for each invocation. Never follow redirects, print credentials or fall back to insecure transport. Logout forgets the profile. Revoke a credential at the API and roll the affected Deployment to remove access. All game operations continue to enforce their own permissions.
+
+### K3s operator inventory
+
+Use separate Kubernetes credentials and an explicit context for live inspection. Offline guidance describes expected resources. Live reports include discovered namespaces, workload state, Services and declared ports, Ingress and storage. Include unknown namespaces and distinguish missing resources from denied or incomplete reads. Exclude Secret queries, raw objects and container environment values. Keep human-readable and JSON output consistent. Service and Pod port declarations describe routing intent. Verify effective network isolation, external UDP and Steam joins independently.
+
+For a new installation, stage approved files under the operator's installation home and preview the selected overlay. Require explicit application to a fresh target. Keep state and occupied slots outside declarative pruning. Preserve live replica intent and both PVC retention policies during upgrades. The [deployment guide](../deploy/k3s/README.md) defines image, certificate and storage prerequisites.
 
 ### Checker health over K3s
 
