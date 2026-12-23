@@ -21,7 +21,7 @@ Use the [static UDP relay overlays](base/relay/README.md) for private two-world 
 
 ## Graceful game termination
 
-The [game hook](base/stop-game.py) uses the pinned image's Python 3 interpreter and a Linux process file descriptor to send SIGINT only to the foreground launcher child of PID 1. Verify that the target kernel and runtime support `pidfd_open`, `pidfd_send_signal` and `/proc/1/task/1/children`. Keep container PID namespaces separate. Recheck the direct child command and PID 1 signal handling whenever changing the image. With no matching child, including the mock game, the hook returns without sending any signal.
+The [game hook](base/stop-game.ts) runs with a digest-pinned Deno binary staged by an unprivileged init container and uses a Linux process file descriptor to send SIGINT only to the foreground launcher child of PID 1. Verify that the target kernel and runtime support `pidfd_open`, `pidfd_send_signal` and `/proc/1/task/1/children`. The immutable hook needs Deno’s --allow-all to inspect /proc and call libc. Its offline invocation uses only the local script and adds no Linux capabilities, host namespace or service account token. Require glibc 2.36 or later in the selected game and fixture images. Keep container PID namespaces separate. Recheck the direct child command and PID 1 signal handling whenever changing the image. With no matching child, including the mock game, the hook returns without sending any signal.
 
 The hook returns immediately after signaling. The pinned Bash process continues waiting for the launcher when kubelet requests termination. Waiting inside the hook can leave its process running when the PID namespace exits. [Kubernetes hook ordering](https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/) · [Linux PID namespaces](https://man7.org/linux/man-pages/man7/pid_namespaces.7.html)
 
@@ -76,7 +76,7 @@ For a fresh installation on an isolated cluster, create the namespaces, seed the
 
 ```sh
 kubectl --context "$TEST_CONTEXT" apply -f deploy/k3s/base/namespaces.yaml
-python3 scripts/k3s/bootstrap-lifecycle.py --context "$TEST_CONTEXT"
+astroctl cluster bootstrap --apply --context "$TEST_CONTEXT"
 kubectl --context "$TEST_CONTEXT" apply --dry-run=server -k deploy/k3s/overlays/single-node-lifecycle
 ```
 

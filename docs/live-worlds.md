@@ -1,23 +1,23 @@
 # Two live worlds on isolated K3s
 
-Use [verify-live-worlds.py](../scripts/k3s/verify-live-worlds.py) to collect observations for [lifecycle and storage #4](https://github.com/astroneer-cluster/astroneeer-cluster/issues/4) and [live ingress #5](https://github.com/astroneer-cluster/astroneeer-cluster/issues/5). The script reads cluster resources, current game logs and the management API. It runs the router readiness CLI in control and `sha256sum` in the checker against its read-only game mount. It never submits actions, restarts workloads, edits storage or changes access rules. A zero exit covers only the observations collected. Keep both issues open until the separate live checks are recorded.
+Use [verify-live-worlds.ts](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/cli/src/exercises/verify-live-worlds.ts) to collect observations for [lifecycle and storage #4](https://github.com/astroneer-cluster/astroneeer-cluster/issues/4) and [live ingress #5](https://github.com/astroneer-cluster/astroneeer-cluster/issues/5). The script reads cluster resources, current game logs and the management API. It runs the router readiness CLI in control and `sha256sum` in the checker against its read-only game mount. It never submits actions, restarts workloads, edits storage or changes access rules. A zero exit covers only the observations collected. Keep both issues open until the separate live checks are recorded.
 
 ## Prepare the isolated exercise
 
 Use two dedicated test worlds on one node, one controller, Traefik, separate retained claims and two approved test endpoints. Follow the [deployment guide](../deploy/k3s/README.md) and [live Playit procedure](provisioning-verification.md#external-acceptance). Verify the context and `kube-system` UID against the test installation. Use its test CA, operator and viewer files. The shared client loads both credentials and uses only the operator's per-server read access here. The verifier needs Kubernetes read, Pod logs, exec and Traefik port-forward permissions. Synchronize clocks. Keep the output in a private directory outside Git.
 
-1. Confirm the expected endpoint, advertised address, relay listener, game Service, Pod port and NetworkPolicy for each assignment. For launcher evidence, stage `CheckNetwork=true` in the isolated launcher's configuration **before installation**. Playit defaults to false and the provisioning ConfigMap is immutable. Check that both the local and external tests are allowed on this test network. Keep production access rules unchanged. See [launcher checks](server-healthcheck.md#astrotuxlauncher-udp-checks).
+1. Confirm the expected endpoint, advertised address, relay listener, game Service, Pod port and NetworkPolicy for each assignment. For launcher evidence, stage `CheckNetwork=true` in the isolated launcher's configuration **before installation**. Playit defaults to false and the provisioning ConfigMap is immutable. Check that both the local and external tests are allowed on this test network. Keep production access rules unchanged. See [launcher checks](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/server-healthcheck.md#astrotuxlauncher-udp-checks).
 2. In Steam, create a different recognizable construction in each world. Record the descriptions privately. Save through the authenticated `POST /api/{id}/actions` route with a fresh `Idempotency-Key` and a body such as `{"type":"save_world","name":"A_marker"}`. Poll the returned `Location`. Record the scoped operation IDs and outcomes. An ambiguous result needs independent verification. Check the active world and named saves through `/status` and `/saves`.
-3. Select a stable named save on each claim for the file comparison. Keep the two marker files distinct and inactive during the exercise so automatic saves and graceful shutdown can update the active file. If necessary, save under a new working name and verify that it became active before the baseline. Preserve each world's active name throughout. The verifier uses the [dedicated server filename convention](server-properties.md#worlds-and-saves). A changed marker hash fails the comparison. Investigate the change before repeating the test.
+3. Select a stable named save on each claim for the file comparison. Keep the two marker files distinct and inactive during the exercise so automatic saves and graceful shutdown can update the active file. If necessary, save under a new working name and verify that it became active before the baseline. Preserve each world's active name throughout. The verifier uses the [dedicated server filename convention](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/server-properties.md#worlds-and-saves). A changed marker hash fails the comparison. Investigate the change before repeating the test.
 
 ## Capture each step
 
-Run from the cluster repository with Python 3.11+ and `kubectl` on Linux. Select world A for the lifecycle exercise and keep B running. Set `EVIDENCE` to an existing private directory. Define the following function once.
+Run from the cluster repository with astroctl 0.2+ and `kubectl` on Linux. Select world A for the lifecycle exercise and keep B running. Set `EVIDENCE` to an existing private directory. Define the following function once.
 
 ```sh
 umask 077
 observe_worlds() {
-  python3 scripts/k3s/verify-live-worlds.py \
+  astroctl lab verify-live-worlds \
     --context "$TEST_CONTEXT" --kube-system-uid "$TEST_CLUSTER_UID" \
     --host "$TEST_HOST" --ca "$TEST_PKI/ingress-ca.crt" \
     --operator "$TEST_PKI/operator.token" --viewer "$TEST_PKI/viewer.token" \

@@ -16,9 +16,10 @@ for profile in single-node multi-node; do
         def expected:
             $pinned | map(select(.kind != "ConfigMap" or (.metadata.name | startswith("astro-game-stop-") | not)))
             | (.[] | select(.kind == "StatefulSet") | .spec.template.spec) |= (
-                del(.volumes[] | select(.name == "game-stop"))
+                del(.initContainers[] | select(.name == "stage-stop"))
+                | del(.volumes[] | select(.name == "game-stop" or .name == "game-stop-runtime"))
                 | (.containers[] | select(.name == "game")) |= (
-                    .image = $image | del(.lifecycle) | del(.volumeMounts[] | select(.name == "game-stop"))
+                    .image = $image | del(.lifecycle) | del(.volumeMounts[] | select(.name == "game-stop" or .name == "game-stop-runtime"))
                 )
             );
         {factory:"192.0.2.1", second:"192.0.2.2"} as $ips

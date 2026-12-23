@@ -2,9 +2,25 @@
 
 게임 서버를 관리할 때는 [API 인증](#api-인증)부터 시작합니다. K3s를 막 설치한 관리자는 아래 순서로 클러스터를 확인한 뒤 배포할 구성을 고릅니다. 게임 관리에는 Kubernetes 관리자 자격 증명이 필요하지 않습니다.
 
+## 0.1.0에서 업데이트
+
+신규 설치 전에 `npm install -g @mirolab/astroctl@0.2.0`을 실행하세요. 0.1.0은 최신 저장소에서 삭제된 설치 스크립트를 찾습니다. 이미 준비한 설치 경로는 유지됩니다. 새 배포 템플릿은 별도 `--home` 경로에서 검토하세요. 기존 등록의 템플릿이나 PVC를 자동으로 바꾸지 않습니다.
+
+| 작업 | 명령 |
+| --- | --- |
+| 로컬 배포 파일 준비 | `astroctl cluster install` |
+| Playit 파일 준비 | `astroctl cluster install --ingress playit --public-ip IP --public-port PORT --origin-ip PRIVATE_IP` |
+| 터널 키 등록 | `astroctl playit setup --context NAME --apply` |
+| 정적 서버 상태 준비 | `astroctl cluster bootstrap --context NAME` |
+| 예약 점검 | `astroctl cluster reservations --context NAME --registry PATH --inventory PATH` |
+| 인증서 발급 옵션 확인 | `astroctl certificate issue --help` |
+| 격리 환경 검증 목록 | `astroctl lab --help` |
+
+부트스트랩과 예약 명령은 기본적으로 계획을 표시합니다. 검토 후에만 `--apply`를 추가하세요. 인증서 발급에는 OpenSSL 3 이상과 전용 계정이 필요합니다. 일부 lab 명령은 리소스를 만들거나 중단시키므로 격리된 테스트 환경에서만 사용하세요.
+
 ## 설치와 접속 대상 확인
 
-Node.js 22.14 이상을 사용합니다. `npm view @mirolab/astroctl version`으로 배포된 버전을 확인한 뒤 설치합니다. npm 게시는 [astroctl 저장소](https://github.com/astroneer-cluster/astroctl)의 GitHub Actions로만 진행합니다. 첫 배포 전에는 해당 저장소에서 검증한 패키지 파일을 `npm install -g ./mirolab-astroctl-0.1.0.tgz`처럼 설치합니다.
+Node.js 22.14 이상을 사용합니다. 0.2.0부터 배포 템플릿은 npm 패키지에 포함되며 [통합 저장소의 GitHub Actions](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/.github/workflows/release.yml)에서만 게시합니다.
 
 ```sh
 npm install -g @mirolab/astroctl
@@ -51,10 +67,10 @@ kubectl --context "$CTX" -n astro-servers get networkpolicies
 
 ## 첫 배포 준비
 
-관리자는 검토한 이 저장소의 루트에서 배포 파일을 준비합니다. 설치 경로의 `cluster/`에 있는 사본에서 사이트에 맞게 이미지, 호스트명, 레지스트리와 라우팅 주소를 정합니다. 예시 주소와 `:local` 태그는 실제 배포 전에 교체하세요. 토큰, 개인 키, 백업은 소스 디렉터리 밖에 둡니다.
+관리자는 원하는 작업 폴더에서 내장 배포 파일을 준비합니다. 다른 사본을 검토한 경우에만 설치 명령에 명시적으로 --source PATH를 추가하세요. 설치 경로의 `cluster/`에 있는 사본에서 사이트에 맞게 이미지, 호스트명, 레지스트리와 라우팅 주소를 정합니다. 예시 주소와 `:local` 태그는 실제 배포 전에 교체하세요. 토큰, 개인 키, 백업은 소스 디렉터리 밖에 둡니다.
 
 ```sh
-astroctl cluster install --source .
+astroctl cluster install
 astroctl cluster deploy --overlay single-node-management --context "$CTX"
 ```
 

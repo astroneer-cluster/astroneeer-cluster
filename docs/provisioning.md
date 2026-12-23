@@ -12,7 +12,7 @@
 
 Use separate disposable environments. Never apply one storage profile over another. StatefulSet claim templates are immutable. A shared inventory name does not make a provider transition safe. Keep registration UIDs, revision encodings and occupied slots intact.
 
-For Direct, configure an independent forwarding rule per public IPv4 address. The examples use documentation addresses. They install private Services and NetworkPolicy only. Use a trusted ingress Pod labeled `app.kubernetes.io/name=astro-game-ingress` in `astro-router` to forward to those Services. Verify the real ingress and return path separately. The shared immutable `playit-game-config` ConfigMap supplies the launcher and INI initializer for both providers. Direct deploys no Playit agent.
+For Direct, configure an independent forwarding rule per public IPv4 address. The examples use documentation addresses. They install private Services and NetworkPolicy only. Use a trusted ingress Pod labeled `app.kubernetes.io/name=astro-game-ingress` in `astro-router` to forward to those Services. Verify the real ingress and return path separately. The shared immutable `playit-game-config-v3` ConfigMap supplies the launcher and INI initializer for both providers. Direct deploys no Playit agent.
 
 | Example slot | Public IPv4 and UDP | Private relay Service in `astro-router` | Numeric relay target | Game Service → Pod UDP |
 | --- | --- | --- | --- | --- |
@@ -40,7 +40,7 @@ Ship with all dynamic writers disabled. Before rollout, prove two fresh registra
 
 ## Game hook revisions
 
-The [game termination hook](../deploy/k3s/README.md#graceful-game-termination) is part of `playit-v2-2`, `direct-v1-single-2` and the inactive `direct-v1-multi-2` preview. Install its immutable ConfigMap from the base in `astro-servers` before admitting workloads. Keep the name suffix equal to the first 16 hexadecimal characters of the script's SHA-256 over LF-normalized source. Changes require a new name, new template revisions and matching API configuration and admission bundles. The ConfigMap is shared infrastructure and the API still creates five resources per registration.
+The [game termination hook](../deploy/k3s/README.md#graceful-game-termination) is part of `playit-v2-3`, `direct-v1-single-3` and the inactive `direct-v1-multi-3` preview. Install its immutable ConfigMap from the base in `astro-servers` before admitting workloads. Keep the name suffix equal to the first 16 hexadecimal characters of the script's SHA-256 over LF-normalized source. Changes require a new name, new template revisions and matching API configuration and admission bundles. The ConfigMap is shared infrastructure and the API still creates five resources per registration.
 
 Use these revisions on fresh sites. Existing sites must retain the previous API and admission bundle while registrations reference it. Replacing that bundle in place can prevent preparation or scaling because the registration's template revision is immutable and admission compares the complete StatefulSet. There is no automatic migration. Plan a separately verified cutover with writers quiesced, saved and backed-up worlds, preserved claims and slot ownership, and a tested rollback. Never relabel a retained claim or rewrite a registration to force a revision match.
 
@@ -54,7 +54,7 @@ Select a single-node profile in a **fresh staged checkout** on a disposable clus
 
 ```sh
 profile=deploy/k3s/overlays/single-node-direct-provisioning  # or single-node-playit-provisioning
-python3 -B -m unittest discover -s scripts/k3s/tests
+# Run npm test from the source repository before staging this profile.
 kubectl kustomize deploy/k3s/overlays/single-node
 kubectl kustomize deploy/k3s/overlays/multi-node
 kubectl kustomize deploy/k3s/overlays/multi-node-direct-provisioning
@@ -62,22 +62,22 @@ kubectl kustomize "$profile"
 kubectl --context "$TEST_CONTEXT" apply -f deploy/k3s/base/namespaces.yaml
 kubectl --context "$TEST_CONTEXT" apply --dry-run=server -k deploy/k3s/registry
 kubectl --context "$TEST_CONTEXT" apply -k deploy/k3s/registry
-python3 scripts/k3s/bootstrap-lifecycle.py --context "$TEST_CONTEXT"
-python3 scripts/k3s/bootstrap-reservations.py --context "$TEST_CONTEXT" --registry "$REGISTRY" --inventory "$INVENTORY"
-python3 scripts/k3s/bootstrap-reservations.py --context "$TEST_CONTEXT" --registry "$REGISTRY" --inventory "$INVENTORY" --apply
+astroctl cluster bootstrap --apply --context "$TEST_CONTEXT"
+astroctl cluster reservations --context "$TEST_CONTEXT" --registry "$REGISTRY" --inventory "$INVENTORY"
+astroctl cluster reservations --context "$TEST_CONTEXT" --registry "$REGISTRY" --inventory "$INVENTORY" --apply
 ```
 
 4. In `astro-router`, supply `astro-admission-tls` (`tls.crt`, `tls.key`) with SAN `astro-admission.astro-router.svc`. Patch the staged webhook's `clientConfig.caBundle` with the base64 PEM trust root. The repository profile supplies no site CA. In the same namespace provision `astro-relay-client` (`tls.crt`, `tls.key`, server trust `ca.crt`) and `astro-relay-client-ca` (`client-ca.crt`, dedicated relay trust). The control server uses its existing certificate for both listeners. Configure the existing checker trust and API credentials. Keep the API, relay and control Deployments stopped during policy setup. Run `kubectl --context "$TEST_CONTEXT" apply --dry-run=server -k "$profile"`. Install webhook credentials, Service, read permissions and Deployment first. Bind the validating webhook and zero-or-one policy before granting dynamic writer Roles. Verify an unapproved request returns an explicit admission denial. Transport or trust errors block activation.
-5. Run [the issuer](../scripts/k3s/issue-checker.py) with Python 3.11+ and cryptography 41+ under a dedicated kubeconfig for `system:serviceaccount:astro-router:astro-checker-issuer`. Use a protected signing key for checker serving certificates and the independent health client CA. Keep signing material outside Kubernetes application mounts and Git. Scope credentials to the issuer's RoleBinding. Dynamic names require individual Secret GETs within `astro-servers`. Keep unrelated Secrets out of that namespace. The issuer can create only approved UID-bound Secrets and readiness ConfigMaps through the webhook. It has no list or modification rights over Secrets. It validates the existing key, certificate chain, SAN, trust and expiry on retry. Stop for an ownership conflict, expiry or an orphaned marker. Rotate credentials through a separately reviewed maintenance procedure before expiry.
+5. Run [the issuer](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/cli/src/provisioning.ts) with OpenSSL 3+ on the PATH and an owner-only signing key under a dedicated kubeconfig for `system:serviceaccount:astro-router:astro-checker-issuer`. Use a protected signing key for checker serving certificates and the independent health client CA. Keep signing material outside Kubernetes application mounts and Git. Scope credentials to the issuer's RoleBinding. Dynamic names require individual Secret GETs within `astro-servers`. Keep unrelated Secrets out of that namespace. The issuer can create only approved UID-bound Secrets and readiness ConfigMaps through the webhook. It has no list or modification rights over Secrets. It validates the existing key, certificate chain, SAN, trust and expiry on retry. Stop for an ownership conflict, expiry or an orphaned marker. Rotate credentials through a separately reviewed maintenance procedure before expiry.
 6. Use a distinct test slot and a fresh registration name for the following policy exercise. Keep the API worker off. It creates a retained fixture and marks it failed after dry-run scaling. Use a separate cluster for end-to-end acceptance. The impersonation mode below requires test-admin impersonation rights. For ordinary issuance omit `--impersonate-issuer`, supply the issuer kubeconfig and run with `--watch` under supervision.
 
 ```sh
 sh scripts/k3s/verify-workload-access.sh "$TEST_CONTEXT" --provisioning
-python3 scripts/k3s/verify-provisioning-access.py --context "$TEST_CONTEXT" --cluster-uid "$TEST_UID" \
+astroctl lab verify-provisioning-access --context "$TEST_CONTEXT" --cluster-uid "$TEST_UID" \
   --template "$profile/template.json" --slot "$TEST_SLOT" --server "$TEST_ID" --prepare-only
-python3 scripts/k3s/issue-checker.py --context "$TEST_CONTEXT" --impersonate-issuer \
+astroctl certificate issue --apply --context "$TEST_CONTEXT" --impersonate-issuer \
   --ca "$CHECKER_CA" --key "$CHECKER_KEY" --client-ca "$HEALTH_CLIENT_CA"
-python3 scripts/k3s/verify-provisioning-access.py --context "$TEST_CONTEXT" --cluster-uid "$TEST_UID" \
+astroctl lab verify-provisioning-access --context "$TEST_CONTEXT" --cluster-uid "$TEST_UID" \
   --template "$profile/template.json" --slot "$TEST_SLOT" --server "$TEST_ID"
 ```
 

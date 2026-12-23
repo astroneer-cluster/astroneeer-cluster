@@ -47,8 +47,8 @@ patches:
         path: /spec/template/spec/initContainers/-
         value:
           name: configure-game
-          image: ghcr.io/birdhimself/astroneer-server@sha256:b5511bd49f528a4b7184d83010337ae606363204e6ef825ff37452dce093fc6e
-          command: [python3, /config/configure-game.py]
+          image: docker.io/library/node@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
+          command: [node, /config/configure-game.ts]
           env:
             - name: PUBLIC_IP
               value: "${publicIp}"
@@ -106,4 +106,4 @@ patches:
             volumes:
               - name: playit-game-config
                 configMap:
-                  name: playit-game-config
+                  name: playit-game-config-v3

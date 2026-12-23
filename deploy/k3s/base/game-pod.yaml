@@ -40,13 +40,31 @@ spec:
               mountPath: /storage
             - name: checker-run
               mountPath: /runtime
+        - name: stage-stop
+          image: docker.io/denoland/deno@sha256:1a0ab94dea00a082299e85063c19ffb821ab797f3c5f7539212a866bb1ebe34c
+          command:
+            - /bin/sh
+            - -ec
+            - cp "$(command -v deno)" /hook/deno && chmod 0555 /hook/deno
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: game-stop-runtime
+              mountPath: /hook
       containers:
         - name: game
           image: ghcr.io/birdhimself/astroneer-server@sha256:b5511bd49f528a4b7184d83010337ae606363204e6ef825ff37452dce093fc6e
           lifecycle:
             preStop:
               exec:
-                command: [python3, -B, /etc/astro-stop/stop-game.py]
+                command: ["/opt/astro-stop/deno","run","--no-config","--no-lock","--cached-only","--no-prompt","--allow-all","/etc/astro-stop/stop-game.ts"]
           ports:
             - name: game
               containerPort: 8777
@@ -56,6 +74,9 @@ spec:
             capabilities:
               drop: [ALL]
           volumeMounts:
+            - name: game-stop-runtime
+              mountPath: /opt/astro-stop
+              readOnly: true
             - name: game-stop
               mountPath: /etc/astro-stop
               readOnly: true
@@ -119,7 +140,9 @@ spec:
       volumes:
         - name: game-stop
           configMap:
-            name: astro-game-stop-a4a81afc469c556f
+            name: astro-game-stop-71c15fa70cedc5ae
+        - name: game-stop-runtime
+          emptyDir: {}
         - name: checker-run
           emptyDir: {}
   volumeClaimTemplates:

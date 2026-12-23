@@ -1,5 +1,5 @@
 {
-  "revision": "direct-v1-multi-2",
+  "revision": "direct-v1-multi-3",
   "resources": [
     {
       "apiVersion": "v1",
@@ -165,9 +165,14 @@
                   "preStop": {
                     "exec": {
                       "command": [
-                        "python3",
-                        "-B",
-                        "/etc/astro-stop/stop-game.py"
+                        "/opt/astro-stop/deno",
+                        "run",
+                        "--no-config",
+                        "--no-lock",
+                        "--cached-only",
+                        "--no-prompt",
+                        "--allow-all",
+                        "/etc/astro-stop/stop-game.ts"
                       ]
                     }
                   }
@@ -206,6 +211,11 @@
                     "mountPath": "/astrotux/AstroneerServer/Astro/Saved",
                     "name": "saved",
                     "subPath": "world"
+                  },
+                  {
+                    "name": "game-stop-runtime",
+                    "mountPath": "/opt/astro-stop",
+                    "readOnly": true
                   }
                 ]
               },
@@ -382,6 +392,37 @@
                 ]
               },
               {
+                "name": "stage-stop",
+                "image": "docker.io/denoland/deno@sha256:1a0ab94dea00a082299e85063c19ffb821ab797f3c5f7539212a866bb1ebe34c",
+                "command": [
+                  "/bin/sh",
+                  "-ec",
+                  "cp \"$(command -v deno)\" /hook/deno && chmod 0555 /hook/deno"
+                ],
+                "securityContext": {
+                  "runAsUser": 1000,
+                  "runAsGroup": 1000,
+                  "runAsNonRoot": true,
+                  "readOnlyRootFilesystem": true,
+                  "allowPrivilegeEscalation": false,
+                  "capabilities": {
+                    "drop": [
+                      "ALL"
+                    ]
+                  }
+                },
+                "volumeMounts": [
+                  {
+                    "name": "game-stop-runtime",
+                    "mountPath": "/hook"
+                  }
+                ],
+                "imagePullPolicy": "IfNotPresent",
+                "terminationMessagePath": "/dev/termination-log",
+                "terminationMessagePolicy": "File",
+                "resources": {}
+              },
+              {
                 "args": [
                   "--config-dir",
                   "/saved/Config/WindowsServer",
@@ -392,8 +433,8 @@
                   "--initialize-rcon"
                 ],
                 "command": [
-                  "python3",
-                  "/config/configure-game.py"
+                  "node",
+                  "/config/configure-game.ts"
                 ],
                 "env": [
                   {
@@ -415,7 +456,7 @@
                     }
                   }
                 ],
-                "image": "ghcr.io/birdhimself/astroneer-server@sha256:b5511bd49f528a4b7184d83010337ae606363204e6ef825ff37452dce093fc6e",
+                "image": "docker.io/library/node@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202",
                 "imagePullPolicy": "IfNotPresent",
                 "name": "configure-game",
                 "resources": {},
@@ -461,14 +502,14 @@
               {
                 "configMap": {
                   "defaultMode": 420,
-                  "name": "astro-game-stop-a4a81afc469c556f"
+                  "name": "astro-game-stop-71c15fa70cedc5ae"
                 },
                 "name": "game-stop"
               },
               {
                 "configMap": {
                   "defaultMode": 420,
-                  "name": "playit-game-config"
+                  "name": "playit-game-config-v3"
                 },
                 "name": "playit-game-config"
               },
@@ -489,6 +530,10 @@
                   "defaultMode": 288,
                   "secretName": "${SERVER_ID}-checker-health-tls"
                 }
+              },
+              {
+                "name": "game-stop-runtime",
+                "emptyDir": {}
               }
             ]
           }

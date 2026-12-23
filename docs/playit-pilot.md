@@ -15,7 +15,7 @@ This optional static pilot covers one preallocated IPv4 UDP tunnel and an isolat
 Use an empty test home. The example uses a documentation address, a sample Playit port and a free IP in the default K3s Service range. Replace all three with approved site values. The installer validates address syntax and RFC 1918 origin addressing. Check the actual Service CIDR and availability separately.
 
 ```sh
-python3 scripts/k3s/install.py --home "$TEST_HOME" --ingress playit \
+astroctl cluster install --home "$TEST_HOME" --ingress playit \
   --public-ip 192.0.2.55 --public-port 35769 --origin-ip 10.43.0.77
 cd "$TEST_HOME/cluster"
 site=deploy/k3s/overlays/site
@@ -32,7 +32,7 @@ Use the generated `site` directory for all operations. Its parent overlay [singl
 | Game Service | `factory-game.astro-servers.svc:35769` |
 | Game Pod named port `game` and `Engine.ini` | **`35769`** |
 
-The game advertises its assigned port through [PlayFab](server-routing-and-lifecycle.md). Use the same UDP port for the Playit allocation, origin, relay and game.
+The game advertises its assigned port through [PlayFab](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/server-routing-and-lifecycle.md). Use the same UDP port for the Playit allocation, origin, relay and game.
 
 ## Validate before connecting a tunnel
 
@@ -43,14 +43,14 @@ kubectl --context "$TEST_CONTEXT" apply -f deploy/k3s/base/namespaces.yaml
 kubectl --context "$TEST_CONTEXT" apply --dry-run=server -k "$site"
 ```
 
-For mock testing, use a separate copy of the rendered resources. Apply just the namespace policies, relay ServiceAccount, registry ConfigMap, relay Deployment and private Services. Keep the agent, real games and public ingress absent. Run labeled mock games on the named UDP ports from the rendered Pod templates. Each echoes its server ID, a colon and the payload. Run two Python test Pods in `astro-router`, one labeled `app.kubernetes.io/name=astro-game-ingress` and one labeled `app.kubernetes.io/name=playit-agent`, without credentials. Wait for relay and Service convergence. Check both routes before testing the restricted path.
+For mock testing, use a separate copy of the rendered resources. Apply just the namespace policies, relay ServiceAccount, registry ConfigMap, relay Deployment and private Services. Keep the agent, real games and public ingress absent. Run labeled mock games on the named UDP ports from the rendered Pod templates. Each echoes its server ID, a colon and the payload. Run two Node.js 24 test Pods with astroctl 0.2+ installed in `astro-router`, one labeled `app.kubernetes.io/name=astro-game-ingress` and one labeled `app.kubernetes.io/name=playit-agent`, without credentials. Wait for relay and Service convergence. Check both routes before testing the restricted path.
 
 ```sh
 kubectl --context "$TEST_CONTEXT" -n astro-servers get endpointslices
 kubectl --context "$TEST_CONTEXT" -n astro-router exec -i udp-test -- \
-  python - --factory-port 35769 < scripts/k3s/verify-relay.py
+  astroctl lab verify-relay --factory-port 35769
 kubectl --context "$TEST_CONTEXT" -n astro-router exec -i playit-test -- \
-  python - --factory-port 35769 --playit < scripts/k3s/verify-relay.py
+  astroctl lab verify-relay --factory-port 35769 --playit
 ```
 
 Require both IDs from the first probe, and a factory reply and second timeout from the Playit probe. Confirm the Playit source also cannot reach either game directly or connect to control TCP 8443 or checker management TCP 8444. Verify the same TCP targets are reachable from an authorized API-labeled test Pod. Remove mock Pods and their selectors before running real games.
@@ -61,7 +61,7 @@ Require both IDs from the first probe, and a factory reply and second timeout fr
 2. Follow the [Secret setup guide](../scripts/k3s/playit-secret.md) to supply the agent key using the hidden prompt or a protected file outside the installation and Git. The bootstrap preserves an existing Secret. Use an explicit rotation procedure for key changes and restart the Deployment. The pinned [daemon](https://github.com/playit-cloud/playit-agent/blob/v2.1.1/packages/playitd/src/daemon.rs) accepts a raw hexadecimal key file. The [image entrypoint](https://github.com/playit-cloud/playit-agent/blob/v2.1.1/docker/entrypoint.sh) would put the value in the process arguments, so the Deployment invokes the daemon directly.
 
    ```sh
-   python3 scripts/k3s/configure-playit-secret.py --context "$TEST_CONTEXT"
+   astroctl playit setup --apply --context "$TEST_CONTEXT"
    ```
 
 3. Prepare a dedicated test claim for `saved-factory-0` with a writable `world/Config/WindowsServer` directory. The installer sets `PUBLIC_IP` and `SERVER_PORT` on the second init container. Kubernetes expands these values into the updater arguments before startup. The updater sets `PublicIP` in `AstroServerSettings.ini` to the allocated public IPv4 and `[URL] Port=35769` in `Engine.ini` for the example. Existing INI files retain their permission modes. Confirm that the game and checker can read them and the updater can replace them with group 1000 before mounting an existing test world. Verify private join and RCON settings. The game copies a writable `/astrotux/launcher.toml` with `OverwritePublicIP=false` and `CheckNetwork=false` on every boot. Keep both StatefulSets stopped until storage and certificates are ready.
@@ -75,7 +75,7 @@ Schedule a short outage. Keep the existing Playit agent, tunnel, firewall, publi
 1. Save the current static registry, API configuration, named RBAC grants and deployment references for rollback. Stage a new DNS-label server ID at zero replicas with its own empty `Retain` PVC, headless Service, private game and checker Services and fresh lifecycle state. Issue the checker certificate for `<id>-checker.astro-servers.svc`. Prepare the API registration and caller grants, scope router permissions to the required resources and dry-run the manifests.
 2. Check connected players and pending operations. Quiesce joins and lifecycle changes, save the active world and verify the save on disk. Stop the old server through the authenticated API. Confirm graceful game shutdown, zero replicas and Pod removal. Back up and verify the old saved directory and retain its claim.
 3. Copy only the private game settings to the new volume, preserving the owner, player permissions, join password and player limit. Set `ServerName` and `ActiveSaveFileDescriptiveName` to the requested display and save names. Start with empty save and backup directories. Keep checker operation history separate.
-4. Switch the static route from the old ID to the new one. Roll out control and relay with the same registry and the API with its matching configuration. Verify the new Service selectors and port mappings. Start through the authenticated API. Check fresh UDP and RCON readiness, the display name, the active save and PlayFab registration at the original endpoint. If the game chooses a default save name, use [a named save](rcon-reference.md) and verify the active name and file before admitting players.
+4. Switch the static route from the old ID to the new one. Roll out control and relay with the same registry and the API with its matching configuration. Verify the new Service selectors and port mappings. Start through the authenticated API. Check fresh UDP and RCON readiness, the display name, the active save and PlayFab registration at the original endpoint. If the game chooses a default save name, use [a named save](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/rcon-reference.md) and verify the active name and file before admitting players.
 5. Reopen joins and connect from the existing Steam favorite with the original password. Record a visible gameplay change, save, stop and restart. Rejoin and verify that change and the settings on the same PVC. Check the firewall separately from an allowed and a denied network.
 
 To revert, quiesce joins, save and stop the replacement, and verify its Pod is gone. Restore the previous registry, API configuration, grants and deployment references. Start the old workload on its retained claim and verify the original world through Steam. Preserve the replacement claim for recovery.

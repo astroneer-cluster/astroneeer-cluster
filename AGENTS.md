@@ -45,3 +45,7 @@ For integrated design or deployment work assigned by the root, edit the integrat
 - Keep common Kubernetes resources in `deploy/k3s/base/` and environment differences in `deploy/k3s/overlays/`. Put local commands and operations automation in `scripts/k3s/`.
 - Keep Kubernetes credentials, RCON passwords, world saves, and PVC backups out of Git. Manage PVC lifetimes independently of application lifetimes.
 - When service contracts change, review the integrated SPEC and the affected service SPECs. Record actual verification separately from the design state.
+
+## TypeScript operations
+
+Follow [the CLI guide](cli/AGENTS.md) and [release procedure](cli/docs/release.md). Keep operator commands and isolated verification in cli/src. Stage only approved templates and fixtures via cli/assets.json. Run npm checks from this repository root. Changes to the legacy stop hook require an updated digest, new profile revisions and isolated Linux process tests.

@@ -6,7 +6,7 @@ resources:
 components:
   - ../../base/provisioning
 configMapGenerator:
-  - name: playit-game-config
+  - name: playit-game-config-v3
     namespace: astro-servers
     behavior: merge
     options:

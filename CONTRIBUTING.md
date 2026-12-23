@@ -10,13 +10,16 @@ This repository owns the [integrated requirements](docs/PRD.md), [service contra
 
 ## Check locally
 
-For documentation changes, check links and examples against the relevant contracts. For manifest or script changes, run the following offline checks from the repository root on Linux with Bash, kubectl, jq and Python 3. Use a virtual environment with the PyYAML version in the [CI workflow](.github/workflows/k3s.yml).
+For documentation changes, check links and examples against the relevant contracts. For manifest or script changes, run the following offline checks from the repository root on Linux with Bash, kubectl, jq, OpenSSL 3+, Node.js 22.14+ and npm. Review [distribution requirements](cli/docs/release.md) for CLI and package changes.
 
 ```sh
 kubectl kustomize deploy/k3s/overlays/single-node
 kubectl kustomize deploy/k3s/overlays/multi-node
 bash scripts/k3s/tests/test-rust-candidate.sh
-python3 -m unittest discover -s scripts/k3s/tests -v
+npm ci --ignore-scripts
+npm test
+npm pack --ignore-scripts
+npm run smoke
 ```
 
 Before any live test, confirm the Kubernetes context points to an isolated test cluster with disposable volumes. Verify that each server retains its own PVC across restarts and that only one Pod can write to a world during failover. Keep kubeconfigs, tokens, RCON passwords, world saves and backups out of commits and reports.

@@ -1,0 +1,56 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import assert from 'node:assert/strict'
+
+const tmp = mkdtempSync(join(tmpdir(), 'astroctl-installed-'))
+try {
+  const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
+  const archive = resolve(process.argv[2] ?? 'mirolab-astroctl-' + pkg.version + '.tgz')
+  const npm = (...args) =>
+    execFileSync(process.execPath, [process.env.npm_execpath, ...args], { encoding: 'utf8', cwd: tmp })
+  const plan = JSON.parse(npm('pack', archive, '--dry-run', '--json', '--ignore-scripts'))[0]
+  assert.equal(plan.name, '@mirolab/astroctl')
+  assert.equal(plan.version, pkg.version)
+  for (const required of ['LICENSE', 'README.md', 'cli/docs/guide.ko.md', 'dist/index.js'])
+    assert.ok(plan.files.some((item) => item.path === required))
+  const assets = JSON.parse(readFileSync('cli/assets.json', 'utf8')).map((name) => 'bundle/' + name)
+  assert.deepEqual(
+    plan.files
+      .map((f) => f.path)
+      .filter((p) => p.startsWith('bundle/'))
+      .sort(),
+    assets.sort(),
+  )
+  for (const { path } of plan.files) {
+    if (assets.includes(path)) continue
+    assert.match(
+      path,
+      /^(dist\/[a-z0-9_/-]+\.js|README\.md|LICENSE|package\.json|cli\/docs\/guide\.ko\.md)$/i,
+    )
+  }
+  npm('install', '--no-fund', '--no-audit', '--ignore-scripts', '--prefix', tmp, archive)
+  const binary =
+    process.platform === 'win32'
+      ? join(tmp, 'node_modules/@mirolab/astroctl/dist/index.js')
+      : join(tmp, 'node_modules/.bin/astroctl')
+  const run = (...args) =>
+    execFileSync(
+      process.platform === 'win32' ? process.execPath : binary,
+      process.platform === 'win32' ? [binary, ...args] : args,
+      { cwd: tmp, env: { ...process.env, ASTRONEER_HOME: join(tmp, 'home') }, encoding: 'utf8' },
+    ).trim()
+  assert.equal(run('--version'), pkg.version)
+  assert.equal(JSON.parse(run('cluster', 'explain', '--json')).source, 'guide')
+  assert.equal(JSON.parse(run('init', '--json')).home, join(tmp, 'home'))
+  assert.equal(JSON.parse(run('cluster', 'install', '--json')).created, true)
+  assert.equal(JSON.parse(run('cluster', 'install', '--json')).created, false)
+  assert.match(run('lab', 'verify-management', '--help'), /--operator/)
+  assert.match(run('auth', 'login', '--help'), /--token-file/)
+  console.log(
+    `Verified ${plan.name}@${plan.version} · ${plan.files.length} packaged files · ${plan.integrity}`,
+  )
+} finally {
+  rmSync(tmp, { recursive: true, force: true })
+}

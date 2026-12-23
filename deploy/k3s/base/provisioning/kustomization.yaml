@@ -6,7 +6,7 @@ resources:
 configMapGenerator:
   - name: astro-admission
     namespace: astro-router
-    files: [admission.py, inventory.py]
+    files: [admission.ts, admission-policy.ts, inventory.ts]
     options:
       immutable: true
 patches:
