@@ -29,3 +29,7 @@ The base overlays supply `astro-router` and `astro-servers` namespaces and two s
 kubectl kustomize deploy/k3s/overlays/single-node
 kubectl kustomize deploy/k3s/overlays/multi-node
 ```
+
+## Contributing and license
+
+See [Contributing](CONTRIBUTING.md) for local checks and review steps. This repository uses the [MIT license](LICENSE).
