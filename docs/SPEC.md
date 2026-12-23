@@ -31,6 +31,8 @@ Bind the selected build read-only at `/astrotux/AstroneerServer` and explicitly 
 
 Configure the game service with `stop_signal: SIGINT` and `stop_grace_period: 2m` so the pinned launcher handles graceful shutdown. Verify that it exits within the grace period and that a restart restores a known saved change.
 
+For the opt-in [Rust launcher candidate](https://github.com/astroneer-cluster/astro-game-server/issues/5), run `/usr/local/bin/astro-game-launcher start -c /config/launcher.toml` with `AutoUpdateServer=false` against the same read-only build and private writable Saved mount. Reject an incomplete build before changing settings. Keep the default Compose installation on the pinned upstream image until the candidate passes startup, shutdown, save recovery and checker verification.
+
 Verify two projects can share one build with separate world data, sockets, operation history and UDP endpoints. Prepare updates in a new version directory. Save, stop and back up one project at a time. Change its build mount, recreate its containers and verify the selected world and checker identity while the other project stays available. Retain the previous build, project configuration and saved data for rollback. [Installation and recovery procedures](dedicated-server.md)
 
 ## Shared Management Contract
@@ -94,6 +96,14 @@ For [cluster issue #4](https://github.com/astroneer-cluster/astroneeer-cluster/i
 In the pinned image, Bash runs as PID 1 and starts `python3 AstroTuxLauncher.py start`. Select a single direct child with that exact argument vector. Signal it once with SIGINT through a Linux process file descriptor to prevent PID reuse. Return immediately after signaling. The pinned Bash entrypoint has no SIGTERM handler as PID 1 and waits for its foreground launcher. Kubernetes enforces the remaining grace period. Waiting for Bash to exit from inside the container can cause the hook itself to receive SIGKILL as the PID namespace exits. If no launcher is running, return without signaling another process. Fail on ambiguous matches.
 
 Approve each changed template under a new revision. A previous registration must retain its original bundle and admission rules until a separately verified migration. Verify both static worlds, all provisioning profiles and rejection of a modified hook. In an isolated pair, record launcher shutdown and game exit 0 before the deadline, then check the saved change, settings, original PVC and peer isolation after restart and separate Pod replacement. Record actual Steam gameplay independently of API stop completion.
+
+### Isolated Rust game candidate
+
+For [cluster #49](https://github.com/astroneer-cluster/astroneeer-cluster/issues/49), [render the static pair](../scripts/k3s/README.md#render-the-rust-game-candidate) locally for either `single-node` or `multi-node`. Require a SHA-256 image digest. Take the advertised IPv4 and UDP port from the [static registry](../deploy/k3s/base/management/registry.json) and require distinct endpoints matching the game ports. Keep both replicas at zero. Preserve the checker, Services, access controls, storage classes, world subpaths and claim retention.
+
+After storage initialization, run `/usr/local/bin/astro-game-launcher configure --config-dir /saved/Config/WindowsServer --public-ip IPv4 --public-port PORT --initialize-rcon` from the same candidate image as the game. Initialize private RCON on port 1234 and preserve existing credentials. The image runs `astro-game-launcher serve` as PID 1 and handles SIGTERM within 120 seconds. Omit the upstream Python hook, mount and ConfigMap from the candidate.
+
+Rendering performs no deployment. Keep the pinned static profiles and all registered Direct and Playit bundles unchanged. Before cutover, verify the [shutdown and recovery checks](#graceful-k3s-game-termination), fresh checker readiness, external Steam joins and rollback on disposable storage. Dynamic provisioning requires separate approved template and admission revisions.
 
 ## Dynamic Server Provisioning
 

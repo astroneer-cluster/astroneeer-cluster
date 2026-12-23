@@ -1,0 +1,27 @@
+name: K3s contracts
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check render dependencies
+        run: |
+          kubectl version --client
+          python3 -m venv "$RUNNER_TEMP/k3s"
+          "$RUNNER_TEMP/k3s/bin/python" -m pip install PyYAML==6.0.3
+          echo "$RUNNER_TEMP/k3s/bin" >> "$GITHUB_PATH"
+      - name: Run offline K3s tests
+        run: python3 -m unittest discover -s scripts/k3s/tests -v

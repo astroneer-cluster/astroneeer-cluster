@@ -15,6 +15,21 @@ Use the staged `cluster/deploy/k3s/README.md` to configure and apply the manifes
 
 The default `--ingress direct` keeps the existing deployment choices. To stage a single manually allocated UDP tunnel in a **fresh** home, follow the [Playit pilot](../../docs/playit-pilot.md). Only the selected site overlay sets the factory address, reserved origin and game Pod port.
 
+## Render the Rust game candidate
+
+Use a disposable checkout or staged installation for [cluster #49](../../docs/SPEC.md#isolated-rust-game-candidate). This host-side check needs Python 3, PyYAML and `kubectl`. It runs only `kubectl kustomize` and writes YAML to stdout. Neither the game nor its configuration init container needs a Python interpreter.
+
+Set `GAME_DIGEST` to the verified `sha256:…` digest of `ghcr.io/astroneer-cluster/astro-game-server`. The [static registry](../../deploy/k3s/base/management/registry.json) uses documentation addresses for `factory` and `second`. For an isolated trial supply the two approved, distinct IPv4 endpoints there, both on UDP 8777.
+
+```sh
+python3 scripts/k3s/render-rust-candidate.py single-node --digest "$GAME_DIGEST"
+python3 scripts/k3s/render-rust-candidate.py multi-node --digest "$GAME_DIGEST"
+```
+
+Review the image digest on both `configure-game` and `game`, the init arguments, and the absence of the upstream stop hook. Keep the image's default `serve` command so PID 1 receives SIGTERM directly. Both StatefulSets start at zero. The output reuses the static resource names and PVC identities. **Never apply it to a live installation.**
+
+For a separate runtime trial, prepare the [checker image, health certificates and storage](../../deploy/k3s/README.md#checker-health) in a fresh cluster. Record readiness, Steam entry, a saved change, exit code 0 within 120 seconds and recovery on the same PVC after restart and Pod replacement. Check the peer's world throughout. Rehearse rollback with the original static overlay and a verified pre-trial backup on isolated storage. Leave existing Direct and Playit registrations on their approved revisions.
+
 ## Verify checker health locally
 
 Run from the cluster repository with Docker and the sibling `astro-checker` and `astro-router` checkouts. The test image copies the two release binaries into a Python container with OpenSSL. The runtime uses a private loopback network, maps the checker Service name to that network, and creates temporary certificates, settings, and SQLite data in memory.
