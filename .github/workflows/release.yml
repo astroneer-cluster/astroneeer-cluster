@@ -1,0 +1,81 @@
+name: Publish astroctl
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Reviewed package.json version on main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+concurrency:
+  group: astroctl-npm-release
+  cancel-in-progress: false
+jobs:
+  pack:
+    if: github.repository == 'astroneer-cluster/astroctl' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify release identity
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          test "$(node -p "require('./package.json').name")" = '@mirolab/astroctl'
+          test "$(node -p "require('./package.json').version")" = "$VERSION"
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm pack --ignore-scripts
+      - run: npm run smoke
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release
+          path: mirolab-astroctl-*.tgz
+          if-no-files-found: error
+  publish:
+    needs: pack
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release
+      - name: Publish only the tested tarball
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/astroctl-npmrc"
+          trap 'rm -f "$NPM_CONFIG_USERCONFIG"' EXIT
+          if [[ -n "$NODE_AUTH_TOKEN" ]]; then
+            umask 077
+            echo '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
+          fi
+          npm publish ./mirolab-astroctl-*.tgz --access public --ignore-scripts --registry https://registry.npmjs.org/
+      - name: Check the registry artifact and installed command
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          ref="@mirolab/astroctl@$VERSION"
+          for i in {1..12}; do
+            npm view "$ref" dist.integrity > actual && break
+            sleep 5
+          done
+          test "$(cat actual)" = "sha512-$(openssl dgst -sha512 -binary ./mirolab-astroctl-*.tgz | openssl base64 -A)"
+          npm install --ignore-scripts --prefix "$RUNNER_TEMP/check" "$ref"
+          test "$("$RUNNER_TEMP/check/node_modules/.bin/astroctl" --version)" = "$VERSION"
+          "$RUNNER_TEMP/check/node_modules/.bin/astroctl" cluster explain
