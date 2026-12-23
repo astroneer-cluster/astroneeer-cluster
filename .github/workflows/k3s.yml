@@ -17,11 +17,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check render dependencies
+      - name: Verify both Rust game renders
         run: |
           kubectl version --client
+          jq --version
+          bash scripts/k3s/tests/test-rust-candidate.sh
+      - name: Run the existing offline K3s tests
+        run: |
           python3 -m venv "$RUNNER_TEMP/k3s"
           "$RUNNER_TEMP/k3s/bin/python" -m pip install PyYAML==6.0.3
-          echo "$RUNNER_TEMP/k3s/bin" >> "$GITHUB_PATH"
-      - name: Run offline K3s tests
-        run: python3 -m unittest discover -s scripts/k3s/tests -v
+          source "$RUNNER_TEMP/k3s/bin/activate"
+          python3 -m unittest discover -s scripts/k3s/tests -v

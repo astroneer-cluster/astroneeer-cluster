@@ -17,13 +17,13 @@ The default `--ingress direct` keeps the existing deployment choices. To stage a
 
 ## Render the Rust game candidate
 
-Use a disposable checkout or staged installation for [cluster #49](../../docs/SPEC.md#isolated-rust-game-candidate). This host-side check needs Python 3, PyYAML and `kubectl`. It runs only `kubectl kustomize` and writes YAML to stdout. Neither the game nor its configuration init container needs a Python interpreter.
+Use a disposable checkout or staged installation for [cluster #49](../../docs/SPEC.md#isolated-rust-game-candidate). The renderer needs Bash, `jq` and `kubectl`. It runs `kubectl kustomize` followed by an empty `kubectl patch --local` to read the manifests as JSON without cluster access. On success it writes one Kubernetes `v1/List` to stdout. Run `bash scripts/k3s/tests/test-rust-candidate.sh` to compare both candidates with their original profiles.
 
 Set `GAME_DIGEST` to the verified `sha256:…` digest of `ghcr.io/astroneer-cluster/astro-game-server`. The [static registry](../../deploy/k3s/base/management/registry.json) uses documentation addresses for `factory` and `second`. For an isolated trial supply the two approved, distinct IPv4 endpoints there, both on UDP 8777.
 
 ```sh
-python3 scripts/k3s/render-rust-candidate.py single-node --digest "$GAME_DIGEST"
-python3 scripts/k3s/render-rust-candidate.py multi-node --digest "$GAME_DIGEST"
+bash scripts/k3s/render-rust-candidate.sh single-node --digest "$GAME_DIGEST"
+bash scripts/k3s/render-rust-candidate.sh multi-node --digest "$GAME_DIGEST"
 ```
 
 Review the image digest on both `configure-game` and `game`, the init arguments, and the absence of the upstream stop hook. Keep the image's default `serve` command so PID 1 receives SIGTERM directly. Both StatefulSets start at zero. The output reuses the static resource names and PVC identities. **Never apply it to a live installation.**
