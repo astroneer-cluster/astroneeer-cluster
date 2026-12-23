@@ -11,7 +11,7 @@ for profile in single-node multi-node; do
     kubectl kustomize "deploy/k3s/overlays/$profile" |
         kubectl patch --local --type=merge -p '{}' -f - -o json > "$tmp/pinned"
     bash "$script" "$profile" --digest "$digest" > "$tmp/candidate"
-    jq -e --arg image "ghcr.io/astroneer-cluster/astro-game-server@$digest" \
+    jq -e --arg image "ghcr.io/astroneer-cluster/astroneer-game-server@$digest" \
         --slurpfile pinned "$tmp/pinned" '
         def expected:
             $pinned | map(select(.kind != "ConfigMap" or (.metadata.name | startswith("astro-game-stop-") | not)))
