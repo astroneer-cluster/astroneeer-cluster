@@ -6,6 +6,10 @@ on:
         description: Reviewed package.json version on main
         required: true
         type: string
+      verify_run_id:
+        description: Verify only, using an existing main release run ID (leave blank to publish)
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -14,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   pack:
-    if: github.repository == 'astroneer-cluster/astroctl' && github.ref == 'refs/heads/main'
+    if: github.repository == 'astroneer-cluster/astroctl' && github.ref == 'refs/heads/main' && inputs.verify_run_id == ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -41,6 +45,7 @@ jobs:
           if-no-files-found: error
   publish:
     needs: pack
+    if: inputs.verify_run_id == ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -65,17 +70,50 @@ jobs:
             echo '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
           fi
           npm publish ./mirolab-astroctl-*.tgz --access public --ignore-scripts --registry https://registry.npmjs.org/
-      - name: Check the registry artifact and installed command
+  verify:
+    needs: publish
+    if: >-
+      !cancelled() && github.repository == 'astroneer-cluster/astroctl' &&
+      github.ref == 'refs/heads/main' &&
+      (needs.publish.result == 'success' || inputs.verify_run_id != '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    env:
+      VERSION: ${{ inputs.version }}
+      RELEASE_RUN: ${{ inputs.verify_run_id || github.run_id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Confirm the source is a release from main
         env:
-          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$RELEASE_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_RUN" |
+            jq -e '.path == ".github/workflows/release.yml" and .head_branch == "main" and .event == "workflow_dispatch"'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release
+          github-token: ${{ github.token }}
+          run-id: ${{ env.RELEASE_RUN }}
+          path: ${{ runner.temp }}/release
+      - name: Check the registry artifact and installed command
         run: |
           set -euo pipefail
           ref="@mirolab/astroctl@$VERSION"
-          for i in {1..12}; do
-            npm view "$ref" dist.integrity > actual && break
-            sleep 5
-          done
-          test "$(cat actual)" = "sha512-$(openssl dgst -sha512 -binary ./mirolab-astroctl-*.tgz | openssl base64 -A)"
+          archive="$RUNNER_TEMP/release/mirolab-astroctl-$VERSION.tgz"
+          node tools/registry.mjs "$VERSION" "$archive"
           npm install --ignore-scripts --prefix "$RUNNER_TEMP/check" "$ref"
+          expected="sha512-$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)"
+          jq -e --arg expected "$expected" '.packages["node_modules/@mirolab/astroctl"].integrity == $expected' "$RUNNER_TEMP/check/package-lock.json"
           test "$("$RUNNER_TEMP/check/node_modules/.bin/astroctl" --version)" = "$VERSION"
           "$RUNNER_TEMP/check/node_modules/.bin/astroctl" cluster explain

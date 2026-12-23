@@ -20,6 +20,8 @@ Support staging approved Kustomize sources, explicit overlay preview, guarded in
 
 ## Verification
 
+The npm registry can acknowledge an upload before its metadata becomes public. Give registry visibility up to ten minutes. A dedicated read-only GitHub Actions job verifies the exact archive's SHA-512 integrity, the latest tag, clean installation and CLI execution. A maintainer can check a past main release artifact by run ID without packing again, submitting a version or granting publish credentials. Stop on a mismatched digest.
+
 Run Rust checks and route tests, TypeScript build and tests, verified local HTTPS and denied access, CLI smoke from a packed install, representative real Kustomize rendering, isolated Kubernetes checks where possible and guide/contract checks. Record distinct evidence for cluster exercises and npm publication. Review before merging dependencies and publish only the verified artifact using the GitHub Actions workflow on main with @mirolab authorization. [Release guide](release.md)
 
 ## Implementation checks
