@@ -4,6 +4,7 @@ Integrated documentation and K3s deployment configuration for the Astroneer serv
 
 | Document | Contents |
 | --- | --- |
+| [astroctl 운영 가이드](docs/astroctl.ko.md) | K3s 설치 후 점검, 네임스페이스와 포트, API 인증, 서버 운영 및 장애 진단 |
 | [Integrated PRD](docs/PRD.md) | Operational goals, service scope, and release criteria |
 | [Integrated SPEC](docs/SPEC.md) | Inter-service APIs, authentication, UDP routing, and PVC contracts |
 | [Compose installation guide](docs/dedicated-server.md) | Shared game builds, per-server projects, migration, backups and rollback under `~/.astroneer` |
@@ -11,18 +12,18 @@ Integrated documentation and K3s deployment configuration for the Astroneer serv
 | [Multi-Node Operations Design](docs/kubernetes-multinode.md) | Volume migration and node failure recovery |
 | [Development Plan](docs/astro-router-development-plan.md) | Rust service implementation order and validation |
 | [K3s Deployment Configuration](deploy/k3s/README.md) | Manifests and single-node and multi-node overlays |
-| [K3s Operations Script Plan](scripts/k3s/README.md) | Deployment, verification, backup, and restoration |
+| [K3s Operations Scripts](scripts/k3s/README.md) | Installation helpers, read-only checks and isolated test exercises |
 | [Development Guidelines](AGENTS.md) | Work scope and verification criteria for this repository |
 
 ## Workspace and Repository Boundaries
 
 The [orchestrator](https://github.com/astroneer-cluster/orchestrator) workspace checks out this repository alongside [`astro-checker/`](https://github.com/astroneer-cluster/astro-checker), [`astro-api/`](https://github.com/astroneer-cluster/astro-api), and [`astro-router/`](https://github.com/astroneer-cluster/astro-router). Each crate keeps its requirements and implementation contract in `docs/PRD.md` and `docs/SPEC.md`. The existing Compose templates are in the workspace's `servers/_template/` directory.
 
-The planned Git monorepo layout preserves the paths of the three Rust crates and `astroneeer-cluster/`, with the same ownership boundaries for service-specific and integrated documentation.
+The [astroctl repository](https://github.com/astroneer-cluster/astroctl) owns the TypeScript CLI, npm package and release workflow. This repository owns the approved K3s templates and the [management contract](docs/SPEC.md#shared-management-contract).
 
 ## Current Deployment Scope
 
-`astro-checker` runs with the existing Compose configuration. `astro-api` and `astro-router` are Rust project scaffolds. The K3s manifests provide the `astro-router` and `astro-servers` namespaces. Render both overlays locally to inspect the configuration.
+The base overlays supply `astro-router` and `astro-servers` namespaces and two stopped game workloads. Add [HTTPS management](deploy/k3s/README.md#https-management) for API discovery and reads. Choose the [single-controller lifecycle](deploy/k3s/README.md#single-controller-lifecycle) profile for game starts and stops. [UDP relay](deploy/k3s/base/relay/README.md) and [dynamic provisioning](docs/provisioning.md) have separate prerequisites. Render the base overlays locally to inspect storage and access controls.
 
 ```sh
 kubectl kustomize deploy/k3s/overlays/single-node

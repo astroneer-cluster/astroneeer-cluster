@@ -1,5 +1,7 @@
 # K3s Operations Scripts
 
+For day-to-day use, follow the [astroctl operator guide](../../docs/astroctl.ko.md). Use `astroctl cluster explain` for offline guidance, `astroctl cluster status --context "$TEST_CONTEXT"` for read-only Kubernetes inventory and `astroctl auth status` for a separate authenticated HTTPS check. Keep the isolated exercises below away from production. Several of them create resources or interrupt workloads.
+
 ## Initialize the installation home
 
 Run `python3 scripts/k3s/install.py` from the cluster checkout. The installer asks where to keep the Astroneer installation. Press Enter to use the hidden `~/.astroneer` directory. In an unattended run the installer defaults to the same location without a prompt.
@@ -79,16 +81,8 @@ python3 scripts/k3s/verify-registration.py --context "$TEST_CONTEXT"
 
 The script uses a unique name and operation ID for each run. The [sample request](fixtures/registration.json) uses synthetic values. The script verifies invalid identities and digests, immutable acceptance, status defaults and subresource isolation. Server-side dry runs exercise route prerequisites, completed startup, terminal failure and invalid endpoint details.
 
-## Planned cluster operations
+## Cluster operations and recovery
 
-The following scripts depend on the application manifests.
+Use `astroctl cluster install --source .` from a trusted cluster checkout to stage deployment files. The [installer](#initialize-the-installation-home) remains available for direct use. Review the [deployment prerequisites](../../deploy/k3s/README.md) and choose one site overlay. Use `astroctl cluster verify --context "$TEST_CONTEXT"` for read-only inspection. Check [live game progress](../../docs/live-worlds.md) and [external connections](../../deploy/k3s/base/relay/README.md#acceptance) separately.
 
-| File | Responsibility |
-| --- | --- |
-| `bootstrap.sh` | Check cluster prerequisites and storage readiness. |
-| `deploy.sh` | Validate and apply manifests for the selected context and overlay. |
-| `verify.sh` | Check API access boundaries, game readiness, and each server's PVC. |
-| `backup-worlds.sh` | Back up each server's `Astro/Saved` directory outside the cluster. |
-| `restore-worlds.sh` | Restore a selected backup to the server's PVC while its game server is stopped. |
-
-Pass the target context and server ID to the scripts. Preserve world data through command failures and application scale-down. Verify the target server and PVC before restoring.
+Before recovery, stop the selected game, verify server and claim identity, exclude any previous writer and preserve a current backup outside the cluster. Keep the checker database separate from game data. Test the restore in isolation and follow the [world storage procedure](../../docs/kubernetes-multinode.md#world-storage).
