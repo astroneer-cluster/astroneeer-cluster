@@ -1,0 +1,29 @@
+# Astroctl operator contract
+
+## Scope and ownership
+
+Start with an existing K3s cluster and an explicit kubectl context. Deliver the TypeScript command astroctl in @mirolab/astroctl. Use --home, ASTRONEER_HOME, then ~/.astroneer. Keep local configuration, trusted deployment assets, Kubernetes access and API credentials separate. Never package a site's manifests, credentials or worlds. Provide operator documentation in Korean with working examples.
+
+## API access
+
+Add GET /api/me to astro-api and the integrated management contract. Accept exactly the existing single Authorization Bearer credential. On success return 200 and only {"actor":"operator","cluster_permissions":["servers:create"],"servers":{"factory":"operate","second":"view"}}. Use [] when the actor lacks the configured create grant, irrespective of intake availability and {} for no grants. The map describes the caller's grants including preassignments. It does not imply registration, availability or readiness. No Kubernetes, checker or router request. Missing, duplicate or invalid credentials return the existing 401 challenge. Apply Cache-Control no-store to success and failure. Other routes and trust boundaries stay unchanged.
+
+astroctl auth login --url https://astro.example.test --token-file PATH [--ca PATH] probes /api/me with verified HTTPS before replacing a local profile. Store paths only. Read the current token at invocation, forbid HTTP, redirects and caller headers, bound requests and responses, never echo credentials. auth status and list revalidate, auth logout forgets the profile. Document token rotation, revocation and the need to upgrade older gateways. No kubeconfig is required for game management.
+
+Use existing routes for status, players, saves, create, start, stop, restart, game actions and operation lookup. Preserve idempotency keys on retry, report async IDs, poll with deadlines and distinguish authorization, not found, conflict and outage. Restart must await successful stop. Keep creation gated by deployment configuration and servers:create.
+
+## Cluster operations
+
+Provide cluster explain offline and cluster status, namespaces, ports, verify and doctor with --context NAME after K3s setup. Explain standard and Astroneer namespaces, every discovered namespace including unknown ones, Service to target mappings, protocol, exposure, NodePort, host ports, ingress, work, storage, health, and network isolation. Separate expected from observed, private from public, local readiness from external joins. Support --json. Surface RBAC gaps and empty installations, never enumerate Secret data or dump raw resources. Use read-only queries by default.
+
+Support staging approved Kustomize sources, explicit overlay preview, guarded initial installation, safe update planning and per-server safeguards. Preserve operator settings, replica intent and PVCs. Use create-only deployment after inspection of both namespaces. Allow version-conditional game image updates on one stopped static server. Cover lifecycle and reservation bootstrap, certificate issuance and Playit setup/status. For a stopped, retained CSI world with no active mounts, support a VolumeSnapshot and restoration to a separate new claim. Never replace the original claim, start a world automatically, or describe a snapshot as an off-cluster backup. Use reviewed existing helpers where necessary. Keep fault-injection suites isolated. No production deployment in this change.
+
+## Verification
+
+The npm registry can acknowledge an upload before its metadata becomes public. Give registry visibility up to ten minutes. A dedicated read-only GitHub Actions job verifies the exact archive's SHA-512 integrity, the latest tag, clean installation and CLI execution. A maintainer can check a past main release artifact by run ID without packing again, submitting a version or granting publish credentials. Stop on a mismatched digest.
+
+Run Rust checks and route tests, TypeScript build and tests, verified local HTTPS and denied access, CLI smoke from a packed install, representative real Kustomize rendering, isolated Kubernetes checks where possible and guide/contract checks. Record distinct evidence for cluster exercises and npm publication. Review before merging dependencies and publish only the verified artifact using the GitHub Actions workflow on main with @mirolab authorization. [Release guide](release.md)
+
+## Implementation checks
+
+[Command examples and prerequisites](guide.ko.md) · [Gateway contract](https://github.com/astroneer-cluster/astro-api/blob/main/docs/openapi.yaml) · [K3s contract](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/SPEC.md)
