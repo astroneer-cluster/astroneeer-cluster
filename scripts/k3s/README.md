@@ -21,7 +21,7 @@ The default `--ingress direct` keeps the existing deployment choices. To stage a
 
 Use a disposable checkout or staged installation for [cluster #49](../../docs/SPEC.md#isolated-rust-game-candidate). The renderer needs Bash, `jq` and `kubectl`. It runs `kubectl kustomize` followed by an empty `kubectl patch --local` to read the manifests as JSON without cluster access. On success it writes one Kubernetes `v1/List` to stdout. Run `bash scripts/k3s/tests/test-rust-candidate.sh` to compare both candidates with their original profiles.
 
-Set `GAME_DIGEST` to the verified `sha256:…` digest of `ghcr.io/astroneer-cluster/astro-game-server`. The [static registry](../../deploy/k3s/base/management/registry.json) uses documentation addresses for `factory` and `second`. For an isolated trial supply the two approved, distinct IPv4 endpoints there, both on UDP 8777.
+Set `GAME_DIGEST` to the verified `sha256:…` digest of `ghcr.io/astroneer-cluster/astroneer-game-server`. The [static registry](../../deploy/k3s/base/management/registry.json) uses documentation addresses for `factory` and `second`. For an isolated trial supply the two approved, distinct IPv4 endpoints there, both on UDP 8777.
 
 ```sh
 bash scripts/k3s/render-rust-candidate.sh single-node --digest "$GAME_DIGEST"
