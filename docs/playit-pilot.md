@@ -15,7 +15,7 @@ This optional static pilot covers one preallocated IPv4 UDP tunnel and an isolat
 Use an empty test home. The example uses a documentation address, a sample Playit port and a free IP in the default K3s Service range. Replace all three with approved site values. The installer validates address syntax and RFC 1918 origin addressing. Check the actual Service CIDR and availability separately.
 
 ```sh
-python3 scripts/k3s/install.py --home "$TEST_HOME" --ingress playit \
+astroctl cluster install --home "$TEST_HOME" --ingress playit \
   --public-ip 192.0.2.55 --public-port 35769 --origin-ip 10.43.0.77
 cd "$TEST_HOME/cluster"
 site=deploy/k3s/overlays/site
@@ -43,14 +43,14 @@ kubectl --context "$TEST_CONTEXT" apply -f deploy/k3s/base/namespaces.yaml
 kubectl --context "$TEST_CONTEXT" apply --dry-run=server -k "$site"
 ```
 
-For mock testing, use a separate copy of the rendered resources. Apply just the namespace policies, relay ServiceAccount, registry ConfigMap, relay Deployment and private Services. Keep the agent, real games and public ingress absent. Run labeled mock games on the named UDP ports from the rendered Pod templates. Each echoes its server ID, a colon and the payload. Run two Python test Pods in `astro-router`, one labeled `app.kubernetes.io/name=astro-game-ingress` and one labeled `app.kubernetes.io/name=playit-agent`, without credentials. Wait for relay and Service convergence. Check both routes before testing the restricted path.
+For mock testing, use a separate copy of the rendered resources. Apply just the namespace policies, relay ServiceAccount, registry ConfigMap, relay Deployment and private Services. Keep the agent, real games and public ingress absent. Run labeled mock games on the named UDP ports from the rendered Pod templates. Each echoes its server ID, a colon and the payload. Run two Node.js 24 test Pods with astroctl 0.2+ installed in `astro-router`, one labeled `app.kubernetes.io/name=astro-game-ingress` and one labeled `app.kubernetes.io/name=playit-agent`, without credentials. Wait for relay and Service convergence. Check both routes before testing the restricted path.
 
 ```sh
 kubectl --context "$TEST_CONTEXT" -n astro-servers get endpointslices
 kubectl --context "$TEST_CONTEXT" -n astro-router exec -i udp-test -- \
-  python - --factory-port 35769 < scripts/k3s/verify-relay.py
+  astroctl lab verify-relay --factory-port 35769
 kubectl --context "$TEST_CONTEXT" -n astro-router exec -i playit-test -- \
-  python - --factory-port 35769 --playit < scripts/k3s/verify-relay.py
+  astroctl lab verify-relay --factory-port 35769 --playit
 ```
 
 Require both IDs from the first probe, and a factory reply and second timeout from the Playit probe. Confirm the Playit source also cannot reach either game directly or connect to control TCP 8443 or checker management TCP 8444. Verify the same TCP targets are reachable from an authorized API-labeled test Pod. Remove mock Pods and their selectors before running real games.
@@ -61,7 +61,7 @@ Require both IDs from the first probe, and a factory reply and second timeout fr
 2. Follow the [Secret setup guide](../scripts/k3s/playit-secret.md) to supply the agent key using the hidden prompt or a protected file outside the installation and Git. The bootstrap preserves an existing Secret. Use an explicit rotation procedure for key changes and restart the Deployment. The pinned [daemon](https://github.com/playit-cloud/playit-agent/blob/v2.1.1/packages/playitd/src/daemon.rs) accepts a raw hexadecimal key file. The [image entrypoint](https://github.com/playit-cloud/playit-agent/blob/v2.1.1/docker/entrypoint.sh) would put the value in the process arguments, so the Deployment invokes the daemon directly.
 
    ```sh
-   python3 scripts/k3s/configure-playit-secret.py --context "$TEST_CONTEXT"
+   astroctl playit setup --apply --context "$TEST_CONTEXT"
    ```
 
 3. Prepare a dedicated test claim for `saved-factory-0` with a writable `world/Config/WindowsServer` directory. The installer sets `PUBLIC_IP` and `SERVER_PORT` on the second init container. Kubernetes expands these values into the updater arguments before startup. The updater sets `PublicIP` in `AstroServerSettings.ini` to the allocated public IPv4 and `[URL] Port=35769` in `Engine.ini` for the example. Existing INI files retain their permission modes. Confirm that the game and checker can read them and the updater can replace them with group 1000 before mounting an existing test world. Verify private join and RCON settings. The game copies a writable `/astrotux/launcher.toml` with `OverwritePublicIP=false` and `CheckNetwork=false` on every boot. Keep both StatefulSets stopped until storage and certificates are ready.

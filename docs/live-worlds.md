@@ -1,6 +1,6 @@
 # Two live worlds on isolated K3s
 
-Use [verify-live-worlds.py](../scripts/k3s/verify-live-worlds.py) to collect observations for [lifecycle and storage #4](https://github.com/astroneer-cluster/astroneeer-cluster/issues/4) and [live ingress #5](https://github.com/astroneer-cluster/astroneeer-cluster/issues/5). The script reads cluster resources, current game logs and the management API. It runs the router readiness CLI in control and `sha256sum` in the checker against its read-only game mount. It never submits actions, restarts workloads, edits storage or changes access rules. A zero exit covers only the observations collected. Keep both issues open until the separate live checks are recorded.
+Use [verify-live-worlds.ts](../cli/src/exercises/verify-live-worlds.ts) to collect observations for [lifecycle and storage #4](https://github.com/astroneer-cluster/astroneeer-cluster/issues/4) and [live ingress #5](https://github.com/astroneer-cluster/astroneeer-cluster/issues/5). The script reads cluster resources, current game logs and the management API. It runs the router readiness CLI in control and `sha256sum` in the checker against its read-only game mount. It never submits actions, restarts workloads, edits storage or changes access rules. A zero exit covers only the observations collected. Keep both issues open until the separate live checks are recorded.
 
 ## Prepare the isolated exercise
 
@@ -12,12 +12,12 @@ Use two dedicated test worlds on one node, one controller, Traefik, separate ret
 
 ## Capture each step
 
-Run from the cluster repository with Python 3.11+ and `kubectl` on Linux. Select world A for the lifecycle exercise and keep B running. Set `EVIDENCE` to an existing private directory. Define the following function once.
+Run from the cluster repository with astroctl 0.2+ and `kubectl` on Linux. Select world A for the lifecycle exercise and keep B running. Set `EVIDENCE` to an existing private directory. Define the following function once.
 
 ```sh
 umask 077
 observe_worlds() {
-  python3 scripts/k3s/verify-live-worlds.py \
+  astroctl lab verify-live-worlds \
     --context "$TEST_CONTEXT" --kube-system-uid "$TEST_CLUSTER_UID" \
     --host "$TEST_HOST" --ca "$TEST_PKI/ingress-ca.crt" \
     --operator "$TEST_PKI/operator.token" --viewer "$TEST_PKI/viewer.token" \

@@ -4,7 +4,7 @@
 
 ## 설치와 접속 대상 확인
 
-Node.js 22.14 이상을 사용합니다. `npm view @mirolab/astroctl version`으로 배포된 버전을 확인한 뒤 설치합니다. npm 게시는 [astroctl 저장소](https://github.com/astroneer-cluster/astroctl)의 GitHub Actions로만 진행합니다. 첫 배포 전에는 해당 저장소에서 검증한 패키지 파일을 `npm install -g ./mirolab-astroctl-0.1.0.tgz`처럼 설치합니다.
+Node.js 22.14 이상을 사용합니다. 0.2.0부터 배포 템플릿은 npm 패키지에 포함되며 [통합 저장소의 GitHub Actions](../.github/workflows/release.yml)에서만 게시합니다.
 
 ```sh
 npm install -g @mirolab/astroctl
@@ -51,10 +51,10 @@ kubectl --context "$CTX" -n astro-servers get networkpolicies
 
 ## 첫 배포 준비
 
-관리자는 검토한 이 저장소의 루트에서 배포 파일을 준비합니다. 설치 경로의 `cluster/`에 있는 사본에서 사이트에 맞게 이미지, 호스트명, 레지스트리와 라우팅 주소를 정합니다. 예시 주소와 `:local` 태그는 실제 배포 전에 교체하세요. 토큰, 개인 키, 백업은 소스 디렉터리 밖에 둡니다.
+관리자는 원하는 작업 폴더에서 내장 배포 파일을 준비합니다. 다른 사본을 검토한 경우에만 설치 명령에 명시적으로 --source PATH를 추가하세요. 설치 경로의 `cluster/`에 있는 사본에서 사이트에 맞게 이미지, 호스트명, 레지스트리와 라우팅 주소를 정합니다. 예시 주소와 `:local` 태그는 실제 배포 전에 교체하세요. 토큰, 개인 키, 백업은 소스 디렉터리 밖에 둡니다.
 
 ```sh
-astroctl cluster install --source .
+astroctl cluster install
 astroctl cluster deploy --overlay single-node-management --context "$CTX"
 ```
 

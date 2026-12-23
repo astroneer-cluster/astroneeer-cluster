@@ -6,10 +6,10 @@ Use a disposable single-node K3s cluster with the provisioning overlay and separ
 
 1. Record the source commits and image digests. Build the production release images for `astro-api`, `astro-router`, and `astro-checker`. For the mock-only site, build and import `scripts/k3s/provisioning-game` and pin the imported digest in the staged approved template. Keep the same init, Services, checker sidecar, listener ports, storage, and policy. The fixture loads its port and RCON settings from the PVC and replies to UDP with its world identity.
 2. Verify the cluster's `kube-system` UID and explicitly select its kubeconfig and context. Prepare the namespaces, schema, isolated TLS credentials, static routes, test origins, and scoped certificate issuer. Run the isolated server dry-run before applying the reviewed site. Use only prewired fixture slots in the allocation allowlist.
-3. Run two separate scenarios. Configure one approved free slot for `last-slot`, then use a fresh inventory in a disposable fixture with two approved free slots for `two-worlds`. Two API replicas should serve the management ingress. Give the operator cluster create permission. For the optional stop/restart verification, give it operate on the two chosen test IDs. Start a dedicated mock UDP probe Pod in `astro-router` allowed to reach the test origin ports and denied access to management listeners.
+3. Run two separate scenarios. Configure one approved free slot for `last-slot`, then use a fresh inventory in a disposable fixture with two approved free slots for `two-worlds`. Two API replicas should serve the management ingress. Give the operator cluster create permission. For the optional stop/restart verification, give it operate on the two chosen test IDs. Start a dedicated mock UDP probe Pod with Node.js 24 on PATH in `astro-router` allowed to reach the test origin ports and denied access to management listeners.
 
 ```sh
-python3 -B scripts/k3s/verify-provisioning.py \
+astroctl lab verify-provisioning \
   --kubeconfig "$TEST_KUBECONFIG" --context "$TEST_CONTEXT" \
   --kube-system-uid "$TEST_CLUSTER_UID" --host astro.example.test \
   --ca "$TEST_PKI/server-ca.crt" --operator "$TEST_PKI/operator.token" \
@@ -24,7 +24,7 @@ Collect the JSON summary on exit, deploy and rollout timestamps, and Kubernetes 
 
 ### Stage replacement and retained-claim failure
 
-Run `scripts/k3s/verify-provisioning-recovery.py` on a fresh mock fixture with two free slots and two authorized, unused `provisioning-*` server IDs. It uses the same ingress, context, cluster UID, token and UDP probe arguments as the two-world exercise. The test installs temporary admission gates scoped to the chosen registrations. The gates hold progress after a reservation, after resource preparation, before initial start, and after the Router operation ID has been recorded. At each gate it replaces all API Pods and verifies the same public receipt and durable Kubernetes identities. Use an API Deployment with at least two replicas.
+Run `astroctl lab verify-provisioning-recovery` on a fresh mock fixture with two free slots and two authorized, unused `provisioning-*` server IDs. It uses the same ingress, context, cluster UID, token and UDP probe arguments as the two-world exercise. The test installs temporary admission gates scoped to the chosen registrations. The gates hold progress after a reservation, after resource preparation, before initial start, and after the Router operation ID has been recorded. At each gate it replaces all API Pods and verifies the same public receipt and durable Kubernetes identities. Use an API Deployment with at least two replicas.
 
 The second registration reaches first start and binds its claim. The test temporarily invalidates the dedicated origin Service and requires a terminal `route_rejected` result with the same registration, slot, route revision, StatefulSet and bound PVC. It restores the Service and verifies the failure remains terminal after API replacement and same-key replay. Collect the JSON summary and leave the test claims available for inspection. Do not connect this fixture to external tunnels or reuse its inventory for production.
 
@@ -34,11 +34,11 @@ Use the [response gate](initial-start-recovery.md) for a committed first start w
 
 ### Admission denial and an existing foreign claim
 
-Use [verify-provisioning-failures.py](../scripts/k3s/verify-provisioning-failures.py) with a disposable `k3d-astroneer-provisioning-*` context, a seeded legacy `factory` ID and two unused operator-managed IDs. Reserve two free slots and keep other allocators idle. Use the same credentials as above. The operator needs create and per-server operate grants. The viewer must have neither grant for these IDs.
+Use [verify-provisioning-failures.ts](../cli/src/exercises/verify-provisioning-failures.ts) with a disposable `k3d-astroneer-provisioning-*` context, a seeded legacy `factory` ID and two unused operator-managed IDs. Reserve two free slots and keep other allocators idle. Use the same credentials as above. The operator needs create and per-server operate grants. The viewer must have neither grant for these IDs.
 
 ```sh
 for scenario in deny foreign-pvc; do
-  python3 -B scripts/k3s/verify-provisioning-failures.py \
+  astroctl lab verify-provisioning-failures \
     --kubeconfig "$TEST_KUBECONFIG" --context "$TEST_CONTEXT" \
     --kube-system-uid "$TEST_CLUSTER_UID" --host astro.example.test \
     --ca "$TEST_PKI/server-ca.crt" --operator "$TEST_PKI/operator.token" \

@@ -1,6 +1,15 @@
 # astroneeer-cluster
 
-Integrated documentation and K3s deployment configuration for the Astroneer server operations system.
+Install the [astroctl CLI](cli/README.md) on Node.js 22.14 or newer. The npm package includes the K3s configuration for the same version.
+
+~~~sh
+npm install -g @mirolab/astroctl
+astroctl init
+astroctl cluster explain
+astroctl cluster install
+~~~
+
+Installation stages local files under ~/.astroneer/cluster and preserves existing settings. Choose an explicit context for live operations. See the [Korean guide](docs/astroctl.ko.md), [CLI contract](cli/docs/SPEC.md) and [Actions release procedure](cli/docs/release.md).
 
 | Document | Contents |
 | --- | --- |
@@ -19,7 +28,7 @@ Integrated documentation and K3s deployment configuration for the Astroneer serv
 
 The [orchestrator](https://github.com/astroneer-cluster/orchestrator) workspace checks out this repository alongside [`astro-checker/`](https://github.com/astroneer-cluster/astro-checker), [`astro-api/`](https://github.com/astroneer-cluster/astro-api), and [`astro-router/`](https://github.com/astroneer-cluster/astro-router). Each crate keeps its requirements and implementation contract in `docs/PRD.md` and `docs/SPEC.md`. The existing Compose templates are in the workspace's `servers/_template/` directory.
 
-The [astroctl repository](https://github.com/astroneer-cluster/astroctl) owns the TypeScript CLI, npm package and release workflow. This repository owns the approved K3s templates and the [management contract](docs/SPEC.md#shared-management-contract).
+This repository owns the CLI, packaged templates, [management contract](docs/SPEC.md#shared-management-contract) and K3s exercises. Use the [issue tracker](https://github.com/astroneer-cluster/astroneeer-cluster/issues) for changes to any of these.
 
 ## Current Deployment Scope
 
