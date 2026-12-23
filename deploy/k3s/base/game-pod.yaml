@@ -64,7 +64,7 @@ spec:
           lifecycle:
             preStop:
               exec:
-                command: ["/opt/astro-stop/deno","run","--no-config","--no-lock","--cached-only","--no-prompt","--allow-read=/proc","--allow-ffi","/etc/astro-stop/stop-game.ts"]
+                command: ["/opt/astro-stop/deno","run","--no-config","--no-lock","--cached-only","--no-prompt","--allow-all","/etc/astro-stop/stop-game.ts"]
           ports:
             - name: game
               containerPort: 8777

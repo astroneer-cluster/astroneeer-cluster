@@ -171,8 +171,7 @@
                         "--no-lock",
                         "--cached-only",
                         "--no-prompt",
-                        "--allow-read=/proc",
-                        "--allow-ffi",
+                        "--allow-all",
                         "/etc/astro-stop/stop-game.ts"
                       ]
                     }
