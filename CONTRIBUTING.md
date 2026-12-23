@@ -10,15 +10,16 @@ Create a short-lived branch from current `main`. Keep each change focused. Start
 
 ## Verify locally
 
-For documentation changes, check links and examples. For CLI changes on a checkout containing `package.json` and `package-lock.json`, use the Node.js version specified by `engines` and run these commands from the repository root.
+For documentation changes, check links and examples. For CLI changes on a checkout containing `package.json` and `package-lock.json`, use Node.js 22.14 or newer with npm. Make sure `openssl` is on your PATH so the HTTPS tests can create a temporary certificate. Run these commands from the repository root.
 
 ```sh
 npm ci
-npm run build
 npm test
+npm pack --ignore-scripts
+npm run smoke
 ```
 
-For packaging changes, inspect the file list with `npm pack --dry-run` and test a local installation of the tarball. Use a temporary home, synthetic tokens and a test HTTPS endpoint. For cluster checks, select an isolated Kubernetes context and use disposable volumes. Keep credentials, kubeconfigs, site manifests and world data out of logs, commits and packages.
+The tests build the CLI. The smoke check installs the tarball in a temporary directory. For packaging changes, inspect the file list and confirm that the archive includes `LICENSE`. Use a temporary home, synthetic tokens and a test HTTPS endpoint. For cluster checks, select an isolated Kubernetes context and use disposable volumes. Keep credentials, kubeconfigs, site manifests and world data out of logs, commits and packages.
 
 ## Submit a pull request
 
