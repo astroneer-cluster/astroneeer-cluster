@@ -18,6 +18,10 @@ Provide cluster explain offline and cluster status, namespaces, ports, verify an
 
 Support staging approved Kustomize sources, explicit overlay preview, guarded initial installation, safe update planning and per-server safeguards. Preserve operator settings, replica intent and PVCs. Use create-only deployment after inspection of both namespaces. Allow version-conditional game image updates on one stopped static server. Cover lifecycle and reservation bootstrap, certificate issuance and Playit setup/status. For a stopped, retained CSI world with no active mounts, support a VolumeSnapshot and restoration to a separate new claim. Never replace the original claim, start a world automatically, or describe a snapshot as an off-cluster backup. Use built-in TypeScript commands for Playit, reservations and certificate issuance. Stage the packaged assets by default without a Git download. Use explicit --source only for reviewed checkouts. Document lab prerequisites and require a disposable test cluster for fault scenarios. Keep fault-injection suites isolated. No production deployment in this change.
 
+## Release acceptance
+
+The release skill supports a notes-only draft, a stable version release and recovery after a partial publication. Track reviewed notes in cli/releases and preserve the publication SHA across verification retries. A complete release includes the verified npm package and a matching astroctl-vX.Y.Z GitHub Release. Keep deployment separate.
+
 ## Verification
 
 The npm registry can acknowledge an upload before its metadata becomes public. Give registry visibility up to ten minutes. A dedicated read-only GitHub Actions job verifies the exact archive's SHA-512 integrity, the latest tag, clean installation and CLI execution. A maintainer can check a past main release artifact by run ID without packing again, submitting a version or granting publish credentials. Stop on a mismatched digest.

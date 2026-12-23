@@ -1,0 +1,4 @@
+interface:
+  display_name: "Astroctl Release"
+  short_description: "astroctl 버전 관리, GitHub Actions npm 배포와 한국어 릴리스 노트 작성"
+  default_prompt: "Use $astroctl-release to prepare and publish the next astroctl version with Korean release notes."

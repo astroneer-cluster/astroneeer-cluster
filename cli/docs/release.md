@@ -8,6 +8,12 @@ Only [release.yml](../../.github/workflows/release.yml) publishes. The workflow 
 4. After bootstrap, configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for organization astroneer-cluster, repository astroneeer-cluster, workflow release.yml, no environment, direct publish allowed. Retire the bootstrap token and remove its secret. The repository is private, so automatic public provenance is unavailable.
 5. Record the workflow, SHA, version and registry verification in the release issue. If publishing succeeded but a later check failed, inspect the registry version and integrity before considering another release. Never reuse a published version.
 
+## Release notes and recovery
+
+Use [the release skill](../../.agents/skills/astroctl-release/SKILL.md) from the unified checkout. Include the Korean operator notes under `cli/releases/X.Y.Z.md` in the reviewed version PR. See [0.2.0](../releases/0.2.0.md) for the first unified release.
+
+Once verification passes, publish the reviewed notes as a GitHub Release tagged `astroctl-vX.Y.Z` at the original publishing workflow’s full head SHA. A later verification-only run can target newer main. Verify both destinations before closing the tracking issue. Preserve existing tags, and resume incomplete notes or verification without uploading the package again.
+
 ## Delayed registry visibility
 
 npm may accept a package before the public metadata and archive are available. Verification waits up to ten minutes. If the verify job alone fails, rerun that job. For a previous run where publishing and installation were combined, dispatch **Publish astroctl** with the same version and the original numeric `verify_run_id`. Both pack and publish are skipped. Verification requires the original release artifact. A placeholder tag alone does not establish that a maintainer must approve the upload.
