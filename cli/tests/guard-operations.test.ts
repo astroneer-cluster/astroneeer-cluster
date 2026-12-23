@@ -149,3 +149,16 @@ it('creates one CA-signed checker identity, verifies it on retry and refuses sta
     rmSync(home, { recursive: true, force: true })
   }
 })
+it('rejects an explicit null service port before writing reservation state', () => {
+  const { home, opts, run, writes } = setup()
+  try {
+    const invalid = JSON.parse(readFileSync(opts.registry, 'utf8'))
+    invalid.servers[0].game_service_port = null
+    const registry = join(home, 'bad-registry.json')
+    writeFileSync(registry, JSON.stringify(invalid))
+    expect(() => reservations(home, { ...opts, registry, apply: true }, run)).toThrow()
+    expect(writes).toHaveLength(0)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})

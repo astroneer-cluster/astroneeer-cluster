@@ -176,7 +176,7 @@ export function merge(current: Resource | null, desired: Resource, registry: Res
       s &&
         entry.endpoint === s.ipv4 + ':' + s.port &&
         entry.listener_port === s.listenerPort &&
-        (entry.game_service_port ?? 8777) === s.gameServicePort,
+        (Object.hasOwn(entry, 'game_service_port') ? entry.game_service_port : 8777) === s.gameServicePort,
     )
     legacy.delete(entry.server_id)
   }
