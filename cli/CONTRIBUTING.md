@@ -4,7 +4,7 @@ This repository contains the TypeScript command-line client for Astroneer manage
 
 ## Propose a change
 
-Agree on the expected behavior and acceptance criteria, then open or update an [astroctl issue](https://github.com/astroneer-cluster/astroctl/issues). For a bug, include the CLI and Node.js versions, a sanitized command, the exit status and the expected and actual output. Coordinate API or deployment changes through an [orchestrator issue](https://github.com/astroneer-cluster/orchestrator/issues) and update the affected specifications first.
+Agree on the expected behavior and acceptance criteria, then open or update an [astroctl issue](https://github.com/astroneer-cluster/astroneeer-cluster/issues). For a bug, include the CLI and Node.js versions, a sanitized command, the exit status and the expected and actual output. Coordinate API or deployment changes through an [orchestrator issue](https://github.com/astroneer-cluster/orchestrator/issues) and update the affected specifications first.
 
 Create a short-lived branch from current `main`. Keep each change focused. Start behavior changes with a failing test and update the operator guide when commands or output change.
 

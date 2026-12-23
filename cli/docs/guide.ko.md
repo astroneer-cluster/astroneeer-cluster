@@ -4,7 +4,7 @@
 
 ## 시작하기
 
-Node.js 22.14 이상에서 배포된 버전을 설치합니다. 첫 게시 전에는 GitHub Actions의 CLI checks에서 받은 astroctl 아티팩트의 압축을 풀고 `npm install -g ./mirolab-astroctl-0.1.0.tgz`로 설치합니다.
+Node.js 22.14 이상과 @mirolab/astroctl 0.2.0 이상을 사용하세요.
 
 ```sh
 npm install -g @mirolab/astroctl
@@ -52,11 +52,11 @@ Service의 port와 대상 targetPort를 구분하세요. 이름으로 된 대상
 ## 배포와 유지보수
 
 ```sh
-astroctl cluster install --source ./astroneeer-cluster
+astroctl cluster install
 astroctl cluster deploy --context "$CTX" --overlay single-node-lifecycle
 ```
 
-`install`은 신뢰하는 저장소의 배포 파일을 홈 아래 cluster에 준비합니다. 기존 사본을 덮어쓰지 않습니다. 경로를 생략하면 Git과 GitHub SSH 읽기 권한으로 조직 저장소의 main을 가져옵니다. 사이트 설정, 백업과 자격 증명은 소스 트리 밖에 두세요. 기본 single-node는 관리 API가 없습니다. single-node-management는 API 조회, single-node-lifecycle은 시작·중지, single-node-lifecycle-relay는 내부 UDP 전달까지 포함합니다.
+`install`은 패키지에 포함된 배포 파일을 홈 아래 cluster에 준비합니다. 기존 사본을 덮어쓰지 않습니다. Git이나 GitHub 접근 권한 없이 설치할 수 있습니다. 특정 커밋을 검토한 경우에는 --source PATH로 해당 사본을 선택할 수 있습니다. 사이트 설정, 백업과 자격 증명은 소스 트리 밖에 두세요. 기본 single-node는 관리 API가 없습니다. single-node-management는 API 조회, single-node-lifecycle은 시작·중지, single-node-lifecycle-relay는 내부 UDP 전달까지 포함합니다.
 
 복사한 deploy/k3s/README.md를 따라 승인된 이미지와 실제 주소, 스토리지, 인증서, API 토큰 및 네트워크 정책을 준비하세요. 초기 배포 예시는 복제본 0을 사용합니다. 미리보기는 로컬 렌더링과 대상 리소스 이름을 확인하며 클러스터의 승인 여부를 보장하지 않습니다. 전용 신규 환경에서만 배포 명령에 `--apply`를 추가합니다. 생성은 원자적이지 않습니다. 실패하면 기존 리소스를 확인한 뒤 복구하세요. 프로비저닝 오버레이의 직접 적용은 차단됩니다.
 
@@ -71,10 +71,10 @@ astroctl playit setup --context "$CTX" --secret-file /secure/playit
 
 bootstrap은 기본 정적 registry.json을 기준으로 기존 상태를 유지하면서 누락된 상태만 생성합니다. 변경은 `--apply`가 필요합니다. 등록이 다르면 사이트 레지스트리와 일치시키세요. upgrade는 정적 게임 한 대를 중지하고 백업한 뒤 호환되는 동일 런타임의 다이제스트 고정 이미지를 지정합니다. Pod 템플릿 마이그레이션은 별도 절차가 필요합니다. 이전 이미지도 기록하세요. Playit 상태 확인은 해당 Secret 존재 여부만 봅니다. 키는 개인 파일에 16진수로 보관하세요. setup은 새 Secret만 생성합니다.
 
-다음 고급 절차는 검토한 설치 트리의 Python 3.11+ 도우미를 사용합니다. 발급에는 cryptography 41+와 별도 발급자 kubeconfig가 필요합니다. 예약 변경 전에 쓰기 주체를 중지하고 docs/provisioning.md의 선행 절차를 완료하세요. 인증서 발급은 대기 중인 등록에 대해 한 번 실행합니다.
+아래 절차는 CLI에 내장되어 있습니다. 인증서 발급에는 OpenSSL 3 이상과 별도 발급자 kubeconfig가 필요합니다. 예약 변경 전에 쓰기 주체를 중지하고 docs/provisioning.md의 선행 절차를 완료하세요. 인증서 발급은 대기 중인 등록에 대해 한 번 실행합니다.
 
 ```sh
-astroctl cluster install --source ./astroneeer-cluster --home ~/.astroneer-playit --public-ip "$PUBLIC_IP" --public-port "$PUBLIC_PORT" --origin-ip "$ORIGIN_IP"
+astroctl cluster install --home ~/.astroneer-playit --public-ip "$PUBLIC_IP" --public-port "$PUBLIC_PORT" --origin-ip "$ORIGIN_IP"
 astroctl cluster reservations --context "$CTX" --inventory "$INVENTORY" --registry "$REGISTRY"
 astroctl certificate issue --context "$ISSUER_CONTEXT" --ca "$CA" --key "$SIGNING_KEY_FILE" --client-ca "$CLIENT_CA" --apply
 ```

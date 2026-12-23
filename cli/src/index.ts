@@ -1,12 +1,14 @@
 #!/usr/bin/env node
+import { lab, exercises } from './lab.js'
 import { Command, InvalidArgumentError, Option } from 'commander'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { connect, login, logout, type Options } from './api.js'
 import { failed } from './contract.js'
-import { bootstrap, deploy, install, issue, playit, reservations, upgrade } from './deploy.js'
+import { bootstrap, deploy, install, playit, upgrade } from './deploy.js'
 import { inventory } from './inventory/index.js'
+import { issue, reservations } from './provisioning.js'
 import { storage } from './storage.js'
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
@@ -56,7 +58,7 @@ cli
     const steps = [
       'astroctl cluster explain',
       'astroctl doctor --context NAME',
-      'astroctl cluster install --source PATH',
+      'astroctl cluster install',
       'astroctl auth login --url https://HOST --token-file PATH',
     ]
     const guide = join(path, 'README.txt')
@@ -179,7 +181,8 @@ for (const [mode, label] of Object.entries({
 }
 cluster
   .command('install')
-  .description('배포 파일을 로컬에 준비. 원본 경로 생략 시 GitHub SSH 읽기 권한 필요')
+  .description('내장 배포 파일을 로컬에 준비')
+  .addOption(new Option('--ingress <type>').choices(['direct', 'playit']))
   .option('--source <dir>', '검토된 astroneeer-cluster 체크아웃')
   .option('--public-ip <ip>', 'Playit IPv4')
   .option('--public-port <port>', 'Playit UDP 포트')
@@ -206,14 +209,16 @@ apply(cli.command('certificate').description('체커 인증서 관리').command(
   .requiredOption('--ca <path>')
   .requiredOption('--key <path>')
   .requiredOption('--client-ca <path>')
-  .action((o) => print(issue(home(), o)))
+  .option('--watch', '신규 등록 대기')
+  .option('--impersonate-issuer', '인증서 발급자 계정으로 실행')
+  .action(async (o) => print(await issue(home(), o)))
 const tunnel = cli.command('playit').description('Playit 터널 Secret 관리')
 target(tunnel.command('status'))
   .description('Secret 존재 여부 확인')
   .action((o) => print(playit(o)))
 apply(tunnel.command('setup'))
   .description('기존 Secret을 유지하며 설정')
-  .requiredOption('--secret-file <path>')
+  .option('--secret-file <path>', '생략하면 적용 시 터미널에서 비공개 입력')
   .action((o) => print(playit(o)))
 apply(cli.command('backup <server>'))
   .description('중지된 서버의 CSI 스냅샷 생성')
@@ -226,8 +231,17 @@ apply(cli.command('restore <server>'))
   .requiredOption('--claim <name>')
   .action(async (s, o) => print(await storage('restore', s, o)))
 
+cli
+  .command('lab')
+  .description('격리 테스트 클러스터 전용 검증 도구')
+  .addHelpText('after', '\n' + exercises.join('\n'))
+  .action(function () {
+    this.help()
+  })
 try {
-  await cli.parseAsync()
+  if (process.argv[2] === 'lab' && process.argv[3] && !process.argv[3].startsWith('-'))
+    await lab(process.argv[3], process.argv.slice(4))
+  else await cli.parseAsync()
 } catch (error) {
   const message =
     error instanceof Error && error.constructor === Error && !('code' in error)

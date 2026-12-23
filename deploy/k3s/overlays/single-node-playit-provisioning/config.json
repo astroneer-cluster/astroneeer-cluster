@@ -41,7 +41,7 @@
     }
   ],
   "provisioning": {
-    "template_revision": "playit-v2-2",
+    "template_revision": "playit-v2-3",
     "allow_new_registrations": false,
     "reserve_endpoints": false,
     "playit_slots": [],

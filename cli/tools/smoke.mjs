@@ -13,10 +13,23 @@ try {
   const plan = JSON.parse(npm('pack', archive, '--dry-run', '--json', '--ignore-scripts'))[0]
   assert.equal(plan.name, '@mirolab/astroctl')
   assert.equal(plan.version, pkg.version)
-  for (const required of ['LICENSE', 'README.md', 'docs/guide.ko.md', 'dist/index.js'])
+  for (const required of ['LICENSE', 'README.md', 'cli/docs/guide.ko.md', 'dist/index.js'])
     assert.ok(plan.files.some((item) => item.path === required))
-  for (const { path } of plan.files)
-    assert.match(path, /^(dist\/[a-z0-9_/-]+\.js|README\.md|LICENSE|package\.json|docs\/guide\.ko\.md)$/i)
+  const assets = JSON.parse(readFileSync('cli/assets.json', 'utf8')).map((name) => 'bundle/' + name)
+  assert.deepEqual(
+    plan.files
+      .map((f) => f.path)
+      .filter((p) => p.startsWith('bundle/'))
+      .sort(),
+    assets.sort(),
+  )
+  for (const { path } of plan.files) {
+    if (assets.includes(path)) continue
+    assert.match(
+      path,
+      /^(dist\/[a-z0-9_/-]+\.js|README\.md|LICENSE|package\.json|cli\/docs\/guide\.ko\.md)$/i,
+    )
+  }
   npm('install', '--no-fund', '--no-audit', '--ignore-scripts', '--prefix', tmp, archive)
   const binary =
     process.platform === 'win32'
@@ -31,6 +44,9 @@ try {
   assert.equal(run('--version'), pkg.version)
   assert.equal(JSON.parse(run('cluster', 'explain', '--json')).source, 'guide')
   assert.equal(JSON.parse(run('init', '--json')).home, join(tmp, 'home'))
+  assert.equal(JSON.parse(run('cluster', 'install', '--json')).created, true)
+  assert.equal(JSON.parse(run('cluster', 'install', '--json')).created, false)
+  assert.match(run('lab', 'verify-management', '--help'), /--operator/)
   assert.match(run('auth', 'login', '--help'), /--token-file/)
   console.log(
     `Verified ${plan.name}@${plan.version} · ${plan.files.length} packaged files · ${plan.integrity}`,

@@ -1,11 +1,11 @@
 # Publishing @mirolab/astroctl
 
-Only [release.yml](../.github/workflows/release.yml) publishes. The workflow runs on GitHub-hosted runners from main. Changes to pull requests, merges and tags alone never publish a package.
+Only [release.yml](../../.github/workflows/release.yml) publishes. The workflow runs on GitHub-hosted runners from main. Changes to pull requests, merges and tags alone never publish a package.
 
-1. Merge a reviewed version change and lockfile. Wait for both CLI checks. Read the exact package manifest and the tarball allowlist in [the smoke test](../tools/smoke.mjs). The only runtime files are compiled JavaScript, package metadata and public documentation.
+1. Merge a reviewed version change and lockfile. Wait for both CLI checks. Read the exact package manifest and the tarball allowlist in [the smoke test](../tools/smoke.mjs). The archive contains compiled JavaScript and the [approved K3s assets](../assets.json). Exclude local settings, deployment credentials and saved data.
 2. For the first release, configure the repository Actions secret NPM_TOKEN with a short-lived npm credential scoped to publish under @mirolab. Keep credentials out of commands, source, logs and PRs. If trusted publishing is already configured, omit the secret.
 3. Run **Publish astroctl** from main with the exact version. Leave `verify_run_id` empty for a new publication. The build job checks package identity, runs tests, packs once, installs into an empty directory and checks the command. The publish job uses just that artifact. A separate job with read permissions checks the latest tag, compares the metadata and downloaded tarball with the original SHA-512 digest, installs the exact version and exercises the command.
-4. After bootstrap, configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for organization astroneer-cluster, repository astroctl, workflow release.yml, no environment, direct publish allowed. Retire the bootstrap token and remove its secret. The repository is private, so automatic public provenance is unavailable.
+4. After bootstrap, configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for organization astroneer-cluster, repository astroneeer-cluster, workflow release.yml, no environment, direct publish allowed. Retire the bootstrap token and remove its secret. The repository is private, so automatic public provenance is unavailable.
 5. Record the workflow, SHA, version and registry verification in the release issue. If publishing succeeded but a later check failed, inspect the registry version and integrity before considering another release. Never reuse a published version.
 
 ## Delayed registry visibility

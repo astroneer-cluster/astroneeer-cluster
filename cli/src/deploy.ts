@@ -6,12 +6,14 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readSync,
   realpathSync,
   renameSync,
   rmSync,
 } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
-import { tmpdir } from 'node:os'
+import { assets } from './assets.js'
+import { prepareSite, checkSite, chooseSite, type InstallOptions } from './site.js'
 import { parseAllDocuments } from 'yaml'
 import { serverId } from './contract.js'
 import { privateFile } from './profile.js'
@@ -48,7 +50,7 @@ function client(opts: Target, run: Run) {
 const deployRoot = 'deploy/k3s'
 const required = [
   'docs/SPEC.md',
-  'scripts/k3s/install.py',
+  'deploy/k3s/base/management/registry.json',
   deployRoot + '/overlays/single-node/kustomization.yaml',
 ]
 function checkBundle(path: string) {
@@ -62,11 +64,14 @@ function checkBundle(path: string) {
 function bundle(home: string) {
   return checkBundle(join(home, 'cluster'))
 }
-export function stage(home: string, source: string) {
+export function stage(home: string, source: string, site?: ReturnType<typeof chooseSite>) {
   const root = realpathSync(checkBundle(resolve(source)))
   mkdirSync(home, { recursive: true, mode: 0o700 })
   const target = join(home, 'cluster')
-  if (existsSync(target)) return { path: bundle(home), created: false }
+  if (lstatSync(target, { throwIfNoEntry: false })) {
+    checkSite(bundle(home), site)
+    return { path: target, created: false }
+  }
   const tmp = mkdtempSync(join(home, '.staging-'))
   try {
     for (const sub of ['docs', 'scripts/k3s', deployRoot]) {
@@ -85,6 +90,7 @@ export function stage(home: string, source: string) {
         },
       })
     }
+    if (site) prepareSite(tmp, site)
     checkBundle(tmp)
     renameSync(tmp, target)
     return { path: target, created: true }
@@ -92,81 +98,13 @@ export function stage(home: string, source: string) {
     rmSync(tmp, { recursive: true, force: true })
   }
 }
-export function install(
-  home: string,
-  opts: { source?: string; publicIp?: string; publicPort?: string; originIp?: string },
-) {
-  const dir = opts.source ? undefined : mkdtempSync(join(tmpdir(), 'astroctl-'))
-  try {
-    const root = opts.source ? resolve(opts.source) : join(dir!, 'cluster')
-    if (dir)
-      command('git', [
-        'clone',
-        '--quiet',
-        '--depth=1',
-        '--branch',
-        'main',
-        'git@github.com:astroneer-cluster/astroneeer-cluster.git',
-        root,
-      ])
-    if (opts.publicIp || opts.publicPort || opts.originIp) {
-      if (!opts.publicIp || !opts.publicPort || !opts.originIp)
-        throw Error('Playit 설치에 --public-ip, --public-port, --origin-ip가 필요합니다.')
-      helper(checkBundle(root), 'install', [
-        '--home',
-        home,
-        '--ingress',
-        'playit',
-        '--public-ip',
-        opts.publicIp,
-        '--public-port',
-        opts.publicPort,
-        '--origin-ip',
-        opts.originIp,
-      ])
-      return { path: bundle(home), ingress: 'playit' }
-    }
-    return stage(home, root)
-  } finally {
-    if (dir) rmSync(dir, { force: true, recursive: true })
-  }
+export function install(home: string, opts: InstallOptions) {
+  const site = chooseSite(opts)
+  const result = stage(home, opts.source ?? assets, site)
+  return site
+    ? { ...result, ingress: 'playit', site: join(result.path, deployRoot, 'overlays/site') }
+    : result
 }
-function helper(root: string, name: string, args: string[]) {
-  return command(process.platform === 'win32' ? 'python' : 'python3', [
-    '-I',
-    '-B',
-    join(root, 'scripts/k3s', name + '.py'),
-    ...args,
-  ])
-}
-export function reservations(home: string, opts: Target & { inventory: string; registry: string }) {
-  const args = [
-    '--context',
-    context(opts.context),
-    '--registry',
-    resolve(opts.registry),
-    '--inventory',
-    resolve(opts.inventory),
-  ]
-  if (opts.apply) args.push('--apply')
-  return { applied: !!opts.apply, result: helper(bundle(home), 'bootstrap-reservations', args).trim() }
-}
-export function issue(home: string, opts: Target & { ca: string; key: string; clientCa: string }) {
-  if (!opts.apply) throw Error('인증서 발급에는 전용 kubeconfig와 --apply가 필요합니다.')
-  return {
-    result: helper(bundle(home), 'issue-checker', [
-      '--context',
-      context(opts.context),
-      '--ca',
-      resolve(opts.ca),
-      '--key',
-      resolve(opts.key),
-      '--client-ca',
-      resolve(opts.clientCa),
-    ]).trim(),
-  }
-}
-
 function retained(spec: any) {
   const policy = spec?.persistentVolumeClaimRetentionPolicy
   if (spec?.replicas !== 0 || policy?.whenDeleted !== 'Retain' || policy?.whenScaled !== 'Retain')
@@ -260,22 +198,55 @@ export function upgrade(server: string, opts: Target & { image: string }, run: R
   }
 }
 
-export function playit(opts: Target & { secretFile?: string }, run: Run = kubectl) {
+function terminalKey() {
+  const input = process.stdin
+  if (!input.isTTY || !process.stderr.isTTY) throw Error('터미널 또는 --secret-file이 필요합니다.')
+  const raw = input.isRaw
+  const byte = Buffer.alloc(1)
+  let text = ''
+  process.stderr.write('Playit agent key: ')
+  input.setRawMode(true)
+  try {
+    while (text.length <= 1024 && readSync(input.fd, byte, 0, 1, null) === 1) {
+      if (byte[0] === 13 || byte[0] === 10) return text
+      if (byte[0] === 3 || byte[0] === 4) break
+      if (byte[0] === 8 || byte[0] === 127) text = text.slice(0, -1)
+      else text += String.fromCharCode(byte[0])
+    }
+    throw Error('키 입력이 취소되었거나 너무 깁니다.')
+  } finally {
+    input.setRawMode(raw)
+    process.stderr.write('\n')
+  }
+}
+export function playit(
+  opts: Target & { secretFile?: string },
+  run: Run = kubectl,
+  prompt: () => string = terminalKey,
+) {
   const k = client(opts, run)
   const args = ['-n', 'astro-router']
   const exists = k([...args, 'get', 'secret/playit-agent', '--ignore-not-found', '-o', 'name']).trim()
   if (exists && exists !== 'secret/playit-agent') throw Error('Playit Secret 식별 오류')
   if (exists || !opts.apply) return { context: opts.context, configured: !!exists, created: false }
-  if (!opts.secretFile) throw Error('Playit 키 파일이 필요합니다.')
-  const secret = privateFile(opts.secretFile, 1024).trim()
+  const secret = (opts.secretFile ? privateFile(opts.secretFile, 1024) : prompt()).trim()
   if (!/^(?:[\da-fA-F]{2})+$/.test(secret)) throw Error('Playit 키는 16진수여야 합니다.')
-  k([...args, 'create', '-f', '-'], {
-    apiVersion: 'v1',
-    kind: 'Secret',
-    metadata: { name: 'playit-agent', namespace: 'astro-router' },
-    type: 'Opaque',
-    stringData: { 'secret-key': secret },
-  })
+  try {
+    k([...args, 'create', '-f', '-'], {
+      apiVersion: 'v1',
+      kind: 'Secret',
+      metadata: { name: 'playit-agent', namespace: 'astro-router' },
+      type: 'Opaque',
+      stringData: { 'secret-key': secret },
+    })
+  } catch (error) {
+    if (
+      k([...args, 'get', 'secret/playit-agent', '--ignore-not-found', '-o', 'name']).trim() !==
+      'secret/playit-agent'
+    )
+      throw error
+    return { context: opts.context, configured: true, created: false }
+  }
   return { context: opts.context, configured: true, created: true }
 }
 export function bootstrap(home: string, opts: Target, run: Run = kubectl) {

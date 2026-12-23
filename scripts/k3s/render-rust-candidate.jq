@@ -18,14 +18,15 @@ def configure_world($ip):
     | if ($games | length) != 1
          or ($games[0] | has("command") or has("args"))
          or $games[0].ports != [{name:"game", containerPort:8777, protocol:"UDP"}]
-         or [.initContainers[].name] != ["initialize-storage"]
+         or [.initContainers[].name] != ["initialize-storage","stage-stop"]
       then error("expected the static game on UDP 8777 with image defaults") else . end
-    | del(.volumes[] | select(.name == "game-stop"))
+    | del(.initContainers[] | select(.name == "stage-stop"))
+    | del(.volumes[] | select(.name == "game-stop" or .name == "game-stop-runtime"))
     | (.containers[] | select(.name == "game")) |= (
         .image = $image
         | del(.lifecycle.preStop)
         | if .lifecycle == {} then del(.lifecycle) else . end
-        | del(.volumeMounts[] | select(.name == "game-stop"))
+        | del(.volumeMounts[] | select(.name == "game-stop" or .name == "game-stop-runtime"))
     )
     | .initContainers += [{
         name:"configure-game", image:$image,

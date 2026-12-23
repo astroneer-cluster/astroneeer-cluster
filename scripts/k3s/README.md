@@ -4,14 +4,14 @@ For day-to-day use, follow the [astroctl operator guide](../../docs/astroctl.ko.
 
 ## Initialize the installation home
 
-Run `python3 scripts/k3s/install.py` from the cluster checkout. The installer asks where to keep the Astroneer installation. Press Enter to use the hidden `~/.astroneer` directory. In an unattended run the installer defaults to the same location without a prompt.
+Install @mirolab/astroctl 0.2 or later on Node.js 22.14+. The CLI stages bundled manifests offline. Use the optional --source flag for a reviewed cluster checkout. Run lab commands only against disposable sites. Keep credential files private (mode 0600 on POSIX).
 
 ```sh
-python3 scripts/k3s/install.py
-python3 scripts/k3s/install.py --home "/srv/Astroneer Cluster"
+astroctl cluster install
+astroctl cluster install --home "/srv/Astroneer Cluster"
 ```
 
-`--home` takes precedence over `ASTRONEER_HOME`. Both overrides skip the prompt. Relative paths are resolved from the working directory, and `~/` expands to your home directory. The installer stages the deployment manifests, guides and operations scripts in a private `cluster` subdirectory inside the selected home. A second run preserves the staged configuration so operators can edit it safely. An existing unrelated `cluster` directory is reported rather than overwritten.
+`--home` takes precedence over `ASTRONEER_HOME`. Relative paths are resolved from the working directory, and `~/` expands to your home directory. The installer stages the deployment manifests, guides and operations scripts in a private `cluster` subdirectory inside the selected home. A second run preserves the staged configuration so operators can edit it safely. An existing unrelated `cluster` directory is reported rather than overwritten.
 
 Use the staged `cluster/deploy/k3s/README.md` to configure and apply the manifests to your chosen K3s context. The installer prepares local deployment files and each game continues storing its world on a dedicated Kubernetes PVC. Keep the operator's credential files and backups outside Git.
 
@@ -34,7 +34,7 @@ For a separate runtime trial, prepare the [checker image, health certificates an
 
 ## Verify checker health locally
 
-Run from the cluster repository with Docker and the sibling `astro-checker` and `astro-router` checkouts. The test image copies the two release binaries into a Python container with OpenSSL. The runtime uses a private loopback network, maps the checker Service name to that network, and creates temporary certificates, settings, and SQLite data in memory.
+Run from the cluster repository with Docker and the sibling `astro-checker` and `astro-router` checkouts. The test image copies the two release binaries into a Node.js 24 container with OpenSSL. The runtime uses a private loopback network, maps the checker Service name to that network, and creates temporary certificates, settings, and SQLite data in memory.
 
 ```sh
 docker build -t astro-checker:health-test ../astro-checker
@@ -62,10 +62,10 @@ The script checks scoped workload reads, denies unrelated writes and PVC deletio
 
 ## Verify HTTPS management
 
-Run the read-only Python check against the [HTTPS management deployment](../../deploy/k3s/README.md#https-management) on an isolated cluster. Supply the operator and viewer credential files used to provision the API Secret. With both test servers running, expect distinct authorized responses for `factory` and `second`, a rejected unauthenticated request, a denied viewer request for `second`, and a missing registration.
+Run the read-only CLI check against the [HTTPS management deployment](../../deploy/k3s/README.md#https-management) on an isolated cluster. Supply the operator and viewer credential files used to provision the API Secret. With both test servers running, expect distinct authorized responses for `factory` and `second`, a rejected unauthenticated request, a denied viewer request for `second`, and a missing registration.
 
 ```sh
-python3 scripts/k3s/verify-management.py --host astro.example.test \
+astroctl lab verify-management --host astro.example.test \
   --ca /secure/ingress-ca.crt --operator /secure/operator --viewer /secure/viewer
 ```
 
@@ -78,7 +78,7 @@ With the `second` checker offline, rerun with `--second-unavailable`. The operat
 Use the [single-controller overlay](../../deploy/k3s/README.md#single-controller-lifecycle) with dedicated test worlds. The exercise **starts and stops `factory` and restarts the router control Deployment**. Start with `factory` stopped, `second` ready and both registrations on demand. The test operator needs `kubectl` access to read the workloads and PVCs, port-forward the Traefik Service and restart the control Deployment. The test connects to the chosen context over an ephemeral loopback port.
 
 ```sh
-python3 scripts/k3s/verify-lifecycle.py --context "$TEST_CONTEXT" --host astro.example.test \
+astroctl lab verify-lifecycle --context "$TEST_CONTEXT" --host astro.example.test \
   --ca /secure/ingress-ca.crt --operator /secure/operator --viewer /secure/viewer
 ```
 
@@ -91,7 +91,7 @@ For live acceptance, save a known change on each test world and record the corre
 Install the [registration schema](../../deploy/k3s/README.md#provisioning-registry-schema) on a disposable cluster without provisioning controllers. This test **creates one registration and writes pending status** in `astro-servers`. It leaves the registration in place for inspection until the test cluster is discarded. Never enable provisioning on the test cluster with these fixtures present.
 
 ```sh
-python3 scripts/k3s/verify-registration.py --context "$TEST_CONTEXT"
+astroctl lab verify-registration --context "$TEST_CONTEXT"
 ```
 
 The script uses a unique name and operation ID for each run. The [sample request](fixtures/registration.json) uses synthetic values. The script verifies invalid identities and digests, immutable acceptance, status defaults and subresource isolation. Server-side dry runs exercise route prerequisites, completed startup, terminal failure and invalid endpoint details.

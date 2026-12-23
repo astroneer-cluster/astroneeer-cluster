@@ -1,0 +1,111 @@
+name: Disposable astroctl K3s verification
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  k3s:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install and verify the locally built package
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npm run build
+          archive="$(npm pack --ignore-scripts --silent)"
+          npm install --ignore-scripts --no-fund --no-audit --prefix "$RUNNER_TEMP/cli" "$PWD/$archive"
+          "$RUNNER_TEMP/cli/node_modules/.bin/astroctl" --version
+          echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
+          echo "ASTRONEER_HOME=$RUNNER_TEMP/operator" >> "$GITHUB_ENV"
+          echo "KUBECONFIG=$RUNNER_TEMP/k3s.yaml" >> "$GITHUB_ENV"
+      - name: Boot pinned isolated K3s
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fSL --retry 3 -o k3s 'https://github.com/k3s-io/k3s/releases/download/v1.35.3%2Bk3s1/k3s'
+          echo 'e8661b03d0004e5792da6c2aae7f05de4c54711ee4228d0cce28e02c404626a6  k3s' | sha256sum -c
+          chmod 755 k3s
+          ln -s k3s kubectl
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP:$PATH"
+          sudo env -u KUBECONFIG ./k3s server --disable traefik,servicelb,metrics-server > "$RUNNER_TEMP/k3s.log" 2>&1 &
+          timeout 120 bash -c 'until sudo test -s /etc/rancher/k3s/k3s.yaml; do sleep 2; done'
+          sudo install -m 600 -o "$(id -u)" /etc/rancher/k3s/k3s.yaml "$KUBECONFIG"
+          timeout 120 bash -c 'until kubectl --context default get nodes -o name 2>/dev/null | grep -q node/; do sleep 2; done'
+          kubectl --context default wait node --all --for=condition=Ready --timeout=120s
+          timeout 120 bash -c 'until kubectl --context default -n kube-system get deployments coredns local-path-provisioner >/dev/null 2>&1 && kubectl --context default get storageclass local-path >/dev/null 2>&1; do sleep 2; done'
+          kubectl --context default -n kube-system rollout status deployment/coredns --timeout=120s
+          kubectl --context default -n kube-system rollout status deployment/local-path-provisioner --timeout=120s
+          kubectl --context default version
+      - name: Read fresh cluster and preview with no changes
+        run: |
+          set -euo pipefail
+          astroctl init
+          astroctl cluster namespaces --context default --json | tee "$RUNNER_TEMP/before.json"
+          jq -e '.context=="default" and .errors==[] and ([.namespaces[].name]|sort)==["default","kube-node-lease","kube-public","kube-system"]' "$RUNNER_TEMP/before.json"
+          astroctl cluster status --context default --json | jq -e '.ok and .nodes[0].ready and any(.storageClasses[]; .name=="local-path")'
+          astroctl cluster install
+          astroctl cluster deploy --overlay single-node --context default --json | tee "$RUNNER_TEMP/preview.json"
+          jq -e '.applied==false and (.resources|length)==21' "$RUNNER_TEMP/preview.json"
+          test -z "$(kubectl --context default get ns astro-router astro-servers --ignore-not-found -o name)"
+      - name: Apply once and verify both worlds remain stopped
+        run: |
+          set -euo pipefail
+          astroctl cluster deploy --overlay single-node --context default --apply --json | tee "$RUNNER_TEMP/created.json"
+          jq -e '.applied==true and (.resources|length)==21' "$RUNNER_TEMP/created.json"
+          astroctl cluster status --context default
+          astroctl cluster ports --context default --namespace astro-servers --json | tee "$RUNNER_TEMP/ports.json"
+          jq -e '.ok and ([.services[]|select(.type=="ClusterIP")|.ports[]|[.protocol,.port,.targets]]|sort)==[["TCP",8443,[8443]],["TCP",8443,[8443]],["UDP",8777,[8777]],["UDP",8777,[8777]]]' "$RUNNER_TEMP/ports.json"
+          astroctl cluster verify --context default
+          kubectl --context default -n astro-servers get sts -o json | jq -e '([.items[].metadata.name]|sort)==["factory","second"] and all(.items[]; .spec.replicas==0 and .spec.persistentVolumeClaimRetentionPolicy=={"whenScaled":"Retain","whenDeleted":"Retain"})'
+          kubectl --context default -n astro-servers get pods,pvc -o json | jq -e '.items==[]'
+      - name: Refuse reapplication without touching the workloads
+        run: |
+          set -euo pipefail
+          snapshot() { kubectl --context default -n astro-servers get sts -o json | jq -c '[.items[]|[.metadata.uid,.metadata.generation,.spec.replicas]]|sort'; }
+          before="$(snapshot)"
+          if astroctl cluster deploy --overlay single-node --context default --apply --json 2>"$RUNNER_TEMP/rejected.json"; then exit 1; fi
+          jq -e '.error|contains("astro-servers") and contains("신규 설치 전용")' "$RUNNER_TEMP/rejected.json"
+          test "$before" = "$(snapshot)"
+          kubectl --context default -n astro-servers get pods,pvc -o json | jq -e '.items==[]'
+      - name: Verify lifecycle bootstrap and synthetic Playit settings
+        run: |
+          set -euo pipefail
+          astroctl cluster bootstrap --context default --json | jq -e 'all(.servers[]; .action=="planned")'
+          astroctl cluster bootstrap --context default --apply --json | jq -e 'all(.servers[]; .action=="created")'
+          astroctl cluster bootstrap --context default --apply --json | jq -e 'all(.servers[]; .action=="preserved")'
+          umask 077
+          openssl rand -hex 32 > "$RUNNER_TEMP/fixture-key"
+          astroctl playit setup --context default --secret-file "$RUNNER_TEMP/fixture-key" --apply --json | jq -e '.created'
+          astroctl playit status --context default --json | jq -e '.configured'
+          astroctl playit setup --context default --secret-file "$RUNNER_TEMP/fixture-key" --apply --json | jq -e '.created==false'
+          astroctl cluster install --home "$RUNNER_TEMP/playit" --public-ip 192.0.2.6 --origin-ip 10.43.0.55 --public-port 35769
+          astroctl cluster deploy --home "$RUNNER_TEMP/playit" --overlay site --context default --json | jq -e '.applied==false'
+      - name: Seed a disposable reservation inventory and verify replay
+        run: |
+          set -euo pipefail
+          jq 'del(.slots[2].owner)' scripts/k3s/fixtures/reservations-v2.json > "$RUNNER_TEMP/slots.json"
+          args=(--context default --inventory "$RUNNER_TEMP/slots.json" --registry deploy/k3s/base/management/registry.json)
+          astroctl cluster reservations "${args[@]}"
+          astroctl cluster reservations "${args[@]}" --apply
+          version() { kubectl --context default -n astro-servers get cm astro-route-reservations -o jsonpath="{.metadata.resourceVersion}"; }
+          initial="$(version)"
+          astroctl cluster reservations "${args[@]}" --apply
+          test "$initial" = "$(version)"
+      - name: Summarize runner resources on failure
+        if: failure()
+        run: |
+          if [[ -s "$KUBECONFIG" ]]; then
+            kubectl --context default --request-timeout=10s get nodes,ns
+            kubectl --context default --request-timeout=10s get sts,pods,svc,pvc -A
+          fi

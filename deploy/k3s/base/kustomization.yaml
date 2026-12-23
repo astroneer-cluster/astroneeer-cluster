@@ -7,9 +7,9 @@ resources:
   - scale-policy.yaml
   - servers.yaml
 configMapGenerator:
-  - name: astro-game-stop-a4a81afc469c556f
+  - name: astro-game-stop-71c15fa70cedc5ae
     namespace: astro-servers
-    files: [stop-game.py]
+    files: [stop-game.ts]
     options:
       disableNameSuffixHash: true
       immutable: true

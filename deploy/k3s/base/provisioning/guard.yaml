@@ -18,8 +18,8 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: webhook
-          image: docker.io/library/python@sha256:a61cbd76a882645de7f91423329fe43a67eed60d7da24f9e5331414bb3618b20
-          command: [python3, -B, /guard/admission.py]
+          image: docker.io/library/node@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
+          command: [node, /guard/admission.ts]
           ports:
             - {containerPort: 9443, name: webhook}
           readinessProbe:

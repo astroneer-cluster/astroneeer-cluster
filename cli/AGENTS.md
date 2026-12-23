@@ -1,6 +1,6 @@
 # Astroctl development
 
-Use the [operator contract](docs/SPEC.md), [user guide](docs/guide.ko.md) and the owning issue in astroneer-cluster/astroctl. Coordinate gateway or K3s contract changes through astroneer-cluster/orchestrator and the owning service. Follow the workspace issue, project, short-lived branch, independent review and integration workflow.
+Use the [operator contract](docs/SPEC.md), [user guide](docs/guide.ko.md) and the owning issue in astroneer-cluster/astroneeer-cluster. Coordinate gateway or K3s contract changes through astroneer-cluster/orchestrator and the owning service. Follow the workspace issue, project, short-lived branch, independent review and integration workflow.
 
 Use Node.js 22.14+ with npm and OpenSSL. Start with a failing behavior test. Run `npm ci`, `npm test`, `npm pack --ignore-scripts` and `npm run smoke` from the repository root. CI checks a clean install on Linux. Keep test fixtures disposable, avoid printing token values or raw Kubernetes objects and never run mutation tests against a shared context.
 

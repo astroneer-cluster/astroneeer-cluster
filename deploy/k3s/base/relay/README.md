@@ -43,14 +43,14 @@ Add a site NetworkPolicy for the actual ingress source ranges and private UDP po
 
 ## Acceptance
 
-For simulation, run two test game containers that bind UDP 8777 and reply to each datagram with their server ID, a colon and the original bytes. Launch a Python 3.12 client Pod named `udp-test` in `astro-router` with the `astro-game-ingress` label described above. From the cluster repository run the [probe](../../../../scripts/k3s/verify-relay.py) in that Pod. Each of four concurrent clients checks payload isolation and the return address on both routes.
+For simulation, run two test game containers that bind UDP 8777 and reply to each datagram with their server ID, a colon and the original bytes. Launch a Node.js 24 client Pod with astroctl 0.2+ installed named `udp-test` in `astro-router` with the `astro-game-ingress` label described above. From the cluster repository run the [probe](../../../../cli/src/exercises/verify-relay.ts) in that Pod. Each of four concurrent clients checks payload isolation and the return address on both routes.
 
 ```sh
 kubectl --context "$TEST_CONTEXT" -n astro-router exec -i udp-test -- \
-  python - < scripts/k3s/verify-relay.py
+  astroctl lab verify-relay
 ```
 
-Stop only the simulated `factory` backend and repeat with `python - --factory-down` to check that its datagrams receive no replies while the `second` route works. Restore the first backend and repeat the normal check. Record startup packet loss during Pod and endpoint replacement. Repeat as soon as the game Service endpoint is available and confirm the checker can still report `starting` while UDP flows. To exercise one shared IP, add a test ClusterIP Service selecting the same relay with UDP 8777 targeting `factory` and UDP 8778 targeting `second`. Run with `python - --shared <test-service-name>`.
+Stop only the simulated `factory` backend and repeat with `astroctl lab verify-relay --factory-down` to check that its datagrams receive no replies while the `second` route works. Restore the first backend and repeat the normal check. Record startup packet loss during Pod and endpoint replacement. Repeat as soon as the game Service endpoint is available and confirm the checker can still report `starting` while UDP flows. To exercise one shared IP, add a test ClusterIP Service selecting the same relay with UDP 8777 targeting `factory` and UDP 8778 targeting `second`. Run with `astroctl lab verify-relay --shared <test-service-name>`.
 
 Before a public rollout, verify the launcher's network probe while the game loads, fresh checker readiness, simultaneous PlayFab registrations, and two Steam clients entering the correct worlds. Record when a stopped server first receives a datagram and whether the client retries. Keep authenticated or always-on startup until those observations establish support for connection-triggered startup. [Routing and lifecycle tests](../../../../docs/server-routing-and-lifecycle.md#verification-results-and-remaining-tests)
 

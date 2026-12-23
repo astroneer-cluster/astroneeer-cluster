@@ -9,3 +9,14 @@ kubeconfig
 *.savegame
 *.sqlite3
 *.sqlite3-*
+
+node_modules/
+dist/
+*.tgz
+*.log
+.npmrc
+coverage/
+/bundle/
+/cli/src/inventory-pool.ts
+/cli/src/admission-policy.ts
+/deploy/k3s/overlays/site/

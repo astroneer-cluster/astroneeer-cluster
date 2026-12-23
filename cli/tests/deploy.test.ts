@@ -42,7 +42,7 @@ beforeEach(() => {
   write(site, 'resources: []')
   write(registry, JSON.stringify({ servers: [{ server_id: 'factory' }] }))
   write('docs/SPEC.md', 'spec')
-  write('scripts/k3s/install.py', '')
+  write('scripts/k3s/README.md', '')
   write('deploy/k3s/overlays/site/private.txt', 'blocked')
   stage(home, source)
 })

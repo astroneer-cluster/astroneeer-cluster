@@ -33,3 +33,22 @@ it('rejects missing context before using kubectl and gives actionable diagnostic
     expect(e.stderr).toContain('--context')
   }
 })
+
+it('runs lab subcommand help without requiring production credentials', () => {
+  expect(cli('lab', 'verify-management', '--help')).toContain('--operator')
+  expect(() => cli('lab', '../index')).toThrow()
+})
+it('stages packaged templates in a clean home without external programs', () => {
+  const home = mkdtempSync(join(tmpdir(), 'offline-'))
+  try {
+    const result = execFileSync(
+      process.execPath,
+      ['dist/index.js', 'cluster', 'install', '--home', home, '--json'],
+      { encoding: 'utf8', env: { ...process.env, PATH: '' } },
+    )
+    expect(JSON.parse(result).created).toBe(true)
+    expect(existsSync(join(home, 'cluster/deploy/k3s/overlays/single-node/kustomization.yaml'))).toBe(true)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
