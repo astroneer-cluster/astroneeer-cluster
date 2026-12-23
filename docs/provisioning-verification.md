@@ -34,7 +34,7 @@ Use the [response gate](initial-start-recovery.md) for a committed first start w
 
 ### Admission denial and an existing foreign claim
 
-Use [verify-provisioning-failures.ts](../cli/src/exercises/verify-provisioning-failures.ts) with a disposable `k3d-astroneer-provisioning-*` context, a seeded legacy `factory` ID and two unused operator-managed IDs. Reserve two free slots and keep other allocators idle. Use the same credentials as above. The operator needs create and per-server operate grants. The viewer must have neither grant for these IDs.
+Use [verify-provisioning-failures.ts](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/cli/src/exercises/verify-provisioning-failures.ts) with a disposable `k3d-astroneer-provisioning-*` context, a seeded legacy `factory` ID and two unused operator-managed IDs. Reserve two free slots and keep other allocators idle. Use the same credentials as above. The operator needs create and per-server operate grants. The viewer must have neither grant for these IDs.
 
 ```sh
 for scenario in deny foreign-pvc; do

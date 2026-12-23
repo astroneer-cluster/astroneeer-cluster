@@ -2,9 +2,25 @@
 
 게임 서버를 관리할 때는 [API 인증](#api-인증)부터 시작합니다. K3s를 막 설치한 관리자는 아래 순서로 클러스터를 확인한 뒤 배포할 구성을 고릅니다. 게임 관리에는 Kubernetes 관리자 자격 증명이 필요하지 않습니다.
 
+## 0.1.0에서 업데이트
+
+신규 설치 전에 `npm install -g @mirolab/astroctl@0.2.0`을 실행하세요. 0.1.0은 최신 저장소에서 삭제된 설치 스크립트를 찾습니다. 이미 준비한 설치 경로는 유지됩니다. 새 배포 템플릿은 별도 `--home` 경로에서 검토하세요. 기존 등록의 템플릿이나 PVC를 자동으로 바꾸지 않습니다.
+
+| 작업 | 명령 |
+| --- | --- |
+| 로컬 배포 파일 준비 | `astroctl cluster install` |
+| Playit 파일 준비 | `astroctl cluster install --ingress playit --public-ip IP --public-port PORT --origin-ip PRIVATE_IP` |
+| 터널 키 등록 | `astroctl playit setup --context NAME --apply` |
+| 정적 서버 상태 준비 | `astroctl cluster bootstrap --context NAME` |
+| 예약 점검 | `astroctl cluster reservations --context NAME --registry PATH --inventory PATH` |
+| 인증서 발급 옵션 확인 | `astroctl certificate issue --help` |
+| 격리 환경 검증 목록 | `astroctl lab --help` |
+
+부트스트랩과 예약 명령은 기본적으로 계획을 표시합니다. 검토 후에만 `--apply`를 추가하세요. 인증서 발급에는 OpenSSL 3 이상과 전용 계정이 필요합니다. 일부 lab 명령은 리소스를 만들거나 중단시키므로 격리된 테스트 환경에서만 사용하세요.
+
 ## 설치와 접속 대상 확인
 
-Node.js 22.14 이상을 사용합니다. 0.2.0부터 배포 템플릿은 npm 패키지에 포함되며 [통합 저장소의 GitHub Actions](../.github/workflows/release.yml)에서만 게시합니다.
+Node.js 22.14 이상을 사용합니다. 0.2.0부터 배포 템플릿은 npm 패키지에 포함되며 [통합 저장소의 GitHub Actions](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/.github/workflows/release.yml)에서만 게시합니다.
 
 ```sh
 npm install -g @mirolab/astroctl

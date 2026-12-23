@@ -17,7 +17,7 @@ for profile in single-node multi-node; do
             $pinned | map(select(.kind != "ConfigMap" or (.metadata.name | startswith("astro-game-stop-") | not)))
             | (.[] | select(.kind == "StatefulSet") | .spec.template.spec) |= (
                 del(.initContainers[] | select(.name == "stage-stop"))
-    | del(.volumes[] | select(.name == "game-stop" or .name == "game-stop-runtime"))
+                | del(.volumes[] | select(.name == "game-stop" or .name == "game-stop-runtime"))
                 | (.containers[] | select(.name == "game")) |= (
                     .image = $image | del(.lifecycle) | del(.volumeMounts[] | select(.name == "game-stop" or .name == "game-stop-runtime"))
                 )

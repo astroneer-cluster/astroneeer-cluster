@@ -12,7 +12,7 @@
 
 Use separate disposable environments. Never apply one storage profile over another. StatefulSet claim templates are immutable. A shared inventory name does not make a provider transition safe. Keep registration UIDs, revision encodings and occupied slots intact.
 
-For Direct, configure an independent forwarding rule per public IPv4 address. The examples use documentation addresses. They install private Services and NetworkPolicy only. Use a trusted ingress Pod labeled `app.kubernetes.io/name=astro-game-ingress` in `astro-router` to forward to those Services. Verify the real ingress and return path separately. The shared immutable `playit-game-config` ConfigMap supplies the launcher and INI initializer for both providers. Direct deploys no Playit agent.
+For Direct, configure an independent forwarding rule per public IPv4 address. The examples use documentation addresses. They install private Services and NetworkPolicy only. Use a trusted ingress Pod labeled `app.kubernetes.io/name=astro-game-ingress` in `astro-router` to forward to those Services. Verify the real ingress and return path separately. The shared immutable `playit-game-config-v3` ConfigMap supplies the launcher and INI initializer for both providers. Direct deploys no Playit agent.
 
 | Example slot | Public IPv4 and UDP | Private relay Service in `astro-router` | Numeric relay target | Game Service → Pod UDP |
 | --- | --- | --- | --- | --- |
@@ -54,7 +54,7 @@ Select a single-node profile in a **fresh staged checkout** on a disposable clus
 
 ```sh
 profile=deploy/k3s/overlays/single-node-direct-provisioning  # or single-node-playit-provisioning
-npm test
+# Run npm test from the source repository before staging this profile.
 kubectl kustomize deploy/k3s/overlays/single-node
 kubectl kustomize deploy/k3s/overlays/multi-node
 kubectl kustomize deploy/k3s/overlays/multi-node-direct-provisioning
@@ -68,7 +68,7 @@ astroctl cluster reservations --context "$TEST_CONTEXT" --registry "$REGISTRY" -
 ```
 
 4. In `astro-router`, supply `astro-admission-tls` (`tls.crt`, `tls.key`) with SAN `astro-admission.astro-router.svc`. Patch the staged webhook's `clientConfig.caBundle` with the base64 PEM trust root. The repository profile supplies no site CA. In the same namespace provision `astro-relay-client` (`tls.crt`, `tls.key`, server trust `ca.crt`) and `astro-relay-client-ca` (`client-ca.crt`, dedicated relay trust). The control server uses its existing certificate for both listeners. Configure the existing checker trust and API credentials. Keep the API, relay and control Deployments stopped during policy setup. Run `kubectl --context "$TEST_CONTEXT" apply --dry-run=server -k "$profile"`. Install webhook credentials, Service, read permissions and Deployment first. Bind the validating webhook and zero-or-one policy before granting dynamic writer Roles. Verify an unapproved request returns an explicit admission denial. Transport or trust errors block activation.
-5. Run [the issuer](../cli/src/provisioning.ts) with OpenSSL 3+ on the PATH and an owner-only signing key under a dedicated kubeconfig for `system:serviceaccount:astro-router:astro-checker-issuer`. Use a protected signing key for checker serving certificates and the independent health client CA. Keep signing material outside Kubernetes application mounts and Git. Scope credentials to the issuer's RoleBinding. Dynamic names require individual Secret GETs within `astro-servers`. Keep unrelated Secrets out of that namespace. The issuer can create only approved UID-bound Secrets and readiness ConfigMaps through the webhook. It has no list or modification rights over Secrets. It validates the existing key, certificate chain, SAN, trust and expiry on retry. Stop for an ownership conflict, expiry or an orphaned marker. Rotate credentials through a separately reviewed maintenance procedure before expiry.
+5. Run [the issuer](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/cli/src/provisioning.ts) with OpenSSL 3+ on the PATH and an owner-only signing key under a dedicated kubeconfig for `system:serviceaccount:astro-router:astro-checker-issuer`. Use a protected signing key for checker serving certificates and the independent health client CA. Keep signing material outside Kubernetes application mounts and Git. Scope credentials to the issuer's RoleBinding. Dynamic names require individual Secret GETs within `astro-servers`. Keep unrelated Secrets out of that namespace. The issuer can create only approved UID-bound Secrets and readiness ConfigMaps through the webhook. It has no list or modification rights over Secrets. It validates the existing key, certificate chain, SAN, trust and expiry on retry. Stop for an ownership conflict, expiry or an orphaned marker. Rotate credentials through a separately reviewed maintenance procedure before expiry.
 6. Use a distinct test slot and a fresh registration name for the following policy exercise. Keep the API worker off. It creates a retained fixture and marks it failed after dry-run scaling. Use a separate cluster for end-to-end acceptance. The impersonation mode below requires test-admin impersonation rights. For ordinary issuance omit `--impersonate-issuer`, supply the issuer kubeconfig and run with `--watch` under supervision.
 
 ```sh
