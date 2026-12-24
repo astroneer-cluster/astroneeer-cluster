@@ -384,6 +384,30 @@ describe('cluster inventory', () => {
     })
   })
 
+  const address = 'Get "https://127.0.0.1:6443/api?timeout=10s": '
+  it.each([
+    ['error: context "nope" does not exist', /lookup failed/],
+    [address + 'dial tcp 127.0.0.1:6443: connect: connection refused', /lookup failed/],
+    [address + 'dial tcp: lookup nohost.invalid: no such host', /lookup failed/],
+    [address + 'net/http: request canceled (Client.Timeout exceeded while awaiting headers)', /timed out/],
+    ['Unable to connect to the server: context deadline exceeded', /timed out/],
+    ['Unable to connect to the server: net/http: TLS handshake timeout', /timed out/],
+    ['Error from server (Forbidden): nodes is forbidden', /RBAC/],
+    ['error: You must be logged in to the server (Unauthorized)', /authentication failed/],
+  ])('explains a failed lookup from what kubectl wrote: %s', async (stderr, reason) => {
+    // Node.js puts the command line, which includes --request-timeout, in the message.
+    const run = async (args: string[]) => {
+      throw Object.assign(Error(`Command failed: kubectl ${args.join(' ')}\n${stderr}`), {
+        code: 1,
+        killed: false,
+        stderr: stderr + '\n',
+      })
+    }
+    const { data, ok } = await inventory('namespaces', { context: 'nope' }, run)
+    expect(ok).toBe(false)
+    expect(data).toMatchObject({ errors: [expect.stringMatching(reason)] })
+  })
+
   it('reports an absent retention policy without a translated value', async () => {
     const claim = { metadata: { name: 'saved' }, spec: { storageClassName: 'local-path' } }
     const factory = {

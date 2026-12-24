@@ -40,11 +40,14 @@ export function id(item: Fields) {
 
 function failure(error: unknown) {
   const detail = object(error)
-  const message = str(detail.stderr) + str(detail.message)
+  // The error message repeats --request-timeout and kubectl prints addresses with ?timeout=10s.
+  // Neither of them means that the lookup timed out.
+  const written = 'stderr' in detail ? detail.stderr : detail.message
+  const message = str(written).replace(/[?&]timeout=\w+/g, '')
   if (detail.code === 'ENOENT') return messages.query.missing
   if (/forbidden/i.test(message)) return messages.query.forbidden
   if (/unauthorized|must be logged in/i.test(message)) return messages.query.unauthorized
-  if (detail.killed || /timeout|timed out/i.test(message)) return messages.query.timeout
+  if (detail.killed || /timeout|timed out|deadline exceeded/i.test(message)) return messages.query.timeout
   if (detail.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return messages.query.size
   if (error instanceof SyntaxError) return messages.query.format
   return messages.query.failed
