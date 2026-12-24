@@ -129,7 +129,7 @@ rm ~/astro.env
 | --- | --- | --- |
 | 1 | 환경 점검, Playit 터널 조회 | |
 | 2 | K3s v1.35.5 설치 | `~/.kube/config` |
-| 3 | Node.js 24, astroctl 0.2.0 설치 | `/usr/local/bin/astroctl` |
+| 3 | Node.js 24, astroctl 0.2.1 설치 | `/usr/local/bin/astroctl` |
 | 4 | 배포 파일, 인증서, 토큰 생성 | `~/astro-site`, `~/astro-pki` |
 | 5 | 노드 2 연결 | 브리지 `astro-br0`, 네임스페이스 `astro-node2` |
 | 6 | 서비스와 Playit 에이전트 배포, 관리 API 로그인 | 네임스페이스 `astro-router`, `astro-servers` |

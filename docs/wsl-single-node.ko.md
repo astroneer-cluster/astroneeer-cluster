@@ -26,7 +26,7 @@ Steam 클라이언트
 | 설치, HTTPS 관리, 외부 UDP, PlayFab 등록 | 검증 |
 | Steam 클라이언트 접속 | 검증 (`factory`, `second`) |
 | 저장 후 재시작해도 건축물 유지 | 검증 (`factory`) |
-| WSL 재시작 후 자동 복구 | 검증 (astroctl 0.2.0은 5단계의 두 번째 명령 필요) |
+| WSL 재시작 후 자동 복구 | 검증 (astroctl 0.2.0으로 만든 사이트는 5단계의 두 번째 명령 필요) |
 | 새 배포판에서 이 문서만으로 재현 | 미검증. 같은 구성을 만드는 [설치 스크립트](ubuntu-setup.ko.md)는 빈 Ubuntu에서 검증 |
 
 이 문서의 값은 예시입니다. 아래 네 값을 자신의 환경에 맞게 바꾸세요.
@@ -102,7 +102,7 @@ f=$(awk '/linux-x64\.tar\.xz$/{print $2}' SHASUMS256.txt)
 curl -fsS "$base/$f" -o "$f"
 grep " $f\$" SHASUMS256.txt | sha256sum -c -
 sudo tar -xJf "$f" -C /usr/local --strip-components=1 --no-same-owner
-sudo npm install -g @mirolab/astroctl@0.2.0
+sudo npm install -g @mirolab/astroctl@0.2.1
 astroctl --version
 astroctl doctor --context astro-wsl
 ```
@@ -171,7 +171,7 @@ YAML
 kubectl kustomize "$site" | grep 'image:' | sort | uniq -c
 ```
 
-두 번째 명령은 WSL을 재시작한 뒤 게임 Pod가 `cp: cannot create regular file '/hook/deno'` 오류로 멈추는 문제를 막습니다. astroctl 0.2.0이 만드는 배포 파일에 필요하며, [수정된 템플릿](https://github.com/astroneer-cluster/astroneeer-cluster/issues/62)이 들어간 버전에서는 실행해도 결과가 같습니다. 출력에 `:local`이 남아 있지 않은지 확인합니다. 주소를 잘못 입력했다면 파일을 고치지 말고 새 `--home` 경로에서 다시 만드세요.
+두 번째 명령은 WSL을 재시작한 뒤 게임 Pod가 `cp: cannot create regular file '/hook/deno'` 오류로 멈추는 문제를 막습니다. astroctl 0.2.0 이하로 만든 배포 파일에 필요합니다. 0.2.1부터는 [수정된 템플릿](https://github.com/astroneer-cluster/astroneeer-cluster/issues/62)이 들어 있어 생략해도 됩니다. 실행해도 결과는 같습니다. 출력에 `:local`이 남아 있지 않은지 확인합니다. 주소를 잘못 입력했다면 파일을 고치지 말고 새 `--home` 경로에서 다시 만드세요.
 
 ## 6. 인증서와 토큰 만들기
 
