@@ -1,0 +1,205 @@
+# Ubuntu 설치 매뉴얼: astroctl부터 게임 접속까지
+
+Ubuntu에서 [`ubuntu-setup.sh`](../scripts/k3s/ubuntu-setup.sh)를 한 번 실행해 K3s, astroctl, Playit, ASTRONEER 서버를 설치합니다. Playit 키와 서버 이름 같은 정보는 실행 중에 물어봅니다.
+
+각 단계를 직접 실행하거나 내부 구성을 알고 싶다면 [싱글 노드](wsl-single-node.ko.md)와 [멀티 노드](wsl-multi-node.ko.md) 매뉴얼을 보세요.
+
+## 지원 환경
+
+| 환경 | 노드 1대 | 노드 2대 |
+| --- | --- | --- |
+| Windows 11의 WSL 2 Ubuntu 24.04 | 지원 | 지원. 같은 PC의 배포판 2개 |
+| 직접 설치한 Ubuntu 24.04 | 지원 | 미지원 |
+
+x86_64와 systemd가 필요합니다. `sudo`를 쓸 수 있는 일반 사용자로 실행하세요. 80, 443, 6443, 10250번 TCP 포트가 비어 있어야 합니다.
+
+2026-12-24 기준 확인 상태입니다.
+
+| 항목 | 상태 |
+| --- | --- |
+| 빈 Ubuntu 24.04에서 노드 1대 설치 | 검증. WSL 안의 격리된 컨테이너에서 게임 시작을 뺀 전 과정이 약 2분 40초에 끝났습니다. |
+| 중간 실패 후 이어서 설치, 설치 후 다시 실행 | 검증 |
+| 재부팅 후 관리 서비스 자동 복구 | 검증 |
+| 키로 터널 주소 조회 | 검증 |
+| 스크립트로 시작한 서버에 Steam 접속 | 미검증. 같은 구성을 단계별로 설치한 서버에서는 접속을 확인했습니다. |
+| 자동 시작 등록 | 검증. 등록한 작업만으로 WSL 재시작 후 두 배포판과 게임 서버가 돌아왔습니다. |
+| 스크립트로 노드 2를 새로 연결 | 미검증. 같은 설정을 직접 적용했을 때는 동작했습니다. |
+| WSL이 아닌 Ubuntu PC | 미검증 |
+
+## 1. Ubuntu 준비
+
+### WSL
+
+PowerShell에서 배포판을 설치합니다. 노드를 2대로 만들려면 이름을 바꿔 한 번 더 실행합니다.
+
+```powershell
+wsl.exe --install Ubuntu-24.04 --name Astroneer-1
+wsl.exe --install Ubuntu-24.04 --name Astroneer-2
+```
+
+배포판의 호스트 이름은 기본값이 PC 이름이라 서로 같습니다. 2대로 만들 때는 각 배포판의 `/etc/wsl.conf`에서 다르게 지정하고, PowerShell에서 `wsl.exe --terminate <배포판>`을 실행한 뒤 다시 켭니다.
+
+```ini
+[boot]
+systemd=true
+
+[network]
+hostname=astroneer-1
+```
+
+### 직접 설치한 Ubuntu
+
+`ufw`를 켜 두었다면 K3s 내부 통신을 허용합니다. 게임은 Playit으로 접속하므로 공유기의 포트 포워딩은 필요하지 않습니다.
+
+```sh
+sudo ufw allow from 10.42.0.0/16
+sudo ufw allow from 10.43.0.0/16
+```
+
+## 2. Playit 설정
+
+1. [Playit](https://playit.gg)에 가입하고 에이전트를 만들어 **키**를 받습니다. 키는 64자리 16진수입니다.
+2. [터널 화면](https://playit.gg/account/tunnels)에서 게임 서버마다 UDP 터널을 하나씩 만들고 아래와 같이 설정합니다.
+
+| 항목 | 첫 번째 서버 `factory` | 두 번째 서버 `second` |
+| --- | --- | --- |
+| Port type, Port count | UDP, 1 | UDP, 1 |
+| Local IP | `10.43.0.203` | `10.43.0.204` |
+| Local port | 터널의 공개 포트와 **같은 번호** | 터널의 공개 포트와 **같은 번호** |
+| PROXY protocol | 끔 | 끔 |
+| Firewall | 접속할 사람의 공인 IP | 접속할 사람의 공인 IP |
+| 에이전트 | 첫 번째 | 노드 2대면 두 번째, 1대면 첫 번째 |
+
+터널을 하나만 만들면 `factory`만 설치합니다. 공인 주소와 포트는 스크립트가 키로 조회하므로 따로 적어 둘 필요가 없습니다.
+
+> 에이전트 키 하나는 한 곳에서만 실행하세요. 노드가 2대면 에이전트도 2개를 만듭니다.
+
+## 3. 설치 스크립트 실행
+
+Ubuntu 터미널에서 실행합니다. 노드가 2대면 **노드 1에서만** 실행하세요. 노드 2에는 스크립트가 들어가서 설치합니다.
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/astroneer-cluster/astroneeer-cluster/main/scripts/k3s/ubuntu-setup.sh
+less ubuntu-setup.sh
+bash ubuntu-setup.sh
+```
+
+| 질문 | 입력 |
+| --- | --- |
+| 첫 번째 Playit 에이전트 키 | 2단계에서 받은 키. 화면에 표시되지 않습니다. |
+| 노드 2로 쓸 WSL 배포판 이름 | `wsl.exe --list`에 나오는 이름. 1대면 Enter |
+| 두 번째 Playit 에이전트 키 | 노드가 2대일 때만 묻습니다. |
+| 관리 API 호스트 이름 | 그대로 두려면 Enter |
+| 서버 이름, 접속 암호, 소유자, 최대 인원 | 게임 서버마다 묻습니다. 영문, 숫자, ASCII 기호만 쓸 수 있습니다. |
+| Windows 로그인 때 자동으로 켤까요? | WSL에서만 묻습니다. `yes`를 권장합니다. |
+
+소유자에 Steam 표시 이름을 넣으면 그 사람이 처음 접속할 때 서버 소유자로 등록됩니다.
+
+WSL은 열린 창이 없으면 배포판을 끄고, 그러면 게임 서버도 꺼집니다. 자동 시작을 `yes`로 하면 배포판을 계속 켜 두는 작업을 Windows 작업 스케줄러에 등록합니다. 이 작업은 로그인할 때 시작되므로 `wsl.exe --shutdown`을 실행한 뒤에는 PowerShell에서 직접 시작하세요.
+
+```powershell
+Get-ScheduledTask -TaskName 'Astroneer WSL *' | Start-ScheduledTask
+```
+
+### 질문 없이 실행하기
+
+값을 파일에 적어 두면 묻지 않습니다. 키와 암호가 들어 있으니 본인만 읽을 수 있게 하고 Git에 넣지 마세요. 값을 감싼 따옴표는 제거하고 읽습니다.
+
+```sh
+(umask 077; cat > ~/astro.env <<'EOF'
+PLAYIT_KEY_1=<첫 번째 키>
+PLAYIT_KEY_2=<두 번째 키>
+NODE2_DISTRO=Astroneer-2
+FACTORY_NAME=My Factory
+FACTORY_PASSWORD=<접속 암호>
+SECOND_NAME=My Second
+SECOND_PASSWORD=<접속 암호>
+AUTOSTART=yes
+EOF
+)
+bash ubuntu-setup.sh --config ~/astro.env --yes
+rm ~/astro.env
+```
+
+`--yes`는 비어 있는 값에 기본값을 씁니다. 서버 암호의 기본값은 **암호 없음**입니다. 전체 설정과 옵션은 `bash ubuntu-setup.sh --help`에서 확인합니다.
+
+### 스크립트가 하는 일
+
+| 순서 | 내용 | 만들어지는 것 |
+| --- | --- | --- |
+| 1 | 환경 점검, Playit 터널 조회 | |
+| 2 | K3s v1.35.5 설치 | `~/.kube/config` |
+| 3 | Node.js 24, astroctl 0.2.0 설치 | `/usr/local/bin/astroctl` |
+| 4 | 배포 파일, 인증서, 토큰 생성 | `~/astro-site`, `~/astro-pki` |
+| 5 | 노드 2 연결 | 브리지 `astro-br0`, 네임스페이스 `astro-node2` |
+| 6 | 서비스와 Playit 에이전트 배포, 관리 API 로그인 | 네임스페이스 `astro-router`, `astro-servers` |
+| 7 | 게임 설정 기록 후 게임 시작 | PVC `saved-factory-0`, `saved-second-0` |
+| 8 | 공인 주소로 UDP 응답 확인 | |
+
+중간에 실패하면 원인을 고친 뒤 같은 명령을 다시 실행하세요. 끝난 단계는 건너뜁니다. 실행 중인 게임 서버와 이미 있는 월드, 인증서, Secret은 바꾸지 않습니다. 중지된 게임 서버에는 새 배포 설정을 적용하고 다시 시작합니다. 중지 상태로 두려면 `--no-start`를 붙이세요. `astroctl cluster upgrade`로 바꾼 게임 이미지는 유지합니다.
+
+다시 실행할 때는 처음과 같은 서버와 노드를 입력하세요. 이미 만든 `second`나 노드 2가 빠지면 접속 경로를 지우지 않도록 중단합니다. `second`는 나중에 추가할 수 있고, 터널 주소가 바뀌면 `astroctl stop second --wait`로 중지한 뒤 다시 실행합니다. `factory`의 주소 변경은 지원하지 않습니다.
+
+## 4. 게임 접속
+
+스크립트가 끝나면 서버 주소와 외부 응답 수가 나옵니다. Steam의 **보기 → 게임 서버 → 즐겨찾기**에 `주소:포트`를 추가하고 접속합니다.
+
+`외부 응답 없음`이면 Playit 방화벽에 현재 PC의 공인 IP가 있는지 확인하세요. 공인 IP는 `curl -4 https://api.ipify.org`로 확인합니다.
+
+## 5. 운영
+
+새 터미널을 열고 실행합니다. `second`도 같은 방식입니다.
+
+```sh
+astroctl list                                     # 서버 목록
+astroctl status factory                           # 상태
+astroctl players factory                          # 접속자
+astroctl save factory --wait                      # 저장
+astroctl stop factory --wait                      # 중지
+astroctl start factory --wait --timeout 1500      # 시작
+```
+
+백업과 저장 시각 확인은 [싱글 노드 매뉴얼 13단계](wsl-single-node.ko.md#13-저장-백업-재시작)를 따르세요. `~/astro-pki`에는 관리 토큰과 인증서 키가 있으니 함께 백업하고 공유하지 마세요.
+
+### 게임 설정 바꾸기
+
+스크립트는 새 월드를 만들 때만 게임 설정을 기록합니다. 이후에는 게임의 **Server Admin** 메뉴에서 바꾸거나, 서버를 중지하고 PVC의 `world/Config/WindowsServer/AstroServerSettings.ini`를 고칩니다. 항목은 [서버 설정 문서](server-properties.md)에 있습니다.
+
+### Playit 키 바꾸기
+
+기존 Secret을 지우고 스크립트를 다시 실행한 뒤 에이전트를 재시작합니다.
+
+```sh
+ctx=astro-wsl      # 직접 설치한 Ubuntu에서는 astroneer
+kubectl --context $ctx -n astro-router delete secret playit-agent
+bash ubuntu-setup.sh
+kubectl --context $ctx -n astro-router rollout restart deploy/playit-agent
+```
+
+## 6. 문제 해결
+
+| 메시지 또는 증상 | 조치 |
+| --- | --- |
+| `K3s가 쓸 포트를 ... 사용 중입니다` | 표시된 포트를 쓰는 프로그램을 끕니다. 다른 WSL 배포판의 K3s는 그 배포판에서 `sudo k3s-killall.sh`로 내립니다. |
+| `UDP 터널이 없습니다` | 입력한 키의 에이전트에 터널이 연결되어 있는지 확인합니다. |
+| `Local port를 공개 포트와 같게 바꾸세요` | Playit 터널의 Local port를 고칩니다. |
+| `이미 만든 second 서버의 터널을 찾지 못했습니다`, `노드 2가 연결된 클러스터입니다` | 처음 설치할 때 쓴 터널, `NODE2_DISTRO`, `PLAYIT_KEY_2`를 모두 입력했는지 확인합니다. |
+| `실행 중인 ... 서버의 주소가 터널과 다릅니다` | `second`라면 저장하고 `astroctl stop second --wait`로 중지한 뒤 다시 실행합니다. `factory`의 주소 변경은 지원하지 않습니다. |
+| `두 배포판의 호스트 이름이 같습니다` | 1단계의 `hostname`을 서로 다르게 지정합니다. |
+| WSL 창을 닫은 뒤 서버가 꺼짐 | `AUTOSTART=yes`로 스크립트를 다시 실행합니다. |
+| `cp: cannot create regular file '/hook/deno'` | 이 스크립트를 쓰지 않고 astroctl 0.2.0 이하로 배포한 클러스터에서 나옵니다. [싱글 노드 매뉴얼의 문제 해결](wsl-single-node.ko.md#wsl-재시작-후-게임-pod가-error일-때)대로 고칩니다. |
+
+그 밖의 증상은 [싱글 노드](wsl-single-node.ko.md#문제-해결)와 [멀티 노드](wsl-multi-node.ko.md#문제-해결)의 문제 해결을 보세요.
+
+## 삭제
+
+> 월드와 백업하지 않은 저장 파일이 모두 사라집니다. 먼저 백업하세요.
+
+두 노드를 모두 삭제할 때만 사용하세요. WSL 배포판은 네트워크를 함께 쓰므로 노드 2만 제거해도 노드 1의 Pod 네트워크가 지워집니다. 노드 2만 제거하는 절차는 아직 검증하지 않았습니다.
+
+```sh
+sudo k3s-agent-uninstall.sh      # 노드 2
+sudo k3s-uninstall.sh            # 노드 1
+```
+
+Windows 자동 시작은 작업 스케줄러에서 `Astroneer WSL <배포판>` 작업을 지우면 해제됩니다.

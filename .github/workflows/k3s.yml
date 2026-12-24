@@ -22,6 +22,11 @@ jobs:
           kubectl version --client
           jq --version
           bash scripts/k3s/tests/test-rust-candidate.sh
+      - name: Verify the Ubuntu installer
+        run: |
+          sudo locale-gen en_US.UTF-8
+          shellcheck -S warning scripts/k3s/ubuntu-setup.sh scripts/k3s/tests/test-ubuntu-setup.sh
+          bash scripts/k3s/tests/test-ubuntu-setup.sh
       - name: Test the game-only shutdown hook with real Linux process descriptors
         run: |
           set -euo pipefail

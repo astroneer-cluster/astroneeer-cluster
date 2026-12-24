@@ -14,6 +14,9 @@ Installation stages local files under ~/.astroneer/cluster and preserves existin
 | Document | Contents |
 | --- | --- |
 | [astroctl 운영 가이드](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/astroctl.ko.md) | K3s 설치 후 점검, 네임스페이스와 포트, API 인증, 서버 운영 및 장애 진단 |
+| [Ubuntu 설치 매뉴얼](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/ubuntu-setup.ko.md) | 스크립트 한 번으로 K3s, astroctl, Playit, 게임 서버 설치 |
+| [WSL 싱글 노드 매뉴얼](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/wsl-single-node.ko.md) | WSL 2 Ubuntu 한 대에서 K3s 설치부터 Steam 접속까지 |
+| [WSL 멀티 노드 매뉴얼](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/wsl-multi-node.ko.md) | 두 번째 배포판을 노드로 추가하고 노드마다 Playit 에이전트 배치 |
 | [Integrated PRD](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/PRD.md) | Operational goals, service scope, and release criteria |
 | [Integrated SPEC](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/SPEC.md) | Inter-service APIs, authentication, UDP routing, and PVC contracts |
 | [Compose installation guide](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/dedicated-server.md) | Shared game builds, per-server projects, migration, backups and rollback under `~/.astroneer` |
