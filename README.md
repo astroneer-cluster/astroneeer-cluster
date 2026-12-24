@@ -6,9 +6,9 @@ Run ASTRONEER dedicated servers on K3s and manage them with the `astroctl` CLI.
 
 ## Install everything on Ubuntu or WSL 2
 
-One command installs K3s, astroctl, the Playit agent and one or two game servers on Ubuntu 24.04 (x86_64), either under WSL 2 or installed directly.
+One command installs K3s, astroctl, the Playit agent and as many game servers as you choose on Ubuntu 24.04 (x86_64), either under WSL 2 or installed directly.
 
-1. Create a [Playit](https://playit.gg) agent and one UDP port per server, as one tunnel with two ports or as separate tunnels, with [these tunnel settings](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/ubuntu-setup.ko.md#2-playit-설정).
+1. Create a [Playit](https://playit.gg) agent and one UDP port per server, as one tunnel with several ports or as separate tunnels, with [these tunnel settings](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/ubuntu-setup.ko.md#2-playit-설정).
 2. In Ubuntu, run the installer as a regular user with `sudo` rights.
 
 ```sh
