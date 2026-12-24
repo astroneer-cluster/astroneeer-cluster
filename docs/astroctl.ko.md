@@ -2,6 +2,8 @@
 
 게임 서버를 관리할 때는 [API 인증](#api-인증)부터 시작합니다. K3s를 막 설치한 관리자는 아래 순서로 클러스터를 확인한 뒤 배포할 구성을 고릅니다. 게임 관리에는 Kubernetes 관리자 자격 증명이 필요하지 않습니다.
 
+Ubuntu나 WSL 2에 처음부터 설치한다면 [Ubuntu 설치 매뉴얼](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/ubuntu-setup.ko.md)의 스크립트를 사용하세요. K3s, astroctl, Playit, 게임 서버를 한 번에 설치합니다.
+
 ## 0.1.0에서 업데이트
 
 신규 설치 전에 `npm install -g @mirolab/astroctl@0.2.0`을 실행하세요. 0.1.0은 최신 저장소에서 삭제된 설치 스크립트를 찾습니다. 이미 준비한 설치 경로는 유지됩니다. 새 배포 템플릿은 별도 `--home` 경로에서 검토하세요. 기존 등록의 템플릿이나 PVC를 자동으로 바꾸지 않습니다.
