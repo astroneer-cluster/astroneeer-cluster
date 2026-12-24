@@ -15,7 +15,13 @@ One command installs K3s, astroctl, the Playit agent and one or two game servers
 curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh | bash
 ```
 
-The installer asks in Korean for the Playit key, server names and passwords. It installs required Ubuntu packages and Node.js, then shows a summary and waits for confirmation before it sets up K3s. If a step fails, fix the cause and run the same command again.
+The installer asks for the Playit key, server names and passwords. It installs required Ubuntu packages and Node.js, then shows a summary and waits for confirmation before it sets up K3s. If a step fails, fix the cause and run the same command again.
+
+It speaks English, Korean or Japanese and defaults to English. To choose one, set `ASTROCTL_LANG` to `en`, `ko` or `ja` for the `bash` after the pipe:
+
+```sh
+curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh | ASTROCTL_LANG=ja bash
+```
 
 Add options after `bash -s --`, for example `| bash -s -- --help`.
 

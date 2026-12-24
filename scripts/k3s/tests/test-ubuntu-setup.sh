@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
+export ASTROCTL_LANG=en
 # shellcheck source=scripts/k3s/ubuntu-setup.sh
 source scripts/k3s/ubuntu-setup.sh
 
@@ -11,8 +12,82 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 rejects() { if ("$@") >/dev/null 2>&1; then fail "accepted: $*"; fi; }
 
 # curl ... | bash: options arrive, and a download cut short runs nothing.
-[[ $(bash -s -- --help < scripts/k3s/ubuntu-setup.sh 2>&1) == '사용법:'* ]] || fail 'the script does not run from a pipe'
+[[ $(bash -s -- --help < scripts/k3s/ubuntu-setup.sh 2>&1) == 'Usage:'* ]] || fail 'the script does not run from a pipe'
 [ -z "$(head -n -1 scripts/k3s/ubuntu-setup.sh | bash -s -- --help 2>&1)" ] || fail 'a truncated script ran'
+
+# The language follows astroctl's rules and never changes what a message refers to.
+script=scripts/k3s/ubuntu-setup.sh
+says() {  # expected-start variables...
+  local start=$1; shift
+  [[ $(env -u LC_ALL -u LC_MESSAGES -u LANG -u ASTROCTL_LANG "$@" bash -s -- --help < "$script" 2>/dev/null) == "$start"* ]] ||
+    fail "the help for '$*' does not start with $start"
+}
+says 'Usage:'
+says 'Usage:' LANG=C.UTF-8
+says 'Usage:' LANG=de_DE.UTF-8
+says '사용법:' LANG=ko_KR.UTF-8
+says '使い方:' LANG=en_US.UTF-8 LC_MESSAGES=ja_JP.UTF-8
+says '사용법:' LANG=ja_JP.UTF-8 LC_ALL=ko_KR.UTF-8
+says 'Usage:' LANG=ko_KR.UTF-8 ASTROCTL_LANG=en
+says '使い方:' LANG=ko_KR.UTF-8 ASTROCTL_LANG=JP
+says '사용법:' ASTROCTL_LANG=KR
+says 'Usage:' LANG=ko_KR.UTF-8 ASTROCTL_LANG=fr
+[ "$(env -u ASTROCTL_LANG -u LC_ALL -u LC_MESSAGES LANG=ja_JP.UTF-8 bash -c "source $script 2>/dev/null; bash -c 'echo \$ASTROCTL_LANG'" 2>/dev/null)" = ja ] || fail 'astroctl does not get the language'
+
+node - "$script" <<'JS' || fail 'messages differ between languages'
+const text = require('fs').readFileSync(process.argv[2], 'utf8')
+const problems = [], translated = /[\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u
+const blocks = {}
+let code = text
+for (const lang of ['en', 'ko', 'ja']) {
+  blocks[lang] = {}
+  for (const name of ['usage', 'messages']) {
+    const block = text.match(new RegExp(`^${name}_${lang}\\(\\) \\{\\n[^]*?^\\}\\n`, 'm'))[0]
+    blocks[lang][name] = block
+    code = code.replace(block, '')
+  }
+  blocks[lang].map = new Map([...blocks[lang].messages.matchAll(/^ {4}\[(\w+)\]='(.*)'$/gm)].map((m) => [m[1], m[2]]))
+  if (blocks[lang].map.size !== blocks[lang].messages.match(/^ {4}\[/gm).length) problems.push(`${lang}: unreadable or repeated message`)
+}
+code.split('\n').forEach((line) => translated.test(line) && problems.push('text outside the messages: ' + line.trim()))
+if (translated.test(blocks.en.usage + blocks.en.messages)) problems.push('en: text in another language')
+if (/\p{Script=Hangul}/u.test(blocks.ja.usage + blocks.ja.messages)) problems.push('ja: Korean text')
+if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(blocks.ko.usage + blocks.ko.messages)) problems.push('ko: Japanese text')
+// Placeholders, setting keys, options, commands, paths, addresses, limits and product names.
+const facts = (s) => [...new Set(s.match(/\{\d\}|(?<!\w)--?[a-z][\w-]+|[A-Z][A-Z0-9]*_[A-Z0-9_]+|_[A-Z_]+|[\w.\/-]*[\/.][\w.\/-]*\w|\d+-\d+|64|yes|KEY=|astroctl \w+|kubectl|logs|Steam|Playit|Local (?:port|IP)|WSL|Windows|K3s|UDP|PowerShell|second(?= (?:server|서버|サーバー))|factory/g))].sort()
+for (const lang of ['ko', 'ja']) {
+  for (const key of new Set([...blocks.en.map.keys(), ...blocks[lang].map.keys()])) {
+    const [a, b] = [blocks.en.map.get(key), blocks[lang].map.get(key)]
+    if (!a || !b) problems.push(`${lang}: ${key} is missing in one language`)
+    else if (String(facts(a)) !== String(facts(b))) problems.push(`${lang}: ${key}: ${facts(a)} != ${facts(b)}`)
+  }
+  const keys = (s) => String(s.match(/^ {2}(?:--[a-z-]+(?: FILE)?|[A-Z][A-Z0-9_]+(?:, [A-Z0-9_]+)*)(?= {2}|$)/gm))
+  if (keys(blocks.en.usage) !== keys(blocks[lang].usage)) problems.push(`${lang}: the help lists other settings`)
+}
+const used = new Set(code.match(/(?<=MESSAGES\[)\w+/g))
+for (const [, key, args] of code.matchAll(/\b(?:msg|say|note|die|confirm) ([a-z][a-z0-9_]*)((?: (?:"(?:[^"]|"\$\{[^}]*\}")*"|'[^']*'))*)/g)) {
+  used.add(key)
+  const message = blocks.en.map.get(key)
+  if (!message) { problems.push('undefined: ' + key); continue }
+  const wanted = Math.max(0, ...[...message.matchAll(/\{(\d)\}/g)].map((m) => Number(m[1])))
+  const given = (args.match(/ (?:"(?:[^"]|"\$\{[^}]*\}")*"|'[^']*')/g) ?? []).length
+  if (wanted !== given) problems.push(`${key} needs ${wanted} values and gets ${given}`)
+}
+for (const key of blocks.en.map.keys()) if (!used.has(key)) problems.push('unused: ' + key)
+if (problems.length) { console.error(problems.join('\n')); process.exit(1) }
+JS
+
+# Values are printed as entered, whatever characters they contain.
+[ "$(note config_key 'a&b \1 {2} $(id)')" = "    ${MESSAGES[config_key]%'{1}'}a&b \\1 {2} \$(id)" ] || fail 'a value was changed'
+for lang in en ko ja; do
+  out=$(ASTROCTL_LANG=$lang bash "$script" --config 2>&1) && fail 'a missing file name was accepted'
+  [[ $out == *--config* && $out != *'line '* ]] || fail "$lang: unclear error for a missing file name"
+  out=$(ASTROCTL_LANG=$lang bash "$script" --nope 2>&1) && fail 'an unknown option was accepted'
+  [[ $out == *': --nope' ]] || fail "$lang: the unknown option is not named"
+done
+# A command that fails without its own message is reported with its line, also when this runs from a pipe.
+failure=$(env ASTROCTL_LANG=en HOME=/dev/null/x bash "$script" --yes 2>&1) && fail 'a failed command was ignored'
+[[ $failure =~ 'Error: The command on line '[0-9]+' failed.' ]] || fail "no message for a failed command: $failure"
 
 # Stage the site the way astroctl cluster install does.
 cp -r deploy "$tmp/deploy"

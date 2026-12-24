@@ -5,10 +5,22 @@
 #    or: curl -fsSL URL | bash -s -- [options]
 # Guide: https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/ubuntu-setup.ko.md
 set -euo pipefail
+
+# Choose the language with the rules of astroctl, which then answers in the same one.
+choose_language() {
+  local code=${ASTROCTL_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}
+  code=${code%%[-_.@]*}; code=${code//[[:space:]]/}
+  # People often enter the country code. It counts only in ASTROCTL_LANG.
+  case ${ASTROCTL_LANG:+chosen-}${code,,} in
+    ko | chosen-ko | chosen-kr) echo ko ;;
+    ja | chosen-ja | chosen-jp) echo ja ;;
+    *) echo en ;;
+  esac
+}
+ASTROCTL_LANG=$(choose_language)
+export ASTROCTL_LANG
 # Character ranges below mean ASCII order, which en_US.UTF-8 does not follow.
 export LC_ALL=C.UTF-8
-# This installer speaks Korean, so ask astroctl for the same.
-export ASTROCTL_LANG="${ASTROCTL_LANG:-ko}"
 
 K3S_VERSION='v1.35.5+k3s1'
 ASTROCTL_VERSION='0.4.0'
@@ -33,13 +45,158 @@ ASSUME_YES=no
 START=yes
 CONFIG=
 
-say() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
-note() { printf '    %s\n' "$*"; }
-die() { printf '\n오류: %s\n' "$*" >&2; exit 1; }
-k() { kubectl --context "$CTX" "$@"; }
+# ---------------------------------------------------------------- messages
 
-usage() {
-  cat <<'EOF'
+# One block per language with the same keys. {1}, {2}, ... are replaced with values.
+
+usage_en() {
+  cat <<'TEXT'
+Usage: bash ubuntu-setup.sh [options]
+       curl -fsSL <address>/ubuntu-setup.sh | bash -s -- [options]
+
+  --config FILE  settings file with KEY=value lines. You are asked for missing values.
+  --yes          skip the questions. The installer stops if a required value is missing.
+  --no-start     deploy everything but do not start the games.
+  --help         show this help
+
+Language
+  Set ASTROCTL_LANG to en, ko or ja. Without it, the installer follows your locale.
+  curl -fsSL <address>/ubuntu-setup.sh | ASTROCTL_LANG=ja bash
+
+Setting keys
+  PLAYIT_KEY_1          key of the first Playit agent (required)
+  PLAYIT_KEY_2          key of the second agent, which runs on node 2
+  NODE2_DISTRO          WSL distribution to use as node 2 (WSL only)
+  API_HOST              host name of the management API (default astro.example.test)
+  FACTORY_NAME, _PASSWORD, _OWNER, _MAX_PLAYERS   settings of the first game server
+  SECOND_NAME,  _PASSWORD, _OWNER, _MAX_PLAYERS   settings of the second game server
+  FACTORY_IP, _PORT, _ORIGIN, SECOND_IP, _PORT, _ORIGIN
+                        tunnel addresses. Looked up from Playit when empty.
+  AUTOSTART             yes starts the distributions when you sign in to Windows. (WSL only)
+TEXT
+}
+
+messages_en() {
+  MESSAGES=(
+    [error]='Error'
+    [line_failed]='The command on line {1} failed. Fix the problem and run the same command again.'
+    [unknown_option]='Unknown option: {1}'
+    [config_argument]='--config needs a file.'
+    [config_missing]='The settings file does not exist: {1}'
+    [config_line]='The settings file has a line that is not KEY=value.'
+    [config_key]='The settings file has an unknown key: {1}'
+    [no_terminal]='There is no terminal. Use --config together with --yes.'
+
+    [ask_key_1]='Key of the first Playit agent'
+    [ask_key_2]='Key of the second Playit agent'
+    [ask_node2]='WSL distribution to use as node 2 (press Enter for none)'
+    [ask_host]='Host name of the management API'
+    [ask_name]='{1}: server name (ASCII characters only)'
+    [ask_password]='{1}: password to join (press Enter for none)'
+    [ask_owner]='{1}: Steam display name of the owner (press Enter for none)'
+    [ask_players]='{1}: maximum number of players (1-8)'
+    [ask_autostart]='Start automatically when you sign in to Windows? (yes/no)'
+    [ask_continue]='Continue?'
+    [cancelled]='Cancelled.'
+
+    [key_1_format]='The first Playit key must be 64 hexadecimal digits.'
+    [key_2_format]='The second Playit key must be 64 hexadecimal digits.'
+    [keys_equal]='Both agents have the same key.'
+    [node2_needs_key]='NODE2_DISTRO requires PLAYIT_KEY_2.'
+    [key_needs_node2]='PLAYIT_KEY_2 requires NODE2_DISTRO.'
+    [host_format]='The host name is invalid.'
+    [value_invalid]='The value of {1} is invalid.'
+    [origin_range]='{1} must be an address in 10.43.0.0/16.'
+    [players_range]='{1} must be from 1 to 8.'
+    [ascii_only]='{1} can contain only English letters, digits and ASCII symbols.'
+    [ports_equal]='Both servers have the same port.'
+
+    [tunnel_lookup]='Could not look up the tunnels from Playit. Check the key and the internet connection.'
+    [tunnel_port]='Tunnel {1}: change the Local port ({2}) to the public port ({3}).'
+    [tunnel_ip]='Tunnel {1}: change the Local IP ({2}) to an unused address in 10.43.0.0/16.'
+    [tunnel_host]='Could not find the public address of {1}.'
+    [first_no_tunnel]='The first agent has no UDP tunnel. See how to prepare the Playit tunnels in the manual.'
+    [second_no_tunnel]='The second agent has no UDP tunnel. The second game server will not be created.'
+
+    [check]='Checking this computer'
+    [not_root]='Run this as a regular user, not as root.'
+    [wsl_systemd]='Set systemd=true under [boot] in /etc/wsl.conf and restart the distribution.'
+    [no_systemd]='Ubuntu must be booted with systemd.'
+    [x86_only]='Only x86_64 is supported.'
+    [ubuntu_only]='Run this on Ubuntu.'
+    [other_cluster]='{1} has the settings of another cluster. Move the file and run this again.'
+    [is_agent]='This Ubuntu is a node of another cluster. Run this on node 1.'
+    [packages]='Installing required packages'
+    [ports_used]='Another program or WSL distribution uses ports that K3s needs: {1}'
+    [ufw_blocks]='ufw blocks Pod traffic. Run this command and start again: sudo ufw allow from 10.42.0.0/16 && sudo ufw allow from 10.43.0.0/16'
+
+    [plan]='What will be installed'
+    [plan_node]='Node 1: {1}'
+    [plan_nodes]='Node 1: {1}, node 2: {2}'
+    [install]='Installing {1}'
+    [k3s_version]='Another version of K3s is installed. This installer needs {1}.'
+    [k3s_config]='{1} has other settings. Back it up, move it and run this again.'
+    [bridge]='Preparing the bridge between the nodes'
+    [k3s_restart]='Restarting K3s'
+    [wait_nodes]='Waiting for the node and the system Pods.'
+    [wait_timeout]='{1} was not ready in time.'
+    [node_1]='The K3s node'
+    [node_2]='Node 2'
+    [old_context]='The {2} settings in {1} are out of date. Delete that context or move the file, then run this again.'
+    [kubeconfig_kept]='Kept the previous kubeconfig: {1}'
+
+    [stage]='Preparing deployment files'
+    [stage_failed]='Could not prepare the site files. This installer cannot change the public address or Local IP of factory after the first installation.'
+    [image_left]='An image was not replaced.'
+    [rendered]='Resources rendered: {1}'
+    [pki]='Creating certificates and tokens'
+    [secrets]='Creating namespaces, initial state and Secrets'
+    [secret_kept]='Kept: {1}'
+
+    [node2_wsl]='NODE2_DISTRO works only on WSL.'
+    [node2_interop]='wsl.exe was not found. Enable WSL interop and run this again.'
+    [node2_unreachable]='Could not open the distribution {1}.'
+    [node2_same_host]='Both distributions have the same host name. Change one of them in /etc/wsl.conf.'
+    [node2_systemd]='systemd is off in {1}.'
+    [node2_server]='{1} has a K3s server. Back it up, remove it there with k3s-uninstall.sh, restart WSL with wsl.exe --shutdown and run this again.'
+    [node2_ready]='Node 2 is already ready: {1}'
+    [node2_join]='Joining node 2: {1}'
+
+    [cluster_lookup]='Could not read the state of the cluster. Nothing was deployed. Run this again.'
+    [second_gone]='The tunnel of the existing second server was not found. Check that the tunnel is enabled in Playit. If it uses the agent on node 2, also enter NODE2_DISTRO and PLAYIT_KEY_2.'
+    [node2_missing]='This cluster has a second node. Enter NODE2_DISTRO and PLAYIT_KEY_2.'
+    [factory_moved]='The address of the running factory server differs from its tunnel ({1}). This installer cannot change the address of factory.'
+    [server_moved]='The address of the running {1} server differs from its tunnel ({2}). Stop it with astroctl stop {1} --wait and run this again.'
+    [deploy]='Deploying'
+    [running_kept]='Running game servers are left as they are: {1}'
+    [games_changed]='The state of the game servers changed during the check. Run this again.'
+    [login]='Signing in to the management API'
+
+    [settings]='Applying game settings: {1}'
+    [settings_kept]='{1}: a world already exists, so its game settings are not changed.'
+    [settings_unfinished]='{1} is running although its initial settings are not finished. Stop it with astroctl stop {1} --wait and run this again.'
+    [start]='Starting the game servers (the first start takes a few minutes)'
+    [started]='{1}: already running'
+    [start_failed]='{1} did not start. Check kubectl -n astro-servers logs {1}-0 -c game.'
+
+    [autostart]='Registering the automatic start at Windows sign-in'
+    [autostart_name]='The distribution name has unsupported characters.'
+    [autostart_failed]='Could not register the automatic start in Windows: {1}'
+    [autostart_done]='Registered: {1}'
+    [no_powershell]='PowerShell was not found, so the automatic start was not registered.'
+
+    [finished]='Done'
+    [reply]='replies from outside {1}/15'
+    [no_reply]='no reply from outside. Check that the Playit firewall allows the public IP address of this computer.'
+    [not_started]='game not started'
+    [manage]='Manage: astroctl status factory (in a new terminal)'
+    [pki_note]='Certificates and tokens: {1} (back them up and never share them)'
+    [wsl_closes]='The servers stop when you close every WSL window. To start them automatically, run this again and answer yes to the question about automatic start.'
+  )
+}
+
+usage_ko() {
+  cat <<'TEXT'
 사용법: bash ubuntu-setup.sh [옵션]
         curl -fsSL <주소>/ubuntu-setup.sh | bash -s -- [옵션]
 
@@ -47,6 +204,10 @@ usage() {
   --yes          확인 질문을 건너뜁니다. 필요한 값이 없으면 중단합니다.
   --no-start     배포까지만 하고 게임은 켜지 않습니다.
   --help         이 도움말
+
+언어
+  ASTROCTL_LANG에 en, ko, ja 중 하나를 지정합니다. 없으면 로캘을 따릅니다.
+  curl -fsSL <주소>/ubuntu-setup.sh | ASTROCTL_LANG=ko bash
 
 설정 키
   PLAYIT_KEY_1          첫 번째 Playit 에이전트 키 (필수)
@@ -58,18 +219,298 @@ usage() {
   FACTORY_IP, _PORT, _ORIGIN, SECOND_IP, _PORT, _ORIGIN
                         터널 주소. 비워 두면 Playit에서 조회합니다.
   AUTOSTART             yes이면 Windows 로그인 때 배포판을 자동으로 켭니다. (WSL 전용)
-EOF
+TEXT
 }
+
+messages_ko() {
+  MESSAGES=(
+    [error]='오류'
+    [line_failed]='{1}번째 줄의 명령이 실패했습니다. 고친 뒤 같은 명령을 다시 실행하세요.'
+    [unknown_option]='알 수 없는 옵션: {1}'
+    [config_argument]='--config에 파일이 필요합니다.'
+    [config_missing]='설정 파일이 없습니다: {1}'
+    [config_line]='설정 파일에 KEY=값 형식이 아닌 줄이 있습니다.'
+    [config_key]='설정 파일에 알 수 없는 키가 있습니다: {1}'
+    [no_terminal]='터미널이 없습니다. --config와 --yes를 함께 쓰세요.'
+
+    [ask_key_1]='첫 번째 Playit 에이전트 키'
+    [ask_key_2]='두 번째 Playit 에이전트 키'
+    [ask_node2]='노드 2로 쓸 WSL 배포판 이름(없으면 Enter)'
+    [ask_host]='관리 API 호스트 이름'
+    [ask_name]='{1} 서버 이름(영문)'
+    [ask_password]='{1} 접속 암호(없으면 Enter)'
+    [ask_owner]='{1} 소유자의 Steam 표시 이름(없으면 Enter)'
+    [ask_players]='{1} 최대 인원(1-8)'
+    [ask_autostart]='Windows 로그인 때 자동으로 켤까요? (yes/no)'
+    [ask_continue]='계속할까요?'
+    [cancelled]='취소했습니다.'
+
+    [key_1_format]='첫 번째 Playit 키는 64자리 16진수여야 합니다.'
+    [key_2_format]='두 번째 Playit 키는 64자리 16진수여야 합니다.'
+    [keys_equal]='두 에이전트의 키가 같습니다.'
+    [node2_needs_key]='NODE2_DISTRO에는 PLAYIT_KEY_2가 필요합니다.'
+    [key_needs_node2]='PLAYIT_KEY_2에는 NODE2_DISTRO가 필요합니다.'
+    [host_format]='호스트 이름이 올바르지 않습니다.'
+    [value_invalid]='{1} 값이 올바르지 않습니다.'
+    [origin_range]='{1} 는 10.43.0.0/16의 주소여야 합니다.'
+    [players_range]='{1} 는 1부터 8까지입니다.'
+    [ascii_only]='{1} 에는 영문, 숫자와 ASCII 기호만 쓸 수 있습니다.'
+    [ports_equal]='두 서버의 포트가 같습니다.'
+
+    [tunnel_lookup]='Playit에서 터널을 조회하지 못했습니다. 키와 인터넷 연결을 확인하세요.'
+    [tunnel_port]='{1} 터널의 Local port({2})를 공개 포트({3})와 같게 바꾸세요.'
+    [tunnel_ip]='{1} 터널의 Local IP({2})를 10.43.0.0/16의 비어 있는 주소로 바꾸세요.'
+    [tunnel_host]='{1} 의 공인 주소를 찾지 못했습니다.'
+    [first_no_tunnel]='첫 번째 에이전트에 UDP 터널이 없습니다. 매뉴얼의 Playit 터널 준비 단계를 확인하세요.'
+    [second_no_tunnel]='두 번째 에이전트에 UDP 터널이 없습니다. 두 번째 게임 서버는 만들지 않습니다.'
+
+    [check]='환경 확인'
+    [not_root]='root가 아닌 일반 사용자로 실행하세요.'
+    [wsl_systemd]='/etc/wsl.conf에 [boot] systemd=true를 설정하고 배포판을 다시 시작하세요.'
+    [no_systemd]='systemd로 부팅한 Ubuntu가 필요합니다.'
+    [x86_only]='x86_64만 지원합니다.'
+    [ubuntu_only]='Ubuntu에서 실행하세요.'
+    [other_cluster]='{1} 에 다른 클러스터 설정이 있습니다. 옮긴 뒤 다시 실행하세요.'
+    [is_agent]='이 Ubuntu는 다른 클러스터의 노드입니다. 노드 1에서 실행하세요.'
+    [packages]='필요한 패키지 설치'
+    [ports_used]='K3s가 쓸 포트를 다른 프로그램이나 WSL 배포판이 사용 중입니다: {1}'
+    [ufw_blocks]='ufw가 Pod 통신을 막습니다. 다음을 실행한 뒤 다시 시작하세요: sudo ufw allow from 10.42.0.0/16 && sudo ufw allow from 10.43.0.0/16'
+
+    [plan]='설치할 내용'
+    [plan_node]='노드 1: {1}'
+    [plan_nodes]='노드 1: {1}, 노드 2: {2}'
+    [install]='{1} 설치'
+    [k3s_version]='다른 버전의 K3s가 있습니다. {1} 이 필요합니다.'
+    [k3s_config]='{1} 에 다른 설정이 있습니다. 백업하고 옮긴 뒤 다시 실행하세요.'
+    [bridge]='노드 연결용 브리지 준비'
+    [k3s_restart]='K3s 재시작'
+    [wait_nodes]='노드와 시스템 Pod를 기다립니다.'
+    [wait_timeout]='{1} 준비 시간이 초과됐습니다.'
+    [node_1]='K3s 노드'
+    [node_2]='노드 2'
+    [old_context]='{1} 의 {2} 설정이 오래됐습니다. 그 컨텍스트를 지우거나 파일을 옮긴 뒤 다시 실행하세요.'
+    [kubeconfig_kept]='이전 kubeconfig 보관: {1}'
+
+    [stage]='배포 파일 준비'
+    [stage_failed]='사이트 파일을 준비하지 못했습니다. factory의 공인 주소나 Local IP를 처음 설치한 뒤에 바꾸는 것은 이 스크립트가 지원하지 않습니다.'
+    [image_left]='교체되지 않은 이미지가 있습니다.'
+    [rendered]='렌더링 완료: {1}개 리소스'
+    [pki]='인증서와 토큰 생성'
+    [secrets]='네임스페이스, 초기 상태와 Secret 등록'
+    [secret_kept]='유지: {1}'
+
+    [node2_wsl]='NODE2_DISTRO는 WSL에서만 쓸 수 있습니다.'
+    [node2_interop]='wsl.exe를 찾을 수 없습니다. WSL interop을 켜고 다시 실행하세요.'
+    [node2_unreachable]='배포판 {1} 에 접속하지 못했습니다.'
+    [node2_same_host]='두 배포판의 호스트 이름이 같습니다. 하나를 /etc/wsl.conf에서 바꾸세요.'
+    [node2_systemd]='{1} 에서 systemd가 꺼져 있습니다.'
+    [node2_server]='{1} 에 K3s 서버가 있습니다. 백업한 뒤 그곳에서 k3s-uninstall.sh로 제거하고, wsl.exe --shutdown으로 WSL을 재시작한 다음 다시 실행하세요.'
+    [node2_ready]='노드 2가 이미 준비돼 있습니다: {1}'
+    [node2_join]='노드 2 참여: {1}'
+
+    [cluster_lookup]='클러스터 상태를 조회하지 못했습니다. 아무것도 배포하지 않았습니다. 다시 실행하세요.'
+    [second_gone]='이미 만든 second 서버의 터널을 찾지 못했습니다. Playit에서 터널이 켜져 있는지 확인하고, 노드 2의 에이전트를 쓴다면 NODE2_DISTRO와 PLAYIT_KEY_2도 입력하세요.'
+    [node2_missing]='노드 2가 연결된 클러스터입니다. NODE2_DISTRO와 PLAYIT_KEY_2를 입력하세요.'
+    [factory_moved]='실행 중인 factory 서버의 주소가 터널({1})과 다릅니다. factory의 주소 변경은 이 스크립트가 지원하지 않습니다.'
+    [server_moved]='실행 중인 {1} 서버의 주소가 터널({2})과 다릅니다. astroctl stop {1} --wait 로 중지한 뒤 다시 실행하세요.'
+    [deploy]='배포'
+    [running_kept]='실행 중인 게임 서버는 그대로 둡니다: {1}'
+    [games_changed]='확인하는 동안 게임 서버 상태가 바뀌었습니다. 다시 실행하세요.'
+    [login]='관리 API 로그인'
+
+    [settings]='{1} 게임 설정'
+    [settings_kept]='{1}: 기존 월드가 있어 게임 설정을 바꾸지 않습니다.'
+    [settings_unfinished]='{1} 의 초기 설정이 끝나지 않은 채 게임이 실행 중입니다. astroctl stop {1} --wait 로 중지한 뒤 다시 실행하세요.'
+    [start]='게임 서버 시작 (첫 실행은 몇 분 걸립니다)'
+    [started]='{1}: 이미 실행 중'
+    [start_failed]='{1} 시작에 실패했습니다. kubectl -n astro-servers logs {1}-0 -c game 을 확인하세요.'
+
+    [autostart]='Windows 로그인 시 자동 시작 등록'
+    [autostart_name]='배포판 이름에 지원하지 않는 문자가 있습니다.'
+    [autostart_failed]='Windows에 자동 시작을 등록하지 못했습니다: {1}'
+    [autostart_done]='등록: {1}'
+    [no_powershell]='PowerShell을 찾지 못해 자동 시작을 등록하지 않았습니다.'
+
+    [finished]='완료'
+    [reply]='외부 응답 {1}/15'
+    [no_reply]='외부 응답 없음. Playit 방화벽에 이 PC의 공인 IP가 허용됐는지 확인하세요.'
+    [not_started]='게임 시작 안 함'
+    [manage]='관리: astroctl status factory (새 터미널에서 실행)'
+    [pki_note]='인증서와 토큰: {1} (백업하고 공유하지 마세요)'
+    [wsl_closes]='WSL 창을 모두 닫으면 서버가 꺼집니다. 자동으로 켜려면 다시 실행해 자동 시작 질문에 yes로 답하세요.'
+  )
+}
+
+usage_ja() {
+  cat <<'TEXT'
+使い方: bash ubuntu-setup.sh [オプション]
+        curl -fsSL <アドレス>/ubuntu-setup.sh | bash -s -- [オプション]
+
+  --config FILE  KEY=値 形式の設定ファイル。足りない値は質問します。
+  --yes          質問を省略します。必要な値がない場合は中止します。
+  --no-start     デプロイまで行い、ゲームは起動しません。
+  --help         このヘルプを表示
+
+言語
+  ASTROCTL_LANG に en、ko、ja のいずれかを指定します。未指定ならロケールに従います。
+  curl -fsSL <アドレス>/ubuntu-setup.sh | ASTROCTL_LANG=ja bash
+
+設定キー
+  PLAYIT_KEY_1          1 つ目の Playit エージェントのキー (必須)
+  PLAYIT_KEY_2          ノード 2 で実行する 2 つ目のエージェントのキー
+  NODE2_DISTRO          ノード 2 にする WSL ディストリビューション名 (WSL 専用)
+  API_HOST              管理 API のホスト名 (既定値 astro.example.test)
+  FACTORY_NAME, _PASSWORD, _OWNER, _MAX_PLAYERS   1 台目のゲームサーバーの設定
+  SECOND_NAME,  _PASSWORD, _OWNER, _MAX_PLAYERS   2 台目のゲームサーバーの設定
+  FACTORY_IP, _PORT, _ORIGIN, SECOND_IP, _PORT, _ORIGIN
+                        トンネルのアドレス。空の場合は Playit から取得します。
+  AUTOSTART             yes なら Windows へのサインイン時に自動で起動します。(WSL 専用)
+TEXT
+}
+
+messages_ja() {
+  MESSAGES=(
+    [error]='エラー'
+    [line_failed]='{1} 行目のコマンドが失敗しました。問題を解決してから、同じコマンドをもう一度実行してください。'
+    [unknown_option]='不明なオプション: {1}'
+    [config_argument]='--config にはファイルが必要です。'
+    [config_missing]='設定ファイルがありません: {1}'
+    [config_line]='設定ファイルに KEY=値 形式ではない行があります。'
+    [config_key]='設定ファイルに不明なキーがあります: {1}'
+    [no_terminal]='ターミナルがありません。--config と --yes を一緒に使用してください。'
+
+    [ask_key_1]='1 つ目の Playit エージェントのキー'
+    [ask_key_2]='2 つ目の Playit エージェントのキー'
+    [ask_node2]='ノード 2 にする WSL ディストリビューション名 (なければ Enter)'
+    [ask_host]='管理 API のホスト名'
+    [ask_name]='{1} のサーバー名 (半角英数字と記号)'
+    [ask_password]='{1} の参加パスワード (なければ Enter)'
+    [ask_owner]='{1} の所有者の Steam 表示名 (なければ Enter)'
+    [ask_players]='{1} の最大人数 (1-8)'
+    [ask_autostart]='Windows へのサインイン時に自動で起動しますか? (yes/no)'
+    [ask_continue]='続行しますか?'
+    [cancelled]='キャンセルしました。'
+
+    [key_1_format]='1 つ目の Playit キーは 64 桁の 16 進数で入力してください。'
+    [key_2_format]='2 つ目の Playit キーは 64 桁の 16 進数で入力してください。'
+    [keys_equal]='2 つのエージェントのキーが同じです。'
+    [node2_needs_key]='NODE2_DISTRO を使うには PLAYIT_KEY_2 が必要です。'
+    [key_needs_node2]='PLAYIT_KEY_2 を使うには NODE2_DISTRO が必要です。'
+    [host_format]='ホスト名が正しくありません。'
+    [value_invalid]='{1} の値が正しくありません。'
+    [origin_range]='{1} には 10.43.0.0/16 のアドレスを指定してください。'
+    [players_range]='{1} には 1 から 8 までの値を指定してください。'
+    [ascii_only]='{1} に使えるのは半角の英数字と記号だけです。'
+    [ports_equal]='2 台のサーバーのポートが同じです。'
+
+    [tunnel_lookup]='Playit からトンネルを取得できませんでした。キーとインターネット接続を確認してください。'
+    [tunnel_port]='トンネル {1} の Local port ({2}) を公開ポート ({3}) と同じ値に変更してください。'
+    [tunnel_ip]='トンネル {1} の Local IP ({2}) を 10.43.0.0/16 の未使用のアドレスに変更してください。'
+    [tunnel_host]='{1} の公開アドレスが見つかりませんでした。'
+    [first_no_tunnel]='1 つ目のエージェントに UDP トンネルがありません。マニュアルの Playit トンネルの準備手順を確認してください。'
+    [second_no_tunnel]='2 つ目のエージェントに UDP トンネルがありません。2 台目のゲームサーバーは作成しません。'
+
+    [check]='環境の確認'
+    [not_root]='root ではなく一般ユーザーで実行してください。'
+    [wsl_systemd]='/etc/wsl.conf の [boot] に systemd=true を設定し、ディストリビューションを再起動してください。'
+    [no_systemd]='systemd で起動した Ubuntu が必要です。'
+    [x86_only]='x86_64 のみ対応しています。'
+    [ubuntu_only]='Ubuntu で実行してください。'
+    [other_cluster]='{1} に別のクラスターの設定があります。ファイルを移動してから、もう一度実行してください。'
+    [is_agent]='この Ubuntu は別のクラスターのノードです。ノード 1 で実行してください。'
+    [packages]='必要なパッケージのインストール'
+    [ports_used]='K3s が使うポートを、別のプログラムまたは WSL ディストリビューションが使用しています: {1}'
+    [ufw_blocks]='ufw が Pod の通信を遮断しています。次のコマンドを実行してから、もう一度開始してください: sudo ufw allow from 10.42.0.0/16 && sudo ufw allow from 10.43.0.0/16'
+
+    [plan]='インストールする内容'
+    [plan_node]='ノード 1: {1}'
+    [plan_nodes]='ノード 1: {1}、ノード 2: {2}'
+    [install]='{1} のインストール'
+    [k3s_version]='別のバージョンの K3s があります。{1} が必要です。'
+    [k3s_config]='{1} に別の設定があります。バックアップして移動してから、もう一度実行してください。'
+    [bridge]='ノード接続用ブリッジの準備'
+    [k3s_restart]='K3s の再起動'
+    [wait_nodes]='ノードとシステム Pod の準備を待っています。'
+    [wait_timeout]='{1} の準備が時間内に完了しませんでした。'
+    [node_1]='K3s ノード'
+    [node_2]='ノード 2'
+    [old_context]='{1} の {2} の設定が古くなっています。そのコンテキストを削除するかファイルを移動してから、もう一度実行してください。'
+    [kubeconfig_kept]='以前の kubeconfig を保管しました: {1}'
+
+    [stage]='デプロイファイルの準備'
+    [stage_failed]='サイトのファイルを準備できませんでした。初回インストール後に factory の公開アドレスや Local IP を変更することは、このスクリプトではできません。'
+    [image_left]='置き換えられていないイメージがあります。'
+    [rendered]='レンダリング完了: リソース {1} 個'
+    [pki]='証明書とトークンの作成'
+    [secrets]='Namespace、初期状態、Secret の登録'
+    [secret_kept]='維持: {1}'
+
+    [node2_wsl]='NODE2_DISTRO は WSL でのみ使用できます。'
+    [node2_interop]='wsl.exe が見つかりません。WSL interop を有効にして、もう一度実行してください。'
+    [node2_unreachable]='ディストリビューション {1} に接続できませんでした。'
+    [node2_same_host]='2 つのディストリビューションのホスト名が同じです。どちらかを /etc/wsl.conf で変更してください。'
+    [node2_systemd]='{1} で systemd が無効になっています。'
+    [node2_server]='{1} に K3s サーバーがあります。バックアップしてから、そこで k3s-uninstall.sh を実行して削除し、wsl.exe --shutdown で WSL を再起動して、もう一度実行してください。'
+    [node2_ready]='ノード 2 は既に準備ができています: {1}'
+    [node2_join]='ノード 2 の参加: {1}'
+
+    [cluster_lookup]='クラスターの状態を取得できませんでした。何もデプロイしていません。もう一度実行してください。'
+    [second_gone]='作成済みの second サーバーのトンネルが見つかりませんでした。Playit でトンネルが有効か確認してください。ノード 2 のエージェントを使っている場合は、NODE2_DISTRO と PLAYIT_KEY_2 も入力してください。'
+    [node2_missing]='このクラスターにはノード 2 が接続されています。NODE2_DISTRO と PLAYIT_KEY_2 を入力してください。'
+    [factory_moved]='実行中の factory サーバーのアドレスがトンネル ({1}) と異なります。このスクリプトでは factory のアドレスを変更できません。'
+    [server_moved]='実行中の {1} サーバーのアドレスがトンネル ({2}) と異なります。astroctl stop {1} --wait で停止してから、もう一度実行してください。'
+    [deploy]='デプロイ'
+    [running_kept]='実行中のゲームサーバーはそのままにします: {1}'
+    [games_changed]='確認中にゲームサーバーの状態が変わりました。もう一度実行してください。'
+    [login]='管理 API へのログイン'
+
+    [settings]='{1} のゲーム設定'
+    [settings_kept]='{1}: 既存のワールドがあるため、ゲーム設定は変更しません。'
+    [settings_unfinished]='{1} の初期設定が完了していない状態でゲームが実行中です。astroctl stop {1} --wait で停止してから、もう一度実行してください。'
+    [start]='ゲームサーバーの起動 (初回は数分かかります)'
+    [started]='{1}: 既に実行中'
+    [start_failed]='{1} を起動できませんでした。kubectl -n astro-servers logs {1}-0 -c game を確認してください。'
+
+    [autostart]='Windows サインイン時の自動起動の登録'
+    [autostart_name]='ディストリビューション名に使用できない文字があります。'
+    [autostart_failed]='Windows に自動起動を登録できませんでした: {1}'
+    [autostart_done]='登録: {1}'
+    [no_powershell]='PowerShell が見つからないため、自動起動を登録しませんでした。'
+
+    [finished]='完了'
+    [reply]='外部からの応答 {1}/15'
+    [no_reply]='外部からの応答なし。Playit のファイアウォールで、この PC のグローバル IP が許可されているか確認してください。'
+    [not_started]='ゲームは起動していません'
+    [manage]='管理: astroctl status factory (新しいターミナルで実行)'
+    [pki_note]='証明書とトークン: {1} (バックアップし、共有しないでください)'
+    [wsl_closes]='WSL のウィンドウをすべて閉じるとサーバーが停止します。自動で起動するには、もう一度実行して自動起動の質問に yes と答えてください。'
+  )
+}
+
+declare -A MESSAGES
+"messages_$ASTROCTL_LANG"
+
+msg() {  # key values...
+  local text=${MESSAGES[$1]} n=0 value
+  shift
+  for value in "$@"; do n=$((n + 1)); text=${text//"{$n}"/"$value"}; done
+  printf '%s\n' "$text"
+}
+say() { printf '\n\033[1m==> %s\033[0m\n' "$(msg "$@")"; }
+show() { printf '    %s\n' "$*"; }
+note() { show "$(msg "$@")"; }
+die() { printf '\n%s: %s\n' "${MESSAGES[error]}" "$(msg "$@")" >&2; exit 1; }
+k() { kubectl --context "$CTX" "$@"; }
 
 # ---------------------------------------------------------------- settings
 
 load_config() {
   local file=$1 line key value
-  [ -f "$file" ] || die "설정 파일이 없습니다: $file"
+  [ -f "$file" ] || die config_missing "$file"
   while IFS= read -r line || [ -n "$line" ]; do
     line=${line%$'\r'}
     [[ $line =~ ^[[:space:]]*(#|$) ]] && continue
-    [[ $line =~ ^[[:space:]]*([A-Za-z_][A-Za-z0-9_.]*)[[:space:]]*=[[:space:]]*(.*)$ ]] || die '설정 파일에 KEY=값 형식이 아닌 줄이 있습니다.'
+    [[ $line =~ ^[[:space:]]*([A-Za-z_][A-Za-z0-9_.]*)[[:space:]]*=[[:space:]]*(.*)$ ]] || die config_line
     key=${BASH_REMATCH[1]} value=${BASH_REMATCH[2]}
     case $key in
       playit.agent.key.1) key=PLAYIT_KEY_1 ;;
@@ -77,7 +518,7 @@ load_config() {
     esac
     if [[ $value =~ ^\"(.*)\"$ || $value =~ ^\'(.*)\'$ ]]; then value=${BASH_REMATCH[1]}; fi
     if [[ " ${KEYS[*]} " == *" $key "* ]]; then printf -v "$key" %s "$value"
-    elif [[ $key != *.* ]]; then die "설정 파일에 알 수 없는 키가 있습니다: $key"; fi
+    elif [[ $key != *.* ]]; then die config_key "$key"; fi
   done < "$file"
 }
 
@@ -96,7 +537,7 @@ ask() {  # variable prompt default [secret]
 confirm() {
   local answer
   [ "$ASSUME_YES" = yes ] && return
-  read -rp "$1 [y/N]: " answer </dev/tty
+  read -rp "$(msg "$1") [y/N]: " answer </dev/tty
   [[ $answer =~ ^[Yy]$ ]]
 }
 
@@ -124,90 +565,90 @@ list_tunnels() {
 use_tunnel() {  # PREFIX "domain port local_ip local_port"
   local host port origin local_port ip
   read -r host port origin local_port <<< "$2"
-  [ "$port" = "$local_port" ] || die "$host 터널의 Local port($local_port)를 공개 포트($port)와 같게 바꾸세요."
-  [[ $origin == 10.43.* ]] || die "$host 터널의 Local IP($origin)를 10.43.0.0/16의 비어 있는 주소로 바꾸세요."
+  [ "$port" = "$local_port" ] || die tunnel_port "$host" "$local_port" "$port"
+  [[ $origin == 10.43.* ]] || die tunnel_ip "$host" "$origin"
   ip=$(getent ahostsv4 "$host" | awk 'NR==1{print $1}' || true)
-  [ -n "$ip" ] || die "$host 의 공인 주소를 찾지 못했습니다."
+  [ -n "$ip" ] || die tunnel_host "$host"
   printf -v "$1_IP" %s "$ip"; printf -v "$1_PORT" %s "$port"; printf -v "$1_ORIGIN" %s "$origin"
 }
 
 find_tunnels() {
-  local out first=() second=() failed='Playit에서 터널을 조회하지 못했습니다. 키와 인터넷 연결을 확인하세요.'
+  local out first=() second=()
   if [ -z "${FACTORY_IP:-}" ]; then
-    out=$(list_tunnels "$PLAYIT_KEY_1") || die "$failed"
+    out=$(list_tunnels "$PLAYIT_KEY_1") || die tunnel_lookup
     if [ -n "$out" ]; then mapfile -t first <<< "$out"; fi
-    [ ${#first[@]} -gt 0 ] || die '첫 번째 에이전트에 UDP 터널이 없습니다. 매뉴얼의 Playit 터널 준비 단계를 확인하세요.'
+    [ ${#first[@]} -gt 0 ] || die first_no_tunnel
     use_tunnel FACTORY "${first[0]}"
   fi
   if [ -z "${SECOND_IP:-}" ]; then
     if [ -n "${PLAYIT_KEY_2:-}" ]; then
-      out=$(list_tunnels "$PLAYIT_KEY_2") || die "$failed"
+      out=$(list_tunnels "$PLAYIT_KEY_2") || die tunnel_lookup
       if [ -n "$out" ]; then mapfile -t second <<< "$out"; fi
       if [ ${#second[@]} -gt 0 ]; then use_tunnel SECOND "${second[0]}"
-      else note '두 번째 에이전트에 UDP 터널이 없습니다. 두 번째 게임 서버는 만들지 않습니다.'; fi
+      else note second_no_tunnel; fi
     elif [ ${#first[@]} -gt 1 ]; then use_tunnel SECOND "${first[1]}"; fi
   fi
 }
 
 check_values() {
   local p v
-  valid_key "$PLAYIT_KEY_1" || die '첫 번째 Playit 키는 64자리 16진수여야 합니다.'
-  [ -z "${PLAYIT_KEY_2:-}" ] || valid_key "$PLAYIT_KEY_2" || die '두 번째 Playit 키는 64자리 16진수여야 합니다.'
-  [ "${PLAYIT_KEY_2:-}" != "$PLAYIT_KEY_1" ] || die '두 에이전트의 키가 같습니다.'
-  [ -z "${NODE2_DISTRO:-}" ] || [ -n "${PLAYIT_KEY_2:-}" ] || die 'NODE2_DISTRO에는 PLAYIT_KEY_2가 필요합니다.'
-  [ -z "${PLAYIT_KEY_2:-}" ] || [ -n "${NODE2_DISTRO:-}" ] || die 'PLAYIT_KEY_2에는 NODE2_DISTRO가 필요합니다.'
-  [[ $API_HOST =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || die '호스트 이름이 올바르지 않습니다.'
+  valid_key "$PLAYIT_KEY_1" || die key_1_format
+  [ -z "${PLAYIT_KEY_2:-}" ] || valid_key "$PLAYIT_KEY_2" || die key_2_format
+  [ "${PLAYIT_KEY_2:-}" != "$PLAYIT_KEY_1" ] || die keys_equal
+  [ -z "${NODE2_DISTRO:-}" ] || [ -n "${PLAYIT_KEY_2:-}" ] || die node2_needs_key
+  [ -z "${PLAYIT_KEY_2:-}" ] || [ -n "${NODE2_DISTRO:-}" ] || die key_needs_node2
+  [[ $API_HOST =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || die host_format
   for p in FACTORY SECOND; do
     v=${p}_IP; [ -n "${!v:-}" ] || continue
-    valid_ip "${!v}" || die "$v 값이 올바르지 않습니다."
-    v=${p}_PORT; valid_port "${!v:-}" || die "$v 값이 올바르지 않습니다."
-    v=${p}_ORIGIN; [[ ${!v:-} == 10.43.* ]] && valid_ip "${!v}" || die "$v 는 10.43.0.0/16의 주소여야 합니다."
-    v=${p}_MAX_PLAYERS; [[ ${!v:-8} =~ ^[1-8]$ ]] || die "$v 는 1부터 8까지입니다."
+    valid_ip "${!v}" || die value_invalid "$v"
+    v=${p}_PORT; valid_port "${!v:-}" || die value_invalid "$v"
+    v=${p}_ORIGIN; [[ ${!v:-} == 10.43.* ]] && valid_ip "${!v}" || die origin_range "$v"
+    v=${p}_MAX_PLAYERS; [[ ${!v:-8} =~ ^[1-8]$ ]] || die players_range "$v"
     for v in "${p}_NAME" "${p}_PASSWORD" "${p}_OWNER"; do
-      [[ ${!v:-} =~ ^[\ -~]*$ ]] || die "$v 에는 영문, 숫자와 ASCII 기호만 쓸 수 있습니다."
+      [[ ${!v:-} =~ ^[\ -~]*$ ]] || die ascii_only "$v"
     done
   done
-  [ -z "${SECOND_IP:-}" ] || [ "$SECOND_PORT" != "$FACTORY_PORT" ] || die '두 서버의 포트가 같습니다.'
+  [ -z "${SECOND_IP:-}" ] || [ "$SECOND_PORT" != "$FACTORY_PORT" ] || die ports_equal
 }
 
 ask_game() {  # PREFIX label
-  ask "$1_NAME" "$2 서버 이름(영문)" "Astroneer $2"
-  ask "$1_PASSWORD" "$2 접속 암호(없으면 Enter)" '' secret
-  ask "$1_OWNER" "$2 소유자의 Steam 표시 이름(없으면 Enter)" ''
-  ask "$1_MAX_PLAYERS" "$2 최대 인원(1-8)" 8
+  ask "$1_NAME" "$(msg ask_name "$2")" "Astroneer $2"
+  ask "$1_PASSWORD" "$(msg ask_password "$2")" '' secret
+  ask "$1_OWNER" "$(msg ask_owner "$2")" ''
+  ask "$1_MAX_PLAYERS" "$(msg ask_players "$2")" 8
 }
 
 # ---------------------------------------------------------------- host
 
 preflight() {
   local port tool missing=no
-  say '환경 확인'
-  [ "$(id -u)" -ne 0 ] || die 'root가 아닌 일반 사용자로 실행하세요.'
+  say check
+  [ "$(id -u)" -ne 0 ] || die not_root
   if [ "$(ps -p 1 -o comm=)" != systemd ]; then
-    [ "$WSL" = no ] || die '/etc/wsl.conf에 [boot] systemd=true를 설정하고 배포판을 다시 시작하세요.'
-    die 'systemd로 부팅한 Ubuntu가 필요합니다.'
+    [ "$WSL" = no ] || die wsl_systemd
+    die no_systemd
   fi
-  [ "$(uname -m)" = x86_64 ] || die 'x86_64만 지원합니다.'
-  grep -q 'ID=ubuntu' /etc/os-release || die 'Ubuntu에서 실행하세요.'
+  [ "$(uname -m)" = x86_64 ] || die x86_only
+  grep -q 'ID=ubuntu' /etc/os-release || die ubuntu_only
   if [ -e "$HOME/.kube/config" ] && ! grep -qE "name: $CTX\$" "$HOME/.kube/config"; then
-    die "$HOME/.kube/config 에 다른 클러스터 설정이 있습니다. 옮긴 뒤 다시 실행하세요."
+    die other_cluster "$HOME/.kube/config"
   fi
-  [ ! -e /etc/systemd/system/k3s-agent.service ] || die '이 Ubuntu는 다른 클러스터의 노드입니다. 노드 1에서 실행하세요.'
+  [ ! -e /etc/systemd/system/k3s-agent.service ] || die is_agent
   sudo -v
   for tool in curl openssl xz ss; do command -v "$tool" >/dev/null || missing=yes; done
   if [ "$missing" = yes ]; then
-    say '필요한 패키지 설치'
+    say packages
     sudo apt-get update -qq
     sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl openssl xz-utils iproute2 ca-certificates >/dev/null
   fi
   # WSL distributions share one network, so this also finds K3s in another distribution.
   if ! systemctl is-active --quiet k3s; then
     port=$(ss -lntH | awk '{print $4}' | grep -oE ':(80|443|6443|10250)$' | sort -u | xargs || true)
-    [ -z "$port" ] || die "K3s가 쓸 포트를 다른 프로그램이나 WSL 배포판이 사용 중입니다: $port"
+    [ -z "$port" ] || die ports_used "$port"
   fi
   if command -v ufw >/dev/null && sudo ufw status | grep -q '^Status: active' &&
     ! sudo ufw status | grep -q '10\.42\.0\.0/16'; then
-    die 'ufw가 Pod 통신을 막습니다. 다음을 실행한 뒤 다시 시작하세요: sudo ufw allow from 10.42.0.0/16 && sudo ufw allow from 10.43.0.0/16'
+    die ufw_blocks
   fi
 }
 
@@ -215,7 +656,7 @@ install_node() {
   local base file
   # astroctl needs Node.js 22.14 or later.
   if ! node -e 'const [a, b] = process.versions.node.split("."); process.exit(a > 22 || (a == 22 && b >= 14) ? 0 : 1)' 2>/dev/null; then
-    say 'Node.js 24 설치'
+    say install 'Node.js 24'
     base=https://nodejs.org/dist/latest-v24.x
     curl -fsS "$base/SHASUMS256.txt" -o "$WORK/SHASUMS256.txt"
     file=$(awk '/linux-x64\.tar\.xz$/{print $2}' "$WORK/SHASUMS256.txt")
@@ -229,7 +670,7 @@ install_astroctl() {
   local have; have=$(astroctl --version 2>/dev/null || true)
   # Keep a newer version that is already installed.
   if [ -n "$have" ] && dpkg --compare-versions "$have" ge "$ASTROCTL_VERSION"; then return; fi
-  say "astroctl $ASTROCTL_VERSION 설치"
+  say install "astroctl $ASTROCTL_VERSION"
   sudo env PATH="$PATH" npm install -g "@mirolab/astroctl@$ASTROCTL_VERSION" --no-fund --no-audit --loglevel=error
 }
 
@@ -280,32 +721,32 @@ install_k3s() {
   local restart=no config=/etc/rancher/k3s/config.yaml
   local wanted=$'node-ip: 10.77.0.1\nflannel-iface: astro-br0\ntls-san: [10.77.0.1]'
   if command -v k3s >/dev/null && [[ $(k3s --version) != *"$K3S_VERSION"* ]]; then
-    die "다른 버전의 K3s가 있습니다. $K3S_VERSION 이 필요합니다."
+    die k3s_version "$K3S_VERSION"
   fi
   if [ -n "${NODE2_DISTRO:-}" ]; then
     if sudo test -e "$config" && [ "$(sudo cat "$config")" != "$wanted" ]; then
-      die "$config 에 다른 설정이 있습니다. 백업하고 옮긴 뒤 다시 실행하세요."
+      die k3s_config "$config"
     fi
-    say '노드 연결용 브리지 준비'
+    say bridge
     bridge_script | put /usr/local/sbin/astro-bridge 755 || true
     if bridge_unit | put /etc/systemd/system/astro-bridge.service 644; then sudo systemctl daemon-reload; fi
     sudo systemctl enable --now astro-bridge.service 2>/dev/null
     if printf '%s\n' "$wanted" | put "$config" 600; then restart=yes; fi
   fi
   if ! command -v k3s >/dev/null; then
-    say "K3s $K3S_VERSION 설치"
+    say install "K3s $K3S_VERSION"
     curl -fsSL https://get.k3s.io -o "$WORK/k3s-install.sh"
     sudo env INSTALL_K3S_VERSION="$K3S_VERSION" sh "$WORK/k3s-install.sh" server
   elif [ "$restart" = yes ]; then
-    say 'K3s 재시작'
+    say k3s_restart
     sudo systemctl restart k3s
   else
     sudo systemctl start k3s
   fi
   sync_kubeconfig
   grep -q 'KUBECONFIG=' "$HOME/.bashrc" || echo 'export KUBECONFIG=~/.kube/config' >> "$HOME/.bashrc"
-  note '노드와 시스템 Pod를 기다립니다.'
-  wait_for 180 'K3s 노드' node_ready "$NODE1_NAME"
+  note wait_nodes
+  wait_for 180 "$(msg node_1)" node_ready "$NODE1_NAME"
   wait_for 300 'Traefik' k -n kube-system rollout status deploy/traefik --timeout=5s
   if [ -n "${NODE2_DISTRO:-}" ]; then sudo /usr/local/sbin/astro-bridge; fi
 }
@@ -319,9 +760,9 @@ sync_kubeconfig() {
   ca=$(sudo awk '/certificate-authority-data:/{print $2; exit}' /etc/rancher/k3s/k3s.yaml)
   if [ -e "$KUBECONFIG" ]; then
     if grep -qF "$ca" "$KUBECONFIG" && kubectl config get-contexts "$CTX" >/dev/null 2>&1; then return; fi
-    [ "$(kubectl config get-contexts -o name | wc -l)" -le 1 ] || die "$KUBECONFIG 의 $CTX 설정이 오래됐습니다. 그 컨텍스트를 지우거나 파일을 옮긴 뒤 다시 실행하세요."
+    [ "$(kubectl config get-contexts -o name | wc -l)" -le 1 ] || die old_context "$KUBECONFIG" "$CTX"
     backup=$KUBECONFIG.$(date +%Y%m%d-%H%M%S).bak
-    mv "$KUBECONFIG" "$backup"; note "이전 kubeconfig 보관: $backup"
+    mv "$KUBECONFIG" "$backup"; note kubeconfig_kept "$backup"
   fi
   sudo cat /etc/rancher/k3s/k3s.yaml | (umask 077; cat > "$KUBECONFIG")
   kubectl config rename-context default "$CTX" >/dev/null
@@ -332,7 +773,7 @@ node_ready() { [ "$(k get node "$1" -o jsonpath='{.status.conditions[?(@.type=="
 wait_for() {  # seconds label command...
   local end=$((SECONDS + $1)) label=$2; shift 2
   until "$@" >/dev/null 2>&1; do
-    [ $SECONDS -lt $end ] || die "$label 준비 시간이 초과됐습니다."
+    [ $SECONDS -lt $end ] || die wait_timeout "$label"
     sleep 3
   done
 }
@@ -578,10 +1019,11 @@ EOF
 }
 
 stage_site() {
-  say '배포 파일 준비'
+  local resources
+  say stage
   astroctl cluster install --home "$SITE_HOME" --ingress playit --public-ip "$FACTORY_IP" \
     --public-port "$FACTORY_PORT" --origin-ip "$FACTORY_ORIGIN" >/dev/null ||
-    die '사이트 파일을 준비하지 못했습니다. factory의 공인 주소나 Local IP를 처음 설치한 뒤에 바꾸는 것은 이 스크립트가 지원하지 않습니다.'
+    die stage_failed
   local overlays=$SITE_HOME/cluster/deploy/k3s/overlays base=site
   # Earlier manual steps may have appended image pins to the site itself.
   if [ -n "${SECOND_IP:-}" ]; then
@@ -598,14 +1040,15 @@ stage_site() {
 EOF
   fi
   kubectl kustomize "$overlays/site-setup" > "$WORK/site.yaml"
-  if grep -qE 'image: .*:local' "$WORK/site.yaml"; then die '교체되지 않은 이미지가 있습니다.'; fi
-  note "렌더링 완료: $(grep -c '^kind:' "$WORK/site.yaml")개 리소스"
+  if grep -qE 'image: .*:local' "$WORK/site.yaml"; then die image_left; fi
+  resources=$(grep -c '^kind:' "$WORK/site.yaml")
+  note rendered "$resources"
 }
 
 make_pki() {  # output-dir hostname
   local name
   [ -e "$1" ] && return
-  say '인증서와 토큰 생성'
+  say pki
   mkdir -p "$1.tmp"
   (
     umask 077; cd "$1.tmp"
@@ -642,13 +1085,13 @@ make_pki() {  # output-dir hostname
 
 secret() {  # namespace name args...
   local ns=$1 name=$2; shift 2
-  if k -n "$ns" get secret "$name" >/dev/null 2>&1; then note "유지: $ns/$name"
+  if k -n "$ns" get secret "$name" >/dev/null 2>&1; then note secret_kept "$ns/$name"
   else k -n "$ns" create secret generic "$name" "$@"; fi
 }
 
 create_secrets() {
   local s
-  say '네임스페이스, 초기 상태와 Secret 등록'
+  say secrets
   k apply -f "$SITE_HOME/cluster/deploy/k3s/base/namespaces.yaml"
   astroctl cluster bootstrap --context "$CTX" --home "$SITE_HOME" --apply >/dev/null
   for s in factory second; do
@@ -677,13 +1120,13 @@ create_secrets() {
 
 # ---------------------------------------------------------------- second node
 
-# Runs as root inside the second distribution. Variables come from the caller.
+# Runs as root inside the second distribution. Variables, also the translated errors, come from the caller.
 node2_script() {
   cat <<'EOF'
 set -eu
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-[ "$(ps -p 1 -o comm=)" = systemd ] || { echo '노드 2에서 systemd가 꺼져 있습니다.' >&2; exit 1; }
-[ ! -e /etc/systemd/system/k3s.service ] || { echo '노드 2에 K3s 서버가 있습니다. k3s-uninstall.sh로 제거한 뒤 다시 실행하세요.' >&2; exit 1; }
+[ "$(ps -p 1 -o comm=)" = systemd ] || { echo "$NO_SYSTEMD" >&2; exit 1; }
+[ ! -e /etc/systemd/system/k3s.service ] || { echo "$HAS_SERVER" >&2; exit 1; }
 install -d -m 755 /usr/local/sbin /etc/rancher/k3s /etc/systemd/system/k3s-agent.service.d
 install -d -m 700 /etc/rancher/node
 cat > /usr/local/sbin/astro-node-net <<'SH'
@@ -750,28 +1193,29 @@ check_node2() {
   NODE1_NAME=$(hostname); NODE1_NAME=${NODE1_NAME,,}
   NODE2_NAME=
   [ -n "${NODE2_DISTRO:-}" ] || return 0
-  [ "$WSL" = yes ] || die 'NODE2_DISTRO는 WSL에서만 쓸 수 있습니다.'
-  command -v wsl.exe >/dev/null || die 'wsl.exe를 찾을 수 없습니다. WSL interop을 켜고 다시 실행하세요.'
+  [ "$WSL" = yes ] || die node2_wsl
+  command -v wsl.exe >/dev/null || die node2_interop
   NODE2_NAME=$(in_node2 hostname </dev/null 2>/dev/null | tr -d '\r\n' || true)
   NODE2_NAME=${NODE2_NAME,,}
-  [ -n "$NODE2_NAME" ] || die "배포판 $NODE2_DISTRO 에 접속하지 못했습니다."
-  [ "$NODE2_NAME" != "$NODE1_NAME" ] || die '두 배포판의 호스트 이름이 같습니다. 하나를 /etc/wsl.conf에서 바꾸세요.'
-  [ "$(in_node2 ps -p 1 -o comm= </dev/null | tr -d '\r\n ' || true)" = systemd ] || die "$NODE2_DISTRO 에서 systemd가 꺼져 있습니다."
+  [ -n "$NODE2_NAME" ] || die node2_unreachable "$NODE2_DISTRO"
+  [ "$NODE2_NAME" != "$NODE1_NAME" ] || die node2_same_host
+  [ "$(in_node2 ps -p 1 -o comm= </dev/null | tr -d '\r\n ' || true)" = systemd ] || die node2_systemd "$NODE2_DISTRO"
   if in_node2 test -e /etc/systemd/system/k3s.service </dev/null; then
-    die "$NODE2_DISTRO 에 K3s 서버가 있습니다. 백업한 뒤 그곳에서 k3s-uninstall.sh로 제거하고, wsl.exe --shutdown으로 WSL을 재시작한 다음 다시 실행하세요."
+    die node2_server "$NODE2_DISTRO"
   fi
 }
 
 join_node2() {
   [ -n "${NODE2_DISTRO:-}" ] || return 0
-  if node_ready "$NODE2_NAME"; then note "노드 2가 이미 준비돼 있습니다: $NODE2_NAME"; return; fi
-  say "노드 2 참여: $NODE2_DISTRO"
+  if node_ready "$NODE2_NAME"; then note node2_ready "$NODE2_NAME"; return; fi
+  say node2_join "$NODE2_DISTRO"
   # The join token travels over stdin and stays out of process arguments.
   {
     printf 'K3S_VERSION=%q\nJOIN_TOKEN=%q\n' "$K3S_VERSION" "$(sudo cat /var/lib/rancher/k3s/server/node-token)"
+    printf 'NO_SYSTEMD=%q\nHAS_SERVER=%q\n' "$(msg node2_systemd "$NODE2_DISTRO")" "$(msg node2_server "$NODE2_DISTRO")"
     node2_script
   } | in_node2 bash -s
-  wait_for 180 '노드 2' node_ready "$NODE2_NAME"
+  wait_for 180 "$(msg node_2)" node_ready "$NODE2_NAME"
 }
 
 # ---------------------------------------------------------------- deployment
@@ -807,38 +1251,38 @@ keep_images() {  # rendered-file name=image...
 # Refuse a run that would take away something the cluster already serves.
 # A failed lookup must stop the run: treating it as "absent" would scale live games to 0.
 check_deployed() {
-  local s ip port init args namespace world agent failed='클러스터 상태를 조회하지 못했습니다. 아무것도 배포하지 않았습니다. 다시 실행하세요.'
+  local s ip port init args namespace world agent
   RUNNING=
-  namespace=$(k get namespace astro-servers --ignore-not-found -o name) || die "$failed"
+  namespace=$(k get namespace astro-servers --ignore-not-found -o name) || die cluster_lookup
   [ -n "$namespace" ] || return 0
-  world=$(k -n astro-servers get pvc saved-second-0 --ignore-not-found -o name) || die "$failed"
-  agent=$(k -n astro-router get deployment playit-agent-2 --ignore-not-found -o name) || die "$failed"
+  world=$(k -n astro-servers get pvc saved-second-0 --ignore-not-found -o name) || die cluster_lookup
+  agent=$(k -n astro-router get deployment playit-agent-2 --ignore-not-found -o name) || die cluster_lookup
   if [ -z "${SECOND_IP:-}" ] && [ -n "$world" ]; then
-    die '이미 만든 second 서버의 터널을 찾지 못했습니다. Playit에서 터널이 켜져 있는지 확인하고, 노드 2의 에이전트를 쓴다면 NODE2_DISTRO와 PLAYIT_KEY_2도 입력하세요.'
+    die second_gone
   fi
   if [ -z "${NODE2_DISTRO:-}" ] && [ -n "$agent" ]; then
-    die '노드 2가 연결된 클러스터입니다. NODE2_DISTRO와 PLAYIT_KEY_2를 입력하세요.'
+    die node2_missing
   fi
-  RUNNING=$(k -n astro-servers get statefulsets -o jsonpath='{range .items[?(@.spec.replicas>0)]}{.metadata.name} {end}') || die "$failed"
+  RUNNING=$(k -n astro-servers get statefulsets -o jsonpath='{range .items[?(@.spec.replicas>0)]}{.metadata.name} {end}') || die cluster_lookup
   for s in $RUNNING; do
     ip=${s^^}_IP port=${s^^}_PORT
     # factory keeps its address in env, second in args.
     init='.spec.template.spec.initContainers[?(@.name=="configure-game")]'
-    args=$(k -n astro-servers get statefulset "$s" -o jsonpath="{$init.args} {$init.env}") || die "$failed"
+    args=$(k -n astro-servers get statefulset "$s" -o jsonpath="{$init.args} {$init.env}") || die cluster_lookup
     [[ $args == *"\"${!ip:-}\""*"\"${!port:-}\""* ]] && continue
-    [ "$s" != factory ] || die "실행 중인 factory 서버의 주소가 터널(${!ip:-}:${!port:-})과 다릅니다. factory의 주소 변경은 이 스크립트가 지원하지 않습니다."
-    die "실행 중인 $s 서버의 주소가 터널(${!ip:-}:${!port:-})과 다릅니다. astroctl stop $s --wait 로 중지한 뒤 다시 실행하세요."
+    [ "$s" != factory ] || die factory_moved "${!ip:-}:${!port:-}"
+    die server_moved "$s" "${!ip:-}:${!port:-}"
   done
 }
 
 deploy() {
   local ip images before
-  say '배포'
+  say deploy
   # A game may have been started since the first check.
   check_deployed
   images=$(k -n astro-servers get statefulsets -o jsonpath='{range .items[*]}{.metadata.name}={.spec.template.spec.containers[?(@.name=="game")].image} {end}')
   # A running game keeps its replica count and Pod. A stopped one takes the new template.
-  if [ -n "$RUNNING" ]; then note "실행 중인 게임 서버는 그대로 둡니다: $RUNNING"; fi
+  if [ -n "$RUNNING" ]; then note running_kept "$RUNNING"; fi
   # shellcheck disable=SC2086
   keep_images "$WORK/site.yaml" $images > "$WORK/kept.yaml"
   # shellcheck disable=SC2086
@@ -853,7 +1297,7 @@ deploy() {
   # A game started during these checks would go back to 0 replicas.
   before=$RUNNING
   check_deployed
-  [ "$RUNNING" = "$before" ] || die '확인하는 동안 게임 서버 상태가 바뀌었습니다. 다시 실행하세요.'
+  [ "$RUNNING" = "$before" ] || die games_changed
   k apply -f "$WORK/apply.yaml" > "$WORK/apply.log"
   grep -v unchanged "$WORK/apply.log" || true
   for ip in astro-api astro-router-control astro-router-relay playit-agent ${NODE2_NAME:+playit-agent-2}; do
@@ -862,7 +1306,7 @@ deploy() {
 }
 
 login() {
-  say '관리 API 로그인'
+  say login
   wait_for 90 'HTTPS' curl -s -o /dev/null --cacert "$PKI/ingress-ca.crt" "https://$API_HOST/api/me"
   astroctl auth login --url "https://$API_HOST" --token-file "$PKI/operator.token" --ca "$PKI/ingress-ca.crt" >/dev/null
   astroctl list
@@ -911,11 +1355,11 @@ configure_game() {  # server PREFIX
   # The Secret is removed last, so its presence means an earlier run stopped halfway.
   unfinished=$(k -n astro-servers get secret "$1-initial-settings" --ignore-not-found -o name)
   if [ -n "$pvc" ] && [ -z "$unfinished" ]; then
-    note "$1: 기존 월드가 있어 게임 설정을 바꾸지 않습니다."
+    note settings_kept "$1"
     return
   fi
-  [[ " $RUNNING " != *" $1 "* ]] || die "$1 의 초기 설정이 끝나지 않은 채 게임이 실행 중입니다. astroctl stop $1 --wait 로 중지한 뒤 다시 실행하세요."
-  say "$1 게임 설정"
+  [[ " $RUNNING " != *" $1 "* ]] || die settings_unfinished "$1"
+  say settings "$1"
   k -n astro-servers delete pod "$1-initial-settings" --ignore-not-found >/dev/null
   k -n astro-servers create secret generic "$1-initial-settings" --dry-run=client -o yaml \
     --from-file=name=<(printf %s "${!name}") --from-file=password=<(printf %s "${!password}") \
@@ -974,11 +1418,11 @@ EOF
 
 start_games() {
   local s
-  say '게임 서버 시작 (첫 실행은 몇 분 걸립니다)'
+  say start
   for s in "$@"; do
-    if astroctl status "$s" 2>/dev/null | grep -q '"state": "ready"'; then note "$s: 이미 실행 중"; continue; fi
-    astroctl start "$s" --wait --timeout 1500 >/dev/null || die "$s 시작에 실패했습니다. kubectl -n astro-servers logs $s-0 -c game 을 확인하세요."
-    note "$s: ready"
+    if astroctl status "$s" 2>/dev/null | grep -q '"state": "ready"'; then note started "$s"; continue; fi
+    astroctl start "$s" --wait --timeout 1500 >/dev/null || die start_failed "$s"
+    show "$s: ready"
   done
 }
 
@@ -993,52 +1437,52 @@ probe_public() {  # ip port
 }
 
 register_autostart() {  # distribution
-  [[ $1 =~ ^[A-Za-z0-9._-]+$ ]] || die '배포판 이름에 지원하지 않는 문자가 있습니다.'
+  [[ $1 =~ ^[A-Za-z0-9._-]+$ ]] || die autostart_name
   powershell.exe -NoProfile -NonInteractive -Command "
     \$ErrorActionPreference = 'Stop'
     \$a = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument '--headless wsl.exe -d $1 --exec /bin/sleep infinity'
     \$t = New-ScheduledTaskTrigger -AtLogOn -User (\"\$env:USERDOMAIN\\\$env:USERNAME\")
     \$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0
     Register-ScheduledTask -TaskName 'Astroneer WSL $1' -Action \$a -Trigger \$t -Settings \$s -Force | Out-Null
-    Start-ScheduledTask -TaskName 'Astroneer WSL $1'" </dev/null || die "Windows에 자동 시작을 등록하지 못했습니다: $1"
-  note "등록: Astroneer WSL $1"
+    Start-ScheduledTask -TaskName 'Astroneer WSL $1'" </dev/null || die autostart_failed "$1"
+  note autostart_done "Astroneer WSL $1"
 }
 
 # WSL stops a distribution that has no open session, which also stops K3s.
 autostart() {
   [ "$AUTOSTART" = yes ] || return 0
-  command -v powershell.exe >/dev/null || { note 'PowerShell을 찾지 못해 자동 시작을 등록하지 않았습니다.'; return; }
-  say 'Windows 로그인 시 자동 시작 등록'
+  command -v powershell.exe >/dev/null || { note no_powershell; return; }
+  say autostart
   register_autostart "$WSL_DISTRO_NAME"
   if [ -n "${NODE2_DISTRO:-}" ]; then register_autostart "$NODE2_DISTRO"; fi
 }
 
 summary() {
   local s ip port n
-  say '완료'
+  say finished
   for s in "$@"; do
     ip=${s^^}_IP; port=${s^^}_PORT
     printf '    %-8s %s:%s' "$s" "${!ip}" "${!port}"
     if [ "$START" = yes ]; then
       n=$(probe_public "${!ip}" "${!port}")
-      if [ "$n" -gt 0 ]; then printf '  외부 응답 %s/15\n' "$n"
-      else printf '  외부 응답 없음. Playit 방화벽에 이 PC의 공인 IP가 허용됐는지 확인하세요.\n'; fi
-    else printf '  게임 시작 안 함\n'; fi
+      if [ "$n" -gt 0 ]; then printf '  %s\n' "$(msg reply "$n")"
+      else printf '  %s\n' "$(msg no_reply)"; fi
+    else printf '  %s\n' "$(msg not_started)"; fi
   done
-  note "관리: astroctl status factory (새 터미널에서 실행)"
-  note "인증서와 토큰: $PKI (백업하고 공유하지 마세요)"
-  if [ "$WSL" = yes ] && [ "$AUTOSTART" != yes ]; then note 'WSL 창을 모두 닫으면 서버가 꺼집니다. 자동으로 켜려면 다시 실행해 자동 시작 질문에 yes로 답하세요.'; fi
+  note manage
+  note pki_note "$PKI"
+  if [ "$WSL" = yes ] && [ "$AUTOSTART" != yes ]; then note wsl_closes; fi
 }
 
 collect() {
   if [ -n "$CONFIG" ]; then load_config "$CONFIG"; fi
-  if [ "$ASSUME_YES" = no ] && ! { : </dev/tty; } 2>/dev/null; then die '터미널이 없습니다. --config와 --yes를 함께 쓰세요.'; fi
-  ask PLAYIT_KEY_1 '첫 번째 Playit 에이전트 키' '' secret
-  if [ "$WSL" = yes ]; then ask NODE2_DISTRO '노드 2로 쓸 WSL 배포판 이름(없으면 Enter)' ''; fi
-  if [ -n "${NODE2_DISTRO:-}" ]; then ask PLAYIT_KEY_2 '두 번째 Playit 에이전트 키' '' secret
+  if [ "$ASSUME_YES" = no ] && ! { : </dev/tty; } 2>/dev/null; then die no_terminal; fi
+  ask PLAYIT_KEY_1 "$(msg ask_key_1)" '' secret
+  if [ "$WSL" = yes ]; then ask NODE2_DISTRO "$(msg ask_node2)" ''; fi
+  if [ -n "${NODE2_DISTRO:-}" ]; then ask PLAYIT_KEY_2 "$(msg ask_key_2)" '' secret
   else PLAYIT_KEY_2=; fi
-  ask API_HOST '관리 API 호스트 이름' astro.example.test
-  valid_key "$PLAYIT_KEY_1" || die '첫 번째 Playit 키는 64자리 16진수여야 합니다.'
+  ask API_HOST "$(msg ask_host)" astro.example.test
+  valid_key "$PLAYIT_KEY_1" || die key_1_format
   check_node2
 }
 
@@ -1046,17 +1490,17 @@ main() {
   local servers=(factory)
   while [ $# -gt 0 ]; do
     case $1 in
-      --config) CONFIG=${2:?--config에 파일이 필요합니다.}; shift ;;
+      --config) [ -n "${2:-}" ] || die config_argument; CONFIG=$2; shift ;;
       --yes) ASSUME_YES=yes ;;
       --no-start) START=no ;;
-      --help) usage; return ;;
-      *) usage >&2; die "알 수 없는 옵션: $1" ;;
+      --help) "usage_$ASTROCTL_LANG"; return ;;
+      *) "usage_$ASTROCTL_LANG" >&2; die unknown_option "$1" ;;
     esac
     shift
   done
   # Never stop without a message.
   set -E
-  trap 'printf "\n오류: %s번째 줄의 명령이 실패했습니다. 고친 뒤 같은 명령을 다시 실행하세요.\n" "$LINENO" >&2' ERR
+  trap 'printf "\n%s: %s\n" "${MESSAGES[error]}" "$(msg line_failed "$LINENO")" >&2' ERR
   (umask 077; mkdir -p "$WORK")
   preflight
   collect
@@ -1065,14 +1509,14 @@ main() {
   ask_game FACTORY factory
   if [ -n "${SECOND_IP:-}" ]; then servers+=(second); ask_game SECOND second; fi
   if [ "$WSL" = no ]; then AUTOSTART=no; fi
-  ask AUTOSTART 'Windows 로그인 때 자동으로 켤까요? (yes/no)' no
+  ask AUTOSTART "$(msg ask_autostart)" no
   check_values
 
-  say '설치할 내용'
-  note "노드 1: $NODE1_NAME${NODE2_NAME:+, 노드 2: $NODE2_NAME}"
-  note "factory: $FACTORY_IP:$FACTORY_PORT → $FACTORY_ORIGIN"
-  if [ -n "${SECOND_IP:-}" ]; then note "second:  $SECOND_IP:$SECOND_PORT → $SECOND_ORIGIN"; fi
-  confirm '계속할까요?' || die '취소했습니다.'
+  say plan
+  if [ -n "$NODE2_NAME" ]; then note plan_nodes "$NODE1_NAME" "$NODE2_NAME"; else note plan_node "$NODE1_NAME"; fi
+  show "factory: $FACTORY_IP:$FACTORY_PORT → $FACTORY_ORIGIN"
+  if [ -n "${SECOND_IP:-}" ]; then show "second:  $SECOND_IP:$SECOND_PORT → $SECOND_ORIGIN"; fi
+  confirm ask_continue || die cancelled
 
   install_k3s
   check_deployed
