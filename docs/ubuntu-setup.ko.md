@@ -80,8 +80,10 @@ sudo ufw allow from 10.43.0.0/16
 Ubuntu 터미널에서 실행합니다. 노드가 2대면 **노드 1에서만** 실행하세요. 노드 2에는 스크립트가 들어가서 설치합니다.
 
 ```sh
-curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh | bash
+curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh | ASTROCTL_LANG=ko bash
 ```
+
+`ASTROCTL_LANG`에는 `ko`, `en`, `ja`를 쓸 수 있습니다. 지정하지 않으면 Ubuntu의 로캘을 따르며 WSL에서는 보통 영어로 나옵니다. 이 문서의 질문과 메시지는 한국어 기준입니다.
 
 [최신 릴리스](https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest)에 첨부된 [`ubuntu-setup.sh`](../scripts/k3s/ubuntu-setup.sh)를 받아 바로 실행합니다. `sudo bash`가 아니라 일반 사용자의 `bash`로 실행하세요. 권한이 필요한 단계에서 `sudo` 암호를 묻습니다.
 
@@ -90,7 +92,7 @@ curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/late
 ```sh
 curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh
 less ubuntu-setup.sh
-bash ubuntu-setup.sh
+ASTROCTL_LANG=ko bash ubuntu-setup.sh
 ```
 
 | 질문 | 입력 |
@@ -127,11 +129,11 @@ AUTOSTART=yes
 EOF
 )
 curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh &&
-  bash ubuntu-setup.sh --config ~/astro.env --yes &&
+  ASTROCTL_LANG=ko bash ubuntu-setup.sh --config ~/astro.env --yes &&
   rm ~/astro.env
 ```
 
-설치가 끝나야 설정 파일을 지웁니다. 실패하면 원인을 고치고 마지막 명령을 다시 실행하세요. 파이프로 실행할 때는 `bash -s --` 뒤에 옵션을 적습니다.
+설치가 끝나야 설정 파일을 지웁니다. 실패하면 원인을 고치고 마지막 명령을 다시 실행하세요. 파이프로 실행할 때는 `ASTROCTL_LANG=ko bash -s --` 뒤에 옵션을 적습니다.
 
 | 옵션 | 동작 |
 | --- | --- |
@@ -194,7 +196,7 @@ astroctl start factory --wait --timeout 1500      # 시작
 ctx=astro-wsl      # 직접 설치한 Ubuntu에서는 astroneer
 curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh &&
   kubectl --context $ctx -n astro-router delete secret playit-agent &&
-  bash ubuntu-setup.sh &&
+  ASTROCTL_LANG=ko bash ubuntu-setup.sh &&
   kubectl --context $ctx -n astro-router rollout restart deploy/playit-agent
 ```
 
