@@ -45,6 +45,8 @@ function failure(error: unknown) {
   const written = 'stderr' in detail ? detail.stderr : detail.message
   const message = str(written).replace(/[?&]timeout=\w+/g, '')
   if (detail.code === 'ENOENT') return messages.query.missing
+  // kubectl repeats the name of the context, which can contain any of the words below.
+  if (/context ".*" does not exist/.test(message)) return messages.query.failed
   if (/forbidden/i.test(message)) return messages.query.forbidden
   if (/unauthorized|must be logged in/i.test(message)) return messages.query.unauthorized
   if (detail.killed || /timeout|timed out|deadline exceeded/i.test(message)) return messages.query.timeout

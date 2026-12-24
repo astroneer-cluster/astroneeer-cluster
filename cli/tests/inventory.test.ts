@@ -387,6 +387,7 @@ describe('cluster inventory', () => {
   const address = 'Get "https://127.0.0.1:6443/api?timeout=10s": '
   it.each([
     ['error: context "nope" does not exist', /lookup failed/],
+    ['error: context "timeout-lab" does not exist', /lookup failed/],
     [address + 'dial tcp 127.0.0.1:6443: connect: connection refused', /lookup failed/],
     [address + 'dial tcp: lookup nohost.invalid: no such host', /lookup failed/],
     [address + 'net/http: request canceled (Client.Timeout exceeded while awaiting headers)', /timed out/],
