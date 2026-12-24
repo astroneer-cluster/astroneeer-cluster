@@ -2,6 +2,8 @@
 
 Run ASTRONEER dedicated servers on K3s and manage them with the `astroctl` CLI.
 
+**Project home:** [https://github.com/astroneer-cluster](https://github.com/astroneer-cluster) has the network setup guide, architecture and all service repositories.
+
 ## Install everything on Ubuntu or WSL 2
 
 One command installs K3s, astroctl, the Playit agent and one or two game servers on Ubuntu 24.04 (x86_64), either under WSL 2 or installed directly.
