@@ -10,7 +10,7 @@ Only [release.yml](../../.github/workflows/release.yml) publishes. The workflow 
 
 ## Release notes and recovery
 
-Use [the release skill](../../.agents/skills/astroctl-release/SKILL.md) from the unified checkout. Include the Korean operator notes under `cli/releases/X.Y.Z.md` in the reviewed version PR. See [0.4.0](../releases/0.4.0.md) for the current release and [0.2.0](../releases/0.2.0.md) for the first unified release.
+Use [the release skill](../../.agents/skills/astroctl-release/SKILL.md) from the unified checkout. Include the Korean operator notes under `cli/releases/X.Y.Z.md` in the reviewed version PR. See [0.5.0](../releases/0.5.0.md) for the current release and [0.2.0](../releases/0.2.0.md) for the first unified release.
 
 Once verification passes, publish the reviewed notes as a GitHub Release tagged `astroctl-vX.Y.Z` at the original publishing workflow’s full head SHA. Attach [`scripts/k3s/ubuntu-setup.sh`](../../scripts/k3s/ubuntu-setup.sh), which README and the manual download from the latest release. A later verification-only run can target newer main. Verify both destinations before closing the tracking issue. Preserve existing tags, and resume incomplete notes or verification without uploading the package again.
 
