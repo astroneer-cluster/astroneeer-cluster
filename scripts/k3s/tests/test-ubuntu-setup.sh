@@ -189,6 +189,11 @@ second_overlay "$overlays" 192.0.2.55 35770 10.43.0.77 10.43.0.77
 render shared
 check shared '[.[] | select(.kind == "Service" and (.metadata.name | endswith("-relay"))) | {name: .metadata.name, ip: .spec.clusterIP, ports: [.spec.ports[] | [.port, .targetPort]]}] == [{name: "factory-relay", ip: "10.43.0.77", ports: [[35769, "factory"], [35770, "second"]]}]'
 check shared "[${registry}[] | [.endpoint, .listener_port]] == [[\"192.0.2.55:35769\", 35769], [\"192.0.2.55:35770\", 35770]]"
+# Two tunnels with the same Local IP keep their own public addresses.
+second_overlay "$overlays" 192.0.2.56 35770 10.43.0.77 10.43.0.77
+render balanced
+check balanced '.[] | select(.kind == "Service" and .metadata.name == "factory-relay") | [.spec.ports[].port] == [35769, 35770]'
+check balanced "[${registry}[].endpoint] == [\"192.0.2.55:35769\", \"192.0.2.56:35770\"]"
 second_overlay "$overlays" 192.0.2.56 35770 10.43.0.78 10.43.0.77
 
 final_overlay "$overlays" site-two node-1 node-2
@@ -281,6 +286,8 @@ tunnels_test '3000 10.43.0.3 3001 10.43.0.3' 2 "$range"
 tunnels_test '3000 10.43.0.3 3001 10.43.0.3' 2 "$ranged"
 tunnels_test '3000 10.43.0.3 4000 10.43.0.4' 2 "$single" "$other"
 tunnels_test '3000 10.43.0.3 4000 10.43.0.4' 2 "$range" "$other"
+# Two tunnels share the load by server and may use the same Local IP.
+tunnels_test '3000 10.43.0.3 4000 10.43.0.3' 2 "$range" "$(tunnel udp 2 b.test:4000 10.43.0.3 4000)"
 tunnels_test '3000 10.43.0.3' 1 "$single" "$other"
 rejects tunnels_test '' 2 "$single"
 rejects tunnels_test '' 1 "$(tunnel tcp 1 a.test:3000 10.43.0.3 3000)"
