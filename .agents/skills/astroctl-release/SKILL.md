@@ -12,8 +12,8 @@ A full release request covers npm and GitHub Release notes. Respect narrower req
 ## Select the version and changes
 
 1. Check status and origin, fetch main and tags, and inspect release runs, `npm view @mirolab/astroctl dist-tags versions --json`, relevant merged PRs and `astroctl-v*` tags. Distinguish a genuine registry 404 from connection and authorization errors. Look for an in-progress or partially released version before bumping. Return existing links only after both npm and the matching GitHub Release are verified. If only npm succeeded, recover verification and notes using the original publication.
-2. Honor a specified stable X.Y.Z. Otherwise use a new reviewed package version if available. For a new bump with no explicit target, choose a patch for compatible fixes, minor for features, and identify compatibility breaks and migration requirements before finalizing the version. Keep package.json and the root and package entries of package-lock.json aligned. Use `npm version VERSION --no-git-tag-version --ignore-scripts` only in a clean release branch when a bump is needed.
-3. Follow the project issue, board, short branch, review and CI process. Write `cli/releases/VERSION.md` in Korean unless asked otherwise. Compare the previous release with the intended commit. Use observable operator changes, tested commands, prerequisites, migration and rollback cautions, and limits of verification. Include links to relevant PRs and the exact npm version. Exclude private locations, credentials, raw logs and unverified claims.
+2. Honor a specified stable X.Y.Z. Otherwise use a new reviewed package version if available. For a new bump with no explicit target, choose a patch for compatible fixes, minor for features, and identify compatibility breaks and migration requirements before finalizing the version. Keep package.json, the root and package entries of package-lock.json and `ASTROCTL_VERSION` in scripts/k3s/ubuntu-setup.sh aligned. Use `npm version VERSION --no-git-tag-version --ignore-scripts` only in a clean release branch when a bump is needed.
+3. Follow the project issue, board, short branch, review and CI process. Write `cli/releases/VERSION.md` in Korean unless asked otherwise. Compare the previous release with the intended commit. Use observable operator changes, tested commands, prerequisites, migration and rollback cautions, and limits of verification. Include links to relevant PRs, the exact npm version and the `curl … | bash` command for the attached Ubuntu installer at `releases/download/astroctl-vVERSION/ubuntu-setup.sh`. Exclude private locations, credentials, raw logs and unverified claims.
 4. From the repository root run `npm ci --ignore-scripts`, `npm test`, `npm pack --ignore-scripts` and `npm run smoke`. Inspect packaged paths against cli/assets.json. Check Kustomize renders when templates change. Ensure the reviewed main commit includes the version and notes. Wait for applicable CI before publishing.
 
 ## Publish or recover
@@ -34,10 +34,18 @@ Use the **original publish run** SHA for the release, even when the verification
 
 ## Publish the notes
 
-Check `gh release view astroctl-vVERSION` and the remote tag target. Reuse a matching release. Stop on a tag pointing elsewhere. Read the reviewed notes at the exact published SHA in a clean checkout. When authorized, create the GitHub Release for that SHA with the reviewed notes, substituting the version and commit.
+Check `gh release view astroctl-vVERSION` and the remote tag target. Reuse a matching release. Stop on a tag pointing elsewhere. Read the reviewed notes and the Ubuntu installer at the exact published SHA in a clean checkout. When authorized, create the GitHub Release for that SHA with the reviewed notes and attach the installer, substituting the version and commit. README and the manual download it from `releases/latest/download/ubuntu-setup.sh`, so a release without the attachment breaks the documented installation.
 
 ```sh
-gh release create astroctl-vVERSION -R astroneer-cluster/astroneeer-cluster --target FULL_PUBLISH_SHA --title "astroctl vVERSION" --notes-file cli/releases/VERSION.md
+gh release create astroctl-vVERSION -R astroneer-cluster/astroneeer-cluster --target FULL_PUBLISH_SHA --title "astroctl vVERSION" --notes-file cli/releases/VERSION.md scripts/k3s/ubuntu-setup.sh
 ```
+
+Download the attachment from the public address, compare it with the file at that SHA and run it through a pipe with `--help` only.
+
+```sh
+curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh | bash -s -- --help
+```
+
+If only the installer needs a fix after the release, merge it first and keep its astroctl version. Then replace the attachment with `gh release upload astroctl-vVERSION scripts/k3s/ubuntu-setup.sh --clobber -R astroneer-cluster/astroneeer-cluster` and state in `cli/releases/VERSION.md` and the published notes that the attachment is newer than the tag.
 
 Verify the tag resolves to the original SHA and the release has the intended notes. Link the workflow, npm package, GitHub Release and verification evidence in the tracking issue. Close accepted work and verify the board. Report the install command and any outstanding prerequisites or untested environments.

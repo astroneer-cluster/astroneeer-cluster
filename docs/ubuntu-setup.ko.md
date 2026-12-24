@@ -1,6 +1,6 @@
 # Ubuntu 설치 매뉴얼: astroctl부터 게임 접속까지
 
-Ubuntu에서 [`ubuntu-setup.sh`](../scripts/k3s/ubuntu-setup.sh)를 한 번 실행해 K3s, astroctl, Playit, ASTRONEER 서버를 설치합니다. Playit 키와 서버 이름 같은 정보는 실행 중에 물어봅니다.
+Ubuntu에서 명령 한 줄로 K3s, astroctl, Playit, ASTRONEER 서버를 설치합니다. Playit 키와 서버 이름 같은 정보는 실행 중에 물어봅니다. 먼저 [1단계](#1-ubuntu-준비)와 [2단계](#2-playit-설정)를 준비한 뒤 [3단계](#3-설치-스크립트-실행)의 명령을 실행하세요.
 
 각 단계를 직접 실행하거나 내부 구성을 알고 싶다면 [싱글 노드](wsl-single-node.ko.md)와 [멀티 노드](wsl-multi-node.ko.md) 매뉴얼을 보세요.
 
@@ -18,6 +18,7 @@ x86_64와 systemd가 필요합니다. `sudo`를 쓸 수 있는 일반 사용자�
 | 항목 | 상태 |
 | --- | --- |
 | 빈 Ubuntu 24.04에서 노드 1대 설치 | 검증. WSL 안의 격리된 컨테이너에서 게임 시작을 뺀 전 과정이 약 2분 40초에 끝났습니다. |
+| `curl … \| bash`로 실행하고 터미널에서 질문에 답하기 | 검증 |
 | 중간 실패 후 이어서 설치, 설치 후 다시 실행 | 검증 |
 | 재부팅 후 관리 서비스 자동 복구 | 검증 |
 | 키로 터널 주소 조회 | 검증 |
@@ -79,7 +80,15 @@ sudo ufw allow from 10.43.0.0/16
 Ubuntu 터미널에서 실행합니다. 노드가 2대면 **노드 1에서만** 실행하세요. 노드 2에는 스크립트가 들어가서 설치합니다.
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/astroneer-cluster/astroneeer-cluster/main/scripts/k3s/ubuntu-setup.sh
+curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh | bash
+```
+
+[최신 릴리스](https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest)에 첨부된 [`ubuntu-setup.sh`](../scripts/k3s/ubuntu-setup.sh)를 받아 바로 실행합니다. `sudo bash`가 아니라 일반 사용자의 `bash`로 실행하세요. 권한이 필요한 단계에서 `sudo` 암호를 묻습니다.
+
+내용을 먼저 확인하려면 파일로 받아서 실행합니다.
+
+```sh
+curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh
 less ubuntu-setup.sh
 bash ubuntu-setup.sh
 ```
@@ -117,11 +126,21 @@ SECOND_PASSWORD=<접속 암호>
 AUTOSTART=yes
 EOF
 )
-bash ubuntu-setup.sh --config ~/astro.env --yes
+curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh |
+  bash -s -- --config ~/astro.env --yes
 rm ~/astro.env
 ```
 
-`--yes`는 비어 있는 값에 기본값을 씁니다. 서버 암호의 기본값은 **암호 없음**입니다. 전체 설정과 옵션은 `bash ubuntu-setup.sh --help`에서 확인합니다.
+옵션은 `bash -s --` 뒤에 적습니다. 파일로 받았다면 `bash ubuntu-setup.sh --config ~/astro.env --yes`로 실행합니다.
+
+| 옵션 | 동작 |
+| --- | --- |
+| `--config FILE` | 파일에서 값을 읽습니다. 없는 값은 물어봅니다. |
+| `--yes` | 확인 질문을 건너뛰고 비어 있는 값에 기본값을 씁니다. |
+| `--no-start` | 배포까지만 하고 게임은 켜지 않습니다. |
+| `--help` | 전체 설정 키를 보여 줍니다. |
+
+`--yes`를 쓸 때 서버 암호의 기본값은 **암호 없음**입니다.
 
 ### 스크립트가 하는 일
 
@@ -172,7 +191,7 @@ astroctl start factory --wait --timeout 1500      # 시작
 ```sh
 ctx=astro-wsl      # 직접 설치한 Ubuntu에서는 astroneer
 kubectl --context $ctx -n astro-router delete secret playit-agent
-bash ubuntu-setup.sh
+curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh | bash
 kubectl --context $ctx -n astro-router rollout restart deploy/playit-agent
 ```
 
