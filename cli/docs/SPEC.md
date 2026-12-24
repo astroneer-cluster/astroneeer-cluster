@@ -4,6 +4,8 @@
 
 Start with an existing K3s cluster and an explicit kubectl context. Deliver the TypeScript command astroctl in @mirolab/astroctl. Use --home, ASTRONEER_HOME, then ~/.astroneer. Keep local configuration, trusted deployment assets, Kubernetes access and API credentials separate. Never package a site's manifests, credentials or worlds. Provide operator documentation in Korean with working examples.
 
+Show help in English, Korean or Japanese. The first value set among ASTROCTL_LANG, LC_ALL, LC_MESSAGES and LANG selects the language, then the operating system language. Use English for C, POSIX and any other language. Command names, option names and JSON output do not depend on the language. Results and errors outside the help remain Korean.
+
 ## API access
 
 Add GET /api/me to astro-api and the integrated management contract. Accept exactly the existing single Authorization Bearer credential. On success return 200 and only {"actor":"operator","cluster_permissions":["servers:create"],"servers":{"factory":"operate","second":"view"}}. Use [] when the actor lacks the configured create grant, irrespective of intake availability and {} for no grants. The map describes the caller's grants including preassignments. It does not imply registration, availability or readiness. No Kubernetes, checker or router request. Missing, duplicate or invalid credentials return the existing 401 challenge. Apply Cache-Control no-store to success and failure. Other routes and trust boundaries stay unchanged.

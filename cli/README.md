@@ -12,6 +12,8 @@ astroctl cluster explain
 astroctl --help
 ```
 
+Help follows your language in English, Korean or Japanese and defaults to English. Set `ASTROCTL_LANG` to `en`, `ko` or `ja` to choose one. Results and error messages are in Korean for now.
+
 ## Game operators
 
 Use a trusted HTTPS origin running an astro-api image that supports GET /api/me. Supply a private file containing the bearer token, with permissions 0600 on POSIX. Use --ca for a private issuer. Login verifies the credential before storing only the URL and paths. Game commands require no Kubernetes access.
