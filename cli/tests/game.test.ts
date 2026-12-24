@@ -50,6 +50,20 @@ it.skipIf(process.platform === 'win32')('validates both paths before writing', (
   expect(() => configure(dir, '192.0.2.55', 35769)).toThrow()
   expect(existsSync(engine)).toBe(false)
 })
+// A restarted Pod sandbox runs the init container again on the emptyDir it already filled.
+function stageTwice([shell, flags, script]: string[]) {
+  const hook = mkdtempSync(join(dir, 'hook-'))
+  const bin = mkdtempSync(join(dir, 'bin-'))
+  for (const build of ['first', 'second']) {
+    writeFileSync(join(bin, 'deno'), build, { mode: 0o755 })
+    execFileSync(shell, [flags, script.replaceAll('/hook/', hook + '/')], {
+      env: { ...process.env, PATH: bin + ':' + process.env.PATH },
+      stdio: 'pipe',
+    })
+    expect(readFileSync(join(hook, 'deno'), 'utf8')).toBe(build)
+    expect(statSync(join(hook, 'deno')).mode & 0o777).toBe(0o555)
+  }
+}
 it('wires the immutable pidfd hook exclusively to games and preserves PVCs across profiles', () => {
   const code = readFileSync('deploy/k3s/base/stop-game.ts', 'utf8')
   const id = 'astro-game-stop-' + createHash('sha256').update(code).digest('hex').slice(0, 16)
@@ -86,7 +100,9 @@ it('wires the immutable pidfd hook exclusively to games and preserves PVCs acros
       expect(pod.terminationGracePeriodSeconds).toBe(120)
       expect(pod.shareProcessNamespace).toBeFalsy()
       expect(pod.volumes.find((x: any) => x.name === 'game-stop').configMap.name).toBe(id)
-      expect(pod.initContainers.find((c: any) => c.name === 'stage-stop').image).toMatch(/@sha256:/)
+      const stage = pod.initContainers.find((c: any) => c.name === 'stage-stop')
+      expect(stage.image).toMatch(/@sha256:/)
+      if (process.platform !== 'win32') stageTwice(stage.command)
       for (const c of pod.containers) {
         if (c.name === 'game') {
           expect(c.lifecycle.preStop.exec.command.at(-1)).toBe('/etc/astro-stop/stop-game.ts')

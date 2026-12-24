@@ -1,5 +1,5 @@
 {
-  "revision": "playit-v2-3",
+  "revision": "playit-v2-4",
   "resources": [
     {
       "apiVersion": "v1",
@@ -397,7 +397,7 @@
                 "command": [
                   "/bin/sh",
                   "-ec",
-                  "cp \"$(command -v deno)\" /hook/deno && chmod 0555 /hook/deno"
+                  "cp -f \"$(command -v deno)\" /hook/deno && chmod 0555 /hook/deno"
                 ],
                 "securityContext": {
                   "runAsUser": 1000,

@@ -41,7 +41,7 @@
     }
   ],
   "provisioning": {
-    "template_revision": "direct-v1-single-3",
+    "template_revision": "direct-v1-single-4",
     "allow_new_registrations": false,
     "reserve_endpoints": false,
     "playit_slots": [],
