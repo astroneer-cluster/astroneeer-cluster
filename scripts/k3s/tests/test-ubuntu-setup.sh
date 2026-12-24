@@ -61,6 +61,13 @@ kept() { drop_documents "$tmp/nodes.yaml" StatefulSet "$@" | awk '/^kind: Statef
 [ "$(kept factory)" = second ] || fail 'factory would be reapplied'
 [ -z "$(kept factory second)" ] || fail 'existing games would be reapplied'
 
+# A stopped game keeps the image it was upgraded to; the other one is left alone.
+images() { keep_images "$tmp/nodes.yaml" "$@" | grep -oE 'image: [^ ]*/(astroneer-server|upgraded)@.*' | sort | uniq -c | awk '{print $1, $3}' | sed 's/@.*//' | xargs; }
+[ "$(images)" = '2 ghcr.io/birdhimself/astroneer-server' ] || fail 'game images changed on a fresh install'
+[ "$(images second=example.test/upgraded@sha256:1)" = '1 example.test/upgraded 1 ghcr.io/birdhimself/astroneer-server' ] ||
+  fail 'an upgraded game image was reverted'
+[ "$(keep_images "$tmp/nodes.yaml" x=y | cksum)" = "$(drop_documents "$tmp/nodes.yaml" StatefulSet | cksum)" ] || fail 'keep_images changed other text'
+
 # Settings files accept CRLF and the dotted key names, and are never evaluated.
 key=$(printf 'a%.0s' {1..64})
 printf 'wsl.password = ignored\r\nplayit.agent.key.1= %s\r\nFACTORY_NAME=$(touch %s/pwned)\r\n' "$key" "$tmp" > "$tmp/config"
@@ -130,6 +137,21 @@ two 'pvc running' '["--public-ip","$(PUBLIC_IP)"] [{"name":"PUBLIC_IP","value":"
 rejects deployed pvc ''
 rejects deployed agent-2 ''
 rejects two 'pvc running' '["--public-ip","192.0.2.56","--public-port","8777"]'
+
+# An unreachable API must not look like an empty cluster.
+unreachable() { k() { return 1; }; check_deployed; }
+rejects unreachable
+
+# Entered settings survive a game that started before they were written.
+ini=$tmp/pod/storage/world/Config/WindowsServer/AstroServerSettings.ini
+mkdir -p "$tmp/pod/settings" "$(dirname "$ini")"
+printf 'My Server' > "$tmp/pod/settings/name"; printf 8 > "$tmp/pod/settings/players"
+printf 'join me' > "$tmp/pod/settings/password"; printf '' > "$tmp/pod/settings/owner"
+settings() { node -e "$(settings_script)" "$tmp/pod"; paste -sd'|' "$ini"; }
+[ "$(settings)" = '[/Script/Astro.AstroServerSettings]|ServerName=My Server|MaximumPlayerCount=8|ServerPassword=join me' ] || fail 'new settings are wrong'
+printf '[/Script/Astro.AstroServerSettings]\r\nPublicIP=192.0.2.55\r\nServerPassword=\r\nConsolePort=1234\r\n[Other]\r\nServerName=x\r\n' > "$ini"
+[ "$(settings)" = '[/Script/Astro.AstroServerSettings]|PublicIP=192.0.2.55|ServerPassword=join me|ConsolePort=1234|ServerName=My Server|MaximumPlayerCount=8|[Other]|ServerName=x' ] ||
+  fail 'settings were not completed in an existing file'
 
 make_pki "$tmp/pki" astro.example.test >/dev/null
 [ "$(stat -c %a "$tmp/pki")" = 700 ] && [ "$(stat -c %a "$tmp/pki/ingress.key")" = 600 ] || fail 'key files are readable'

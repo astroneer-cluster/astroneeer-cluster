@@ -150,6 +150,7 @@ check_values() {
   valid_key "$PLAYIT_KEY_1" || die '첫 번째 Playit 키는 64자리 16진수여야 합니다.'
   [ -z "${PLAYIT_KEY_2:-}" ] || valid_key "$PLAYIT_KEY_2" || die '두 번째 Playit 키는 64자리 16진수여야 합니다.'
   [ "${PLAYIT_KEY_2:-}" != "$PLAYIT_KEY_1" ] || die '두 에이전트의 키가 같습니다.'
+  [ -z "${NODE2_DISTRO:-}" ] || [ -n "${PLAYIT_KEY_2:-}" ] || die 'NODE2_DISTRO에는 PLAYIT_KEY_2가 필요합니다.'
   [ -z "${PLAYIT_KEY_2:-}" ] || [ -n "${NODE2_DISTRO:-}" ] || die 'PLAYIT_KEY_2에는 NODE2_DISTRO가 필요합니다.'
   [[ $API_HOST =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || die '호스트 이름이 올바르지 않습니다.'
   for p in FACTORY SECOND; do
@@ -783,23 +784,43 @@ drop_documents() {  # rendered-file kind names...
   }' "$file"
 }
 
+# Point StatefulSets at the game image they already use, so a rerun keeps an upgrade.
+keep_images() {  # rendered-file name=image...
+  local file=$1; shift
+  awk -v live=" $* " 'BEGIN{RS="---\n"; ORS="---\n"} {
+    if ($0 ~ /\nkind: StatefulSet\n/ && match($0, /\nmetadata:\n([^\n]*\n)*  name: [a-z0-9-]+\n/)) {
+      name = substr($0, RSTART, RLENGTH); sub(/.*\n  name: /, "", name); sub(/\n.*/, "", name)
+      at = index(live, " " name "=")
+      if (at && match($0, /image: [^\n]*\/astroneer-server@sha256:[0-9a-f]+/)) {
+        image = substr(live, at + length(name) + 2); sub(/ .*/, "", image)
+        $0 = substr($0, 1, RSTART - 1) "image: " image substr($0, RSTART + RLENGTH)
+      }
+    }
+    print
+  }' "$file"
+}
+
 # Refuse a run that would take away something the cluster already serves.
+# A failed lookup must stop the run: treating it as "absent" would scale live games to 0.
 check_deployed() {
-  local s ip port init args
+  local s ip port init args namespace world agent failed='클러스터 상태를 조회하지 못했습니다. 아무것도 배포하지 않았습니다. 다시 실행하세요.'
   RUNNING=
-  [ -n "$(k get namespace astro-servers --ignore-not-found -o name)" ] || return 0
-  if [ -z "${SECOND_IP:-}" ] && [ -n "$(k -n astro-servers get pvc saved-second-0 --ignore-not-found -o name)" ]; then
+  namespace=$(k get namespace astro-servers --ignore-not-found -o name) || die "$failed"
+  [ -n "$namespace" ] || return 0
+  world=$(k -n astro-servers get pvc saved-second-0 --ignore-not-found -o name) || die "$failed"
+  agent=$(k -n astro-router get deployment playit-agent-2 --ignore-not-found -o name) || die "$failed"
+  if [ -z "${SECOND_IP:-}" ] && [ -n "$world" ]; then
     die '이미 만든 second 서버의 터널을 찾지 못했습니다. Playit에서 터널이 켜져 있는지 확인하고, 노드 2의 에이전트를 쓴다면 NODE2_DISTRO와 PLAYIT_KEY_2도 입력하세요.'
   fi
-  if [ -z "${NODE2_DISTRO:-}" ] && [ -n "$(k -n astro-router get deployment playit-agent-2 --ignore-not-found -o name)" ]; then
+  if [ -z "${NODE2_DISTRO:-}" ] && [ -n "$agent" ]; then
     die '노드 2가 연결된 클러스터입니다. NODE2_DISTRO와 PLAYIT_KEY_2를 입력하세요.'
   fi
-  RUNNING=$(k -n astro-servers get statefulsets -o jsonpath='{range .items[?(@.spec.replicas>0)]}{.metadata.name} {end}')
+  RUNNING=$(k -n astro-servers get statefulsets -o jsonpath='{range .items[?(@.spec.replicas>0)]}{.metadata.name} {end}') || die "$failed"
   for s in $RUNNING; do
     ip=${s^^}_IP port=${s^^}_PORT
     # factory keeps its address in env, second in args.
     init='.spec.template.spec.initContainers[?(@.name=="configure-game")]'
-    args=$(k -n astro-servers get statefulset "$s" -o jsonpath="{$init.args} {$init.env}")
+    args=$(k -n astro-servers get statefulset "$s" -o jsonpath="{$init.args} {$init.env}") || die "$failed"
     [[ $args == *"\"${!ip:-}\""*"\"${!port:-}\""* ]] && continue
     [ "$s" != factory ] || die "실행 중인 factory 서버의 주소가 터널(${!ip:-}:${!port:-})과 다릅니다. factory의 주소 변경은 이 스크립트가 지원하지 않습니다."
     die "실행 중인 $s 서버의 주소가 터널(${!ip:-}:${!port:-})과 다릅니다. astroctl stop $s --wait 로 중지한 뒤 다시 실행하세요."
@@ -807,12 +828,17 @@ check_deployed() {
 }
 
 deploy() {
-  local ip
+  local ip images
   say '배포'
+  # A game may have been started since the first check.
+  check_deployed
+  images=$(k -n astro-servers get statefulsets -o jsonpath='{range .items[*]}{.metadata.name}={.spec.template.spec.containers[?(@.name=="game")].image} {end}')
   # A running game keeps its replica count and Pod. A stopped one takes the new template.
   if [ -n "$RUNNING" ]; then note "실행 중인 게임 서버는 그대로 둡니다: $RUNNING"; fi
   # shellcheck disable=SC2086
-  drop_documents "$WORK/site.yaml" StatefulSet $RUNNING > "$WORK/apply.yaml"
+  keep_images "$WORK/site.yaml" $images > "$WORK/kept.yaml"
+  # shellcheck disable=SC2086
+  drop_documents "$WORK/kept.yaml" StatefulSet $RUNNING > "$WORK/apply.yaml"
   # A Service address cannot change in place, so check everything else before replacing it.
   ip=$(k -n astro-router get service second-relay --ignore-not-found -o jsonpath='{.spec.clusterIP}')
   if [ -n "${SECOND_IP:-}" ] && [ -n "$ip" ] && [ "$ip" != "$SECOND_ORIGIN" ]; then
@@ -834,6 +860,41 @@ login() {
   astroctl list
 }
 
+# Runs in the settings Pod. A game started before the settings were written leaves a
+# file without them, so entered values replace what is there and other lines stay.
+settings_script() {
+  cat <<'EOF'
+const fs = require('fs')
+const root = process.argv[1] || ''
+process.umask(0o007)
+const read = (n) => fs.readFileSync(root + '/settings/' + n, 'utf8')
+const dir = root + '/storage/world/Config/WindowsServer'
+const file = dir + '/AstroServerSettings.ini'
+const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+if (text.includes('\0') || text.includes('\uFFFD')) throw Error('Unsupported encoding in ' + file)
+const lines = text.split(/\r?\n/).filter(Boolean)
+const section = '[/Script/Astro.AstroServerSettings]'
+if (!lines.includes(section)) lines.push(section)
+const start = lines.indexOf(section)
+const set = (key, value) => {
+  let end = lines.findIndex((l, i) => i > start && l.startsWith('['))
+  if (end < 0) end = lines.length
+  const at = lines.findIndex((l, i) => i > start && i < end && l.toLowerCase().startsWith(key.toLowerCase() + '='))
+  lines.splice(at < 0 ? end : at, at < 0 ? 0 : 1, key + '=' + value)
+}
+set('ServerName', read('name'))
+set('MaximumPlayerCount', read('players'))
+if (read('password')) set('ServerPassword', read('password'))
+if (read('owner') && !lines.includes('OwnerName=' + read('owner'))) {
+  set('OwnerName', read('owner'))
+  set('OwnerGuid', '0')
+}
+fs.mkdirSync(dir, { recursive: true })
+fs.writeFileSync(file + '.tmp', lines.join('\n') + '\n')
+fs.renameSync(file + '.tmp', file)
+EOF
+}
+
 # Write game settings into a new world's volume before its first start.
 configure_game() {  # server PREFIX
   local name=${2}_NAME password=${2}_PASSWORD owner=${2}_OWNER players=${2}_MAX_PLAYERS
@@ -851,7 +912,8 @@ configure_game() {  # server PREFIX
   k -n astro-servers create secret generic "$1-initial-settings" --dry-run=client -o yaml \
     --from-file=name=<(printf %s "${!name}") --from-file=password=<(printf %s "${!password}") \
     --from-file=owner=<(printf %s "${!owner}") --from-file=players=<(printf %s "${!players}") | k apply -f - >/dev/null
-  sed -e "s/@SERVER@/$1/g; s#@NODE_IMAGE@#$NODE_IMAGE#" <<'EOF' | k apply -f - >/dev/null
+  settings_script | sed 's/^/          /' > "$WORK/settings.js"
+  sed -e "s/@SERVER@/$1/g; s#@NODE_IMAGE@#$NODE_IMAGE#" -e "/@SCRIPT@/{r $WORK/settings.js" -e 'd}' <<'EOF' | k apply -f - >/dev/null
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -883,17 +945,7 @@ spec:
         - node
         - -e
         - |
-          const fs = require('fs')
-          process.umask(0o007)
-          const read = (n) => fs.readFileSync('/settings/' + n, 'utf8')
-          const dir = '/storage/world/Config/WindowsServer'
-          const file = dir + '/AstroServerSettings.ini'
-          if (fs.existsSync(file)) process.exit(0)
-          const lines = ['[/Script/Astro.AstroServerSettings]', 'ServerName=' + read('name'), 'MaximumPlayerCount=' + read('players')]
-          if (read('password')) lines.push('ServerPassword=' + read('password'))
-          if (read('owner')) lines.push('OwnerName=' + read('owner'), 'OwnerGuid=0')
-          fs.mkdirSync(dir, { recursive: true })
-          fs.writeFileSync(file, lines.join('\n') + '\n')
+          @SCRIPT@
       securityContext:
         allowPrivilegeEscalation: false
         readOnlyRootFilesystem: true
