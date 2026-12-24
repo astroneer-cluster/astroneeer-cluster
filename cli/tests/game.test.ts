@@ -102,7 +102,8 @@ it('wires the immutable pidfd hook exclusively to games and preserves PVCs acros
       expect(pod.volumes.find((x: any) => x.name === 'game-stop').configMap.name).toBe(id)
       const stage = pod.initContainers.find((c: any) => c.name === 'stage-stop')
       expect(stage.image).toMatch(/@sha256:/)
-      if (process.platform !== 'win32') stageTwice(stage.command)
+      // Root ignores file modes, so the old command would pass there too.
+      if (process.platform !== 'win32' && process.getuid?.() !== 0) stageTwice(stage.command)
       for (const c of pod.containers) {
         if (c.name === 'game') {
           expect(c.lifecycle.preStop.exec.command.at(-1)).toBe('/etc/astro-stop/stop-game.ts')
