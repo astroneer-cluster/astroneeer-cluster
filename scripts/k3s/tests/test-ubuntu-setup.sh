@@ -4,11 +4,13 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-export ASTROCTL_LANG=en
+# Keep kubectl away from the cluster of this computer.
+export ASTROCTL_LANG=en KUBECONFIG=/dev/null
 # shellcheck source=scripts/k3s/ubuntu-setup.sh
 source scripts/k3s/ubuntu-setup.sh
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
+for tool in node jq kubectl openssl; do command -v $tool >/dev/null || fail "$tool is required"; done
 rejects() { if ("$@") >/dev/null 2>&1; then fail "accepted: $*"; fi; }
 
 # curl ... | bash: options arrive, and a download cut short runs nothing.
@@ -28,7 +30,10 @@ says 'Usage:' LANG=de_DE.UTF-8
 says '사용법:' LANG=ko_KR.UTF-8
 says '使い方:' LANG=en_US.UTF-8 LC_MESSAGES=ja_JP.UTF-8
 says '사용법:' LANG=ja_JP.UTF-8 LC_ALL=ko_KR.UTF-8
+says '사용법:' LC_MESSAGES=ja_JP.UTF-8 LC_ALL=ko_KR.UTF-8
 says 'Usage:' LANG=ko_KR.UTF-8 ASTROCTL_LANG=en
+says '사용법:' LANG=ko_KR.UTF-8 ASTROCTL_LANG=' '
+says 'Usage:' LANG=ko_KR.UTF-8 ASTROCTL_LANG='k o'
 says '使い方:' LANG=ko_KR.UTF-8 ASTROCTL_LANG=JP
 says '사용법:' ASTROCTL_LANG=KR
 says 'Usage:' LANG=ko_KR.UTF-8 ASTROCTL_LANG=fr
@@ -50,11 +55,12 @@ for (const lang of ['en', 'ko', 'ja']) {
   if (blocks[lang].map.size !== blocks[lang].messages.match(/^ {4}\[/gm).length) problems.push(`${lang}: unreadable or repeated message`)
 }
 code.split('\n').forEach((line) => translated.test(line) && problems.push('text outside the messages: ' + line.trim()))
+code = code.replace(/(^|\s)#.*$/gm, '')
 if (translated.test(blocks.en.usage + blocks.en.messages)) problems.push('en: text in another language')
 if (/\p{Script=Hangul}/u.test(blocks.ja.usage + blocks.ja.messages)) problems.push('ja: Korean text')
 if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(blocks.ko.usage + blocks.ko.messages)) problems.push('ko: Japanese text')
 // Placeholders, setting keys, options, commands, paths, addresses, limits and product names.
-const facts = (s) => [...new Set(s.match(/\{\d\}|(?<!\w)--?[a-z][\w-]+|[A-Z][A-Z0-9]*_[A-Z0-9_]+|_[A-Z_]+|[\w.\/-]*[\/.][\w.\/-]*\w|\d+-\d+|64|yes|KEY=|astroctl \w+|kubectl|logs|Steam|Playit|Local (?:port|IP)|WSL|Windows|K3s|UDP|PowerShell|second(?= (?:server|서버|サーバー))|factory/g))].sort()
+const facts = (s) => (s.match(/\{\d\}(?:-0)?|(?<!\w)-[a-z] [\w-]+|(?<!\w)--?[a-z][\w-]+|[A-Z][A-Z0-9]*_[A-Z0-9_]+|_[A-Z_]+|[\w.\/-]*[\/.][\w.\/-]*\w|\d+-\d+|64|yes|KEY=|astroctl \w+|kubectl|logs|Steam|Playit|Local (?:port|IP)|WSL|Windows|K3s|UDP|PowerShell|second(?= (?:server|서버|サーバー))|factory/g) ?? []).sort()
 for (const lang of ['ko', 'ja']) {
   for (const key of new Set([...blocks.en.map.keys(), ...blocks[lang].map.keys()])) {
     const [a, b] = [blocks.en.map.get(key), blocks[lang].map.get(key)]
@@ -85,9 +91,33 @@ for lang in en ko ja; do
   out=$(ASTROCTL_LANG=$lang bash "$script" --nope 2>&1) && fail 'an unknown option was accepted'
   [[ $out == *': --nope' ]] || fail "$lang: the unknown option is not named"
 done
+# Values stand where the reader needs them, whatever the word order.
+for lang in en ko ja; do (
+  "messages_$lang"
+  has() { [[ $out =~ $1 ]] || fail "$lang: '$1' is not in: $out"; }
+  getent() { echo '192.0.2.55 STREAM'; }
+  out=$( (use_tunnel FACTORY 'tunnel.test 35769 10.43.0.77 8777') 2>&1) || true; has 'tunnel\.test.*Local port ?\(8777\).*\(35769\)'
+  out=$( (use_tunnel FACTORY 'tunnel.test 35769 127.0.0.1 35769') 2>&1) || true; has 'tunnel\.test.*Local IP ?\(127\.0\.0\.1\).*10\.43\.0\.0/16'
+  out=$(msg server_moved second 192.0.2.56:35770); has 'second.*\(192\.0\.2\.56:35770\).*astroctl stop second --wait'
+  out=$(msg old_context /home/config astro-wsl)
+  if [ "$lang" = en ]; then has 'astro-wsl settings in /home/config'; else has '/home/config (의|の) astro-wsl'; fi
+
+  # The second node reports its errors in the same language. Only its checks run here.
+  sudo() { echo token; }
+  NODE2_DISTRO='Node "2"'
+  node2_checks() { { echo "ps() { echo $1; }"; node2_input | sed "/^install -d/,\$d; s|/etc/systemd/system/k3s\.service|$2|"; } | env -i "PATH=$PATH" bash -s 2>&1; }
+  node2_checks systemd "$tmp/none" || fail "$lang: a ready second node was refused"
+  out=$(node2_checks init "$tmp/none") && fail "$lang: a second node without systemd was accepted"
+  [ "$out" = "$(msg node2_systemd "$NODE2_DISTRO")" ] || fail "$lang: the second node reports: $out"
+  out=$(node2_checks systemd "$tmp") && fail "$lang: a second K3s server was accepted"
+  [ "$out" = "$(msg node2_server "$NODE2_DISTRO")" ] || fail "$lang: the second node reports: $out"
+); done
 # A command that fails without its own message is reported with its line, also when this runs from a pipe.
-failure=$(env ASTROCTL_LANG=en HOME=/dev/null/x bash "$script" --yes 2>&1) && fail 'a failed command was ignored'
-[[ $failure =~ 'Error: The command on line '[0-9]+' failed.' ]] || fail "no message for a failed command: $failure"
+line=$(grep -nF '; mkdir -p "$WORK")' "$script" | cut -d: -f1)
+for run in "bash $script --yes" "cat $script | bash -s -- --yes"; do
+  failure=$(env ASTROCTL_LANG=en HOME=/dev/null/x bash -o pipefail -c "$run" 2>&1) && fail 'a failed command was ignored'
+  [[ $failure == *"Error: The command on line $line failed."* ]] || fail "wrong message for a failed command: $failure"
+done
 
 # Stage the site the way astroctl cluster install does.
 cp -r deploy "$tmp/deploy"

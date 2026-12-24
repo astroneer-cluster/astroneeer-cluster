@@ -8,14 +8,16 @@ set -euo pipefail
 
 # Choose the language with the rules of astroctl, which then answers in the same one.
 choose_language() {
-  local code=${ASTROCTL_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}
-  code=${code%%[-_.@]*}; code=${code//[[:space:]]/}
-  # People often enter the country code. It counts only in ASTROCTL_LANG.
-  case ${ASTROCTL_LANG:+chosen-}${code,,} in
-    ko | chosen-ko | chosen-kr) echo ko ;;
-    ja | chosen-ja | chosen-jp) echo ja ;;
-    *) echo en ;;
+  local code
+  read -r code <<< "${ASTROCTL_LANG:-}"  # also trims both ends
+  code=${code%%[-_.@]*}
+  case ${code,,} in
+    # People often enter the country code. It counts only in ASTROCTL_LANG.
+    kr) code=ko ;;
+    jp) code=ja ;;
+    '') read -r code <<< "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}"; code=${code%%[-_.@]*} ;;
   esac
+  case ${code,,} in ko | ja) echo "${code,,}" ;; *) echo en ;; esac
 }
 ASTROCTL_LANG=$(choose_language)
 export ASTROCTL_LANG
@@ -1186,6 +1188,13 @@ fi
 EOF
 }
 
+# The join token travels over stdin and stays out of process arguments.
+node2_input() {
+  printf 'K3S_VERSION=%q\nJOIN_TOKEN=%q\n' "$K3S_VERSION" "$(sudo cat /var/lib/rancher/k3s/server/node-token)"
+  printf 'NO_SYSTEMD=%q\nHAS_SERVER=%q\n' "$(msg node2_systemd "$NODE2_DISTRO")" "$(msg node2_server "$NODE2_DISTRO")"
+  node2_script
+}
+
 in_node2() { wsl.exe -d "$NODE2_DISTRO" -u root --cd / -- "$@"; }
 
 check_node2() {
@@ -1209,12 +1218,7 @@ join_node2() {
   [ -n "${NODE2_DISTRO:-}" ] || return 0
   if node_ready "$NODE2_NAME"; then note node2_ready "$NODE2_NAME"; return; fi
   say node2_join "$NODE2_DISTRO"
-  # The join token travels over stdin and stays out of process arguments.
-  {
-    printf 'K3S_VERSION=%q\nJOIN_TOKEN=%q\n' "$K3S_VERSION" "$(sudo cat /var/lib/rancher/k3s/server/node-token)"
-    printf 'NO_SYSTEMD=%q\nHAS_SERVER=%q\n' "$(msg node2_systemd "$NODE2_DISTRO")" "$(msg node2_server "$NODE2_DISTRO")"
-    node2_script
-  } | in_node2 bash -s
+  node2_input | in_node2 bash -s
   wait_for 180 "$(msg node_2)" node_ready "$NODE2_NAME"
 }
 
