@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { z } from 'zod'
 import { serverId } from './contract.js'
+import { messages } from './messages/index.js'
 
 type Options = {
   context: string
@@ -33,7 +34,7 @@ const kubectl: Run = (args, input) =>
     child.stdin?.end(input)
   })
 
-function ensure(condition: unknown, message: string): asserts condition {
+function ensure(condition: unknown, message = ''): asserts condition {
   if (!condition) throw new Error(message)
 }
 
@@ -42,7 +43,7 @@ function name(value: string | undefined, label: string) {
     value &&
       value.length <= 253 &&
       value.split('.').every((part) => part.length <= 63 && /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(part)),
-    `${label} 이름을 올바르게 지정하세요.`,
+    messages.storage.name(label),
   )
   return value
 }
@@ -90,25 +91,25 @@ function client(context: string, run: Run) {
       ])
       if (missing && !result.trim()) return null
       const value: unknown = JSON.parse(result)
-      ensure(value, '잘못된 응답')
+      ensure(value)
       return value
     } catch {
-      throw Error(`${target} 조회 실패. 컨텍스트, RBAC, CSI 스냅샷 API를 확인하세요.`)
+      throw Error(messages.storage.read(target))
     }
   }
   async function get(kind: string, key: string, scoped: boolean) {
     const value = await read(resourceNames[kind] + '/' + name(key, kind), scoped)
-    const obj = checked(identity, value, `${kind} 식별 정보가 없거나 삭제 중입니다.`)
+    const obj = checked(identity, value, messages.storage.identity(kind))
     ensure(
       obj.kind === kind && obj.metadata.name === key && obj.metadata.namespace === (scoped ? ns : undefined),
-      `${kind} 대상 불일치`,
+      messages.storage.mismatch(kind),
     )
     return value
   }
   async function absent(kind: string, key: string) {
     ensure(
       (await read(resourceNames[kind] + '/' + key, true, true)) === null,
-      `${kind}/${key}이 이미 있습니다. 다른 이름을 사용하세요.`,
+      messages.storage.exists(kind + '/' + key),
     )
   }
   async function create(document: { kind: string; metadata: { name: string } }) {
@@ -120,11 +121,10 @@ function client(context: string, run: Run) {
         result.kind === document.kind &&
           result.metadata.namespace === ns &&
           result.metadata.name === document.metadata.name,
-        '대상 불일치',
       )
       return result.metadata.uid
     } catch {
-      throw Error(`${target} 생성 결과를 확인할 수 없습니다. 재시도 전에 해당 리소스를 조회하세요.`)
+      throw Error(messages.storage.unconfirmed(target))
     }
   }
   return { get, absent, create, pods: () => read('pods', true) }
@@ -197,11 +197,7 @@ const podList = z.object({
 
 async function source(client: Client, server: string, destination?: string) {
   const claimName = 'saved-' + server + '-0'
-  const workload = checked(
-    stopped,
-    await client.get('StatefulSet', server, true),
-    '게임을 완전히 중지하고 StatefulSet의 saved PVC 보존 정책(Retain)을 확인하세요.',
-  )
+  const workload = checked(stopped, await client.get('StatefulSet', server, true), messages.storage.stopped)
   const { spec, status } = workload
   const selector = spec.selector.matchLabels
   ensure(
@@ -211,33 +207,33 @@ async function source(client: Client, server: string, destination?: string) {
       spec.template.spec.containers.some(
         (c) => c.name === 'game' && c.volumeMounts?.some((m) => m.name === 'saved' && m.subPath === 'world'),
       ),
-    '게임 서버의 식별 정보 또는 중지 상태를 확인할 수 없습니다.',
+    messages.storage.server,
   )
   const pvc = checked(
     sourceClaim,
     await client.get('PersistentVolumeClaim', claimName, true),
-    '원본 PVC의 바인딩과 접근 모드를 확인하세요.',
+    messages.storage.claim,
   )
   for (const item of [pvc.metadata.labels, spec.template.metadata.labels]) {
     ensure(
       Object.entries(selector).every(([k, v]) => item[k] === v) &&
         selector[registration] === item[registration],
-      '게임과 PVC의 소유권이 일치하지 않습니다.',
+      messages.storage.ownership,
     )
   }
   const pv = checked(
     volume,
     await client.get('PersistentVolume', pvc.spec.volumeName, false),
-    'CSI 스냅샷을 지원하는 PV가 필요합니다. 기본 local-path 저장소로는 사용할 수 없습니다.',
+    messages.storage.csi,
   )
   ensure(
     pv.spec.claimRef.uid === pvc.metadata.uid &&
       pv.spec.claimRef.name === claimName &&
       pv.spec.storageClassName === pvc.spec.storageClassName &&
       spec.volumeClaimTemplates[0].spec.storageClassName === pvc.spec.storageClassName,
-    '원본 PVC와 PV의 소유권 또는 StorageClass가 다릅니다.',
+    messages.storage.volume,
   )
-  const pods = checked(podList, await client.pods(), 'Pod 마운트를 확인할 수 없습니다.')
+  const pods = checked(podList, await client.pods(), messages.storage.pods)
   ensure(
     !pods.items.some((pod) =>
       pod.spec.volumes?.some((v) => {
@@ -245,7 +241,7 @@ async function source(client: Client, server: string, destination?: string) {
         return mounted && (mounted === claimName || mounted === destination)
       }),
     ),
-    'Pod가 원본 또는 복구 대상 PVC를 참조하고 있습니다.',
+    messages.storage.mounted,
   )
   return {
     claimName,
@@ -282,15 +278,11 @@ const content = z.object({
 })
 
 async function recovery(client: Client, src: Awaited<ReturnType<typeof source>>, key: string) {
-  const point = checked(
-    snapshot,
-    await client.get('VolumeSnapshot', key, true),
-    '사용 가능한 스냅샷과 복구 용량을 확인하세요.',
-  )
+  const point = checked(snapshot, await client.get('VolumeSnapshot', key, true), messages.storage.snapshot)
   const bound = checked(
     content,
     await client.get('VolumeSnapshotContent', point.status.boundVolumeSnapshotContentName, false),
-    '스냅샷 바인딩을 확인할 수 없습니다.',
+    messages.storage.binding,
   )
   const spec = bound.spec
   ensure(
@@ -301,18 +293,18 @@ async function recovery(client: Client, src: Awaited<ReturnType<typeof source>>,
       spec.volumeSnapshotClassName === point.spec.volumeSnapshotClassName &&
       spec.source.volumeHandle === src.volumeHandle &&
       spec.driver === src.driver,
-    '원본 PVC와 스냅샷의 식별 정보가 일치하지 않습니다.',
+    messages.storage.source,
   )
   return { uid: point.metadata.uid, size: point.status.restoreSize, contentUid: bound.metadata.uid }
 }
 
 export async function storage(mode: 'backup' | 'restore', server: string, opts: Options, run: Run = kubectl) {
   serverId(server)
-  ensure(opts.context?.trim() && !/^-|[\x00-\x1f\x7f]/.test(opts.context), '--context 이름이 필요합니다.')
+  ensure(opts.context?.trim() && !/^-|[\x00-\x1f\x7f]/.test(opts.context), messages.storage.context)
   const key = name(opts.snapshot, '--snapshot')
   const isBackup = mode === 'backup'
   const target = isBackup ? key : name(opts.claim, '--claim')
-  ensure(isBackup || !target.startsWith('saved-'), 'saved- 이름은 게임의 원본 PVC용입니다.')
+  ensure(isBackup || !target.startsWith('saved-'), messages.storage.saved)
   const kind = isBackup ? 'VolumeSnapshot' : 'PersistentVolumeClaim'
   const cls = isBackup ? name(opts.snapshotClass, '--snapshot-class') : undefined
   const api = client(opts.context, run)
@@ -323,9 +315,9 @@ export async function storage(mode: 'backup' | 'restore', server: string, opts: 
       const snapshotClass = checked(
         z.object({ driver: uid, metadata }),
         await api.get('VolumeSnapshotClass', cls, false),
-        'VolumeSnapshotClass를 확인하세요.',
+        messages.storage.snapshotClass,
       )
-      ensure(snapshotClass.driver === src.driver, 'PV와 스냅샷 클래스의 CSI 드라이버가 다릅니다.')
+      ensure(snapshotClass.driver === src.driver, messages.storage.driver)
       return { src, classUid: snapshotClass.metadata.uid }
     }
     return { src, point: await recovery(api, src, key) }
@@ -351,11 +343,7 @@ export async function storage(mode: 'backup' | 'restore', server: string, opts: 
       : { source: { persistentVolumeClaimName: src.claimName }, volumeSnapshotClassName: cls },
   }
   // These reads cannot lock a controller. Keep the maintenance window open until the CSI operation completes.
-  if (opts.apply)
-    ensure(
-      JSON.stringify(plan) === JSON.stringify(await prepare()),
-      '점검 중 리소스 식별 정보가 바뀌었습니다.',
-    )
+  if (opts.apply) ensure(JSON.stringify(plan) === JSON.stringify(await prepare()), messages.storage.changed)
   const createdUid = opts.apply ? await api.create(document) : undefined
   return {
     mode,
@@ -373,9 +361,9 @@ export async function storage(mode: 'backup' | 'restore', server: string, opts: 
     applied: Boolean(createdUid),
     createdUid,
     next: !createdUid
-      ? '미리보기입니다. 생성하려면 --apply를 지정하세요.'
+      ? messages.storage.preview
       : isBackup
-        ? 'VolumeSnapshot의 readyToUse를 확인하세요. 별도 외부 백업이 필요합니다.'
-        : '복구 PVC의 바인딩과 월드 내용을 확인하세요. 게임 연결은 변경하지 않았습니다.',
+        ? messages.storage.backupNext
+        : messages.storage.restoreNext,
   }
 }

@@ -112,5 +112,5 @@ it('does not request a key until a missing Secret will be created', () => {
       () => '',
       () => 'sensitive-invalid',
     ),
-  ).toThrow(/16진수/)
+  ).toThrow(/hexadecimal/)
 })

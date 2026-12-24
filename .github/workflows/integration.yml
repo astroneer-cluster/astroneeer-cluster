@@ -75,7 +75,7 @@ jobs:
           snapshot() { kubectl --context default -n astro-servers get sts -o json | jq -c '[.items[]|[.metadata.uid,.metadata.generation,.spec.replicas]]|sort'; }
           before="$(snapshot)"
           if astroctl cluster deploy --overlay single-node --context default --apply --json 2>"$RUNNER_TEMP/rejected.json"; then exit 1; fi
-          jq -e '.error|contains("astro-servers") and contains("신규 설치 전용")' "$RUNNER_TEMP/rejected.json"
+          jq -e '.error|contains("astro-servers") and contains("new installations only")' "$RUNNER_TEMP/rejected.json"
           test "$before" = "$(snapshot)"
           kubectl --context default -n astro-servers get pods,pvc -o json | jq -e '.items==[]'
       - name: Verify lifecycle bootstrap and synthetic Playit settings

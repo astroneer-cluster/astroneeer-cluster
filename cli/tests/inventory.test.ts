@@ -96,7 +96,7 @@ describe('cluster inventory', () => {
     expect((await inventory('doctor', options, run)).ok).toBe(true)
     const observed = await inventory('status', options, run)
     expect(observed.ok).toBe(true)
-    expect(observed.text).toContain('미설치')
+    expect(observed.text).toContain('not installed')
     const check = await inventory('verify', options, run)
     expect(check.ok).toBe(false)
     expect(check.text).toContain(games)
@@ -247,7 +247,7 @@ describe('cluster inventory', () => {
     expect(result.text).toContain('astro.example.test/checker')
     expect(result.text).toContain('factory-checker')
     expect(result.text).toContain('management')
-    expect(result.text).toContain('위험')
+    expect(result.text).toContain('Risk')
     expect(JSON.stringify(result)).not.toContain('LEAK')
     for (const call of calls) {
       expect(call).toEqual(expect.arrayContaining(['--namespace', games]))
@@ -282,7 +282,7 @@ describe('cluster inventory', () => {
     })
     const result = await inventory('verify', options, run)
     expect(result.ok).toBe(false)
-    for (const term of ['factory-checker', '31001', '위험', 'saved-factory-0', 'Lost', 'local-path', '0/1']) {
+    for (const term of ['factory-checker', '31001', 'Risk', 'saved-factory-0', 'Lost', 'local-path', '0/1']) {
       expect(result.text).toContain(term)
     }
   })

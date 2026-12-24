@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { messages } from './messages/index.js'
 
 const server = z
   .string()
@@ -6,8 +7,7 @@ const server = z
   .regex(/^[a-z](?:[a-z0-9-]*[a-z0-9])?$/)
   .refine((s) => s !== 'servers')
 export function serverId(id: string) {
-  if (!server.safeParse(id).success)
-    throw Error('서버 ID는 소문자로 시작하는 1~40자 DNS 레이블이어야 합니다. servers는 예약어입니다.')
+  if (!server.safeParse(id).success) throw Error(messages.api.serverId)
   return id
 }
 export const identity = z.object({
@@ -82,7 +82,7 @@ export const operation = z.union([
 export type Receipt = z.infer<typeof operation>
 export function checked<T>(type: z.ZodType<T>, value: unknown): T {
   const result = type.safeParse(value)
-  if (!result.success) throw Error('astro-api 응답 형식이 올바르지 않습니다.')
+  if (!result.success) throw Error(messages.api.response)
   return result.data
 }
 export const failed = (state: string) => ['failed', 'interrupted', 'cancelled', 'unknown'].includes(state)

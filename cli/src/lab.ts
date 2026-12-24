@@ -1,3 +1,5 @@
+import { messages } from './messages/index.js'
+
 // Only these isolated exercises are executable. Never resolve user-supplied paths.
 export const exercises = [
   'verify-management',
@@ -13,7 +15,7 @@ export const exercises = [
   'provisioning-response-gate',
 ]
 export async function lab(name: string, args: string[]) {
-  if (!exercises.includes(name)) throw Error('지원하지 않는 격리 환경 검증 명령입니다.')
+  if (!exercises.includes(name)) throw Error(messages.cli.exercise)
   const program = await import('./exercises/' + name + '.js')
   await program.main(args)
 }

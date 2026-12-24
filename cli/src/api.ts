@@ -12,6 +12,7 @@ import {
   serverId,
   type Receipt,
 } from './contract.js'
+import { messages } from './messages/index.js'
 export { logout } from './profile.js'
 export async function login(home: string, options: Profile) {
   checkDestination(home)
@@ -34,7 +35,7 @@ function checkReceipt(value: unknown, server: string, ref?: string, expected?: W
     (expected && !result.operation_id.startsWith(prefix)) ||
     ((expected === 'start' || expected === 'stop') && (!('action' in result) || result.action !== expected))
   )
-    throw Error('서버, 명령 또는 작업 ID 불일치')
+    throw Error(messages.api.mismatch)
   return result
 }
 
@@ -51,11 +52,11 @@ class Management {
     if (what === 'players') return checked(reads.players, raw)
     if (what === 'saves') return checked(reads.saves, raw)
     const result = checked(reads.status, raw)
-    if (result.server_id !== server) throw Error('다른 서버의 응답입니다.')
+    if (result.server_id !== server) throw Error(messages.api.otherServer)
     return result
   }
   async operation(server: string, ref: string, timeout = 10000) {
-    if (!operationId.safeParse(ref).success) throw Error('잘못된 작업 ID')
+    if (!operationId.safeParse(ref).success) throw Error(messages.api.operationId)
     return checkReceipt(
       await this.send(`/api/${serverId(server)}/operations/${ref}`, undefined, undefined, timeout),
       server,
@@ -73,14 +74,14 @@ class Management {
         )
       if (status.state === 'succeeded') return status
       const remaining = deadline - Date.now()
-      if (remaining <= 0) throw Error(`대기 시간 초과. astroctl operation ${server} ${id}`)
+      if (remaining <= 0) throw Error(messages.api.timeout(server, id))
       status = await this.operation(server, id, Math.min(remaining, 10000))
       if (
         'action' in receipt &&
         receipt.action &&
         (!('action' in status) || status.action !== receipt.action)
       )
-        throw Error('작업 내용 불일치')
+        throw Error(messages.api.changed)
       if (!failed(status.state) && status.state !== 'succeeded')
         await delay(Math.min(1500, Math.max(0, deadline - Date.now())))
     }
@@ -88,9 +89,8 @@ class Management {
   async submit(server: string, what: Write, opts: Options, body?: unknown, retryHint?: string) {
     const id = serverId(server)
     const key = opts.key ?? randomUUID()
-    if (!/^[!-~]{1,128}$/.test(key)) throw Error('잘못된 Idempotency-Key')
-    if (what === 'actions' && !action.safeParse(body).success)
-      throw Error('게임 명령의 이름, ID, 분류 또는 모드를 확인하세요.')
+    if (!/^[!-~]{1,128}$/.test(key)) throw Error(messages.api.key)
+    if (what === 'actions' && !action.safeParse(body).success) throw Error(messages.api.action)
     const path = what === 'create' ? '/api/servers' : `/api/${id}/${what}`
     let receipt: Receipt
     try {
@@ -101,7 +101,7 @@ class Management {
         what,
       )
     } catch (e) {
-      throw Error(`${(e as Error).message} · ${retryHint ?? '재시도 키 ' + key}`)
+      throw Error(`${(e as Error).message} · ${retryHint ?? messages.api.retryKey(key)}`)
     }
     if (!opts.wait) return receipt
     try {
@@ -112,9 +112,8 @@ class Management {
   }
   async restart(server: string, opts: Options) {
     const key = opts.key ?? randomUUID()
-    if (!/^[a-zA-Z0-9._-]{1,122}$/.test(key))
-      throw Error('restart 키는 영문, 숫자, 점, 밑줄, 하이픈으로 1~122자를 사용하세요.')
-    const hint = `같은 요청을 재시도하려면 astroctl restart ${serverId(server)} --key ${key}`
+    if (!/^[a-zA-Z0-9._-]{1,122}$/.test(key)) throw Error(messages.api.restartKey)
+    const hint = messages.api.restartHint(serverId(server), key)
     await this.submit(server, 'stop', { ...opts, key: key + '-stop', wait: true }, undefined, hint)
     return this.submit(server, 'start', { ...opts, key: key + '-start' }, undefined, hint)
   }

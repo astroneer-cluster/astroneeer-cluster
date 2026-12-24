@@ -9,13 +9,16 @@ import { failed } from './contract.js'
 import { bootstrap, deploy, install, playit, upgrade } from './deploy.js'
 import { layout, text } from './help.js'
 import { inventory } from './inventory/index.js'
+import { messages } from './messages/index.js'
 import { issue, reservations } from './provisioning.js'
 import { storage } from './storage.js'
+import { usageError } from './usage.js'
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 const cli = new Command()
   .name('astroctl')
   .configureHelp(layout)
+  .configureOutput({ outputError: (message, write) => write(usageError(message)) })
   .helpOption('-h, --help', text.help)
   .helpCommand('help [command]', text.help)
   .version(pkg.version, '-V, --version', text.version)
@@ -26,7 +29,7 @@ const cli = new Command()
 function home() {
   const value =
     cli.opts().home ?? (process.env.ASTRONEER_HOME?.trim() ? process.env.ASTRONEER_HOME : '~/.astroneer')
-  if (!value.trim()) throw Error('--home 경로를 입력하세요.')
+  if (!value.trim()) throw Error(messages.cli.home)
   return /^~(?:[\\/]|$)/.test(value) ? resolve(homedir(), value.slice(2)) : resolve(value)
 }
 function print(data: unknown, message?: string) {
@@ -68,10 +71,10 @@ cli
     print(
       { home: path, steps },
       [
-        `설치 경로  ${path}`,
-        '클러스터 관리자는 먼저 구성과 권한을 확인하세요.',
+        messages.cli.initPath(path),
+        messages.cli.initCluster,
         ...steps.slice(0, 3),
-        '기존 게임 서버를 관리하려면 API에 로그인하세요.',
+        messages.cli.initApi,
         steps[3],
       ].join('\n'),
     )
@@ -93,20 +96,14 @@ auth
   .description(text.logout)
   .action(() => {
     logout(home())
-    print({ loggedOut: true }, '연결 정보를 삭제했습니다. 토큰은 서버에서 별도로 폐기하세요.')
+    print({ loggedOut: true }, messages.cli.loggedOut)
   })
 cli
   .command('list')
   .description(text.list)
   .action(async () => {
     const { servers } = await client().me()
-    print(
-      servers,
-      [
-        '서버 ID  권한 (실제 등록 여부는 별도로 확인)',
-        ...Object.entries(servers).map(([id, p]) => id + '  ' + p),
-      ].join('\n'),
-    )
+    print(servers, [messages.cli.list, ...Object.entries(servers).map(([id, p]) => id + '  ' + p)].join('\n'))
   })
 for (const kind of ['status', 'players', 'saves'] as const) {
   cli
@@ -143,7 +140,7 @@ write(cli.command('category <server> <player-name> <category>'))
 write(cli.command('whitelist <server> <setting>'))
   .description(text.whitelist)
   .action((s, v, o) => {
-    if (!['on', 'off'].includes(v)) throw Error('on 또는 off를 입력하세요.')
+    if (!['on', 'off'].includes(v)) throw Error(messages.cli.onOff)
     return game(s, o, { type: 'set_whitelist', enabled: v === 'on' })
   })
 const world = cli.command('world').description(text.world)
@@ -233,6 +230,8 @@ cli
   .action(function () {
     this.help()
   })
+// inventory-pool.ts is copied from the cluster's validator, which writes English logs.
+const shared = 'Invalid or conflicting resource binding'
 try {
   if (process.argv[2] === 'lab' && process.argv[3] && !process.argv[3].startsWith('-'))
     await lab(process.argv[3], process.argv.slice(4))
@@ -240,8 +239,10 @@ try {
 } catch (error) {
   const message =
     error instanceof Error && error.constructor === Error && !('code' in error)
-      ? error.message
-      : '명령 실패. 경로, 파일 형식 및 접근 권한을 확인하세요.'
+      ? error.message === shared
+        ? messages.provisioning.binding
+        : error.message
+      : messages.cli.failed
   console.error(
     cli.opts().json ? JSON.stringify({ error: message }) : message.replace(/[\x00-\x1f\x7f-\x9f]/g, ' '),
   )

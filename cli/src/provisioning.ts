@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { isDeepStrictEqual as equal } from 'node:util'
 import { context } from './deploy.js'
+import { messages } from './messages/index.js'
 import { privateFile } from './profile.js'
 import { active, ISSUER } from './admission-policy.js'
 import {
@@ -34,7 +35,7 @@ function execute(file: string, args: string[], input?: string) {
     windowsHide: true,
   })
   // Never pass subprocess stderr, kubectl inputs or errors containing Secret data to the caller.
-  if (result.status !== 0) throw Error(file + ' 실행 실패. 권한과 설정, 리소스 상태를 확인하세요.')
+  if (result.status !== 0) throw Error(messages.provisioning.command(file))
   return result.stdout
 }
 const kubectl: Run = (args, input) => execute('kubectl', args, input)
@@ -83,7 +84,7 @@ export function reservations(
           !Array.isArray(record) &&
           (!Object.keys(record).length || slot.owner),
       )
-      lines.push('Preserving ' + name)
+      lines.push(messages.provisioning.preserving(name))
     } else {
       ensure(!slot.owner)
       plan(router, name, 'state.json', {})
@@ -96,7 +97,7 @@ export function reservations(
       const confirmed = read(namespace, name)
       ensure(confirmed && equal(parse(confirmed.data[key]), value))
     }
-  lines.push('Inventory checked. Existing bindings retained.')
+  lines.push(messages.provisioning.checked)
   return { applied: !!opts.apply, result: lines.join('\n') }
 }
 
@@ -217,15 +218,15 @@ function reconcile(record: Resource, opts: IssuerOptions, trust: Credentials, ru
     marker = create('ConfigMap', markerName, ready)
   }
   ensure(marker.immutable === true && equal(marker.metadata.labels, labels) && equal(marker.data, ready))
-  return name + (created ? ' checker certificate issued' : ' checker certificate verified')
+  return { created, message: messages.provisioning[created ? 'issued' : 'verified'](name) }
 }
 
 export async function issue(_home: string, opts: IssuerOptions, run: Run = kubectl) {
-  if (!opts.apply) throw Error('인증서 발급에는 전용 kubeconfig와 --apply가 필요합니다.')
+  if (!opts.apply) throw Error(messages.provisioning.apply)
   const base = ['--context', context(opts.context), '-n', servers, '--request-timeout=5s']
   if (opts.impersonateIssuer) base.push('--as', ISSUER)
   const trust = credentials(opts)
-  const blocked = 'Checker issuance blocked. Check registration, PKI and resource ownership.'
+  const { blocked } = messages.provisioning
   for (;;) {
     const records = JSON.parse(run([...base, 'get', 'astroneerservers', '-o', 'json']))
     const lines: string[] = []
@@ -234,8 +235,8 @@ export async function issue(_home: string, opts: IssuerOptions, run: Run = kubec
       try {
         const result = reconcile(record, opts, trust, run, base)
         if (opts.watch) {
-          if (result.endsWith(' issued')) console.error(result)
-        } else lines.push(result)
+          if (result.created) console.error(result.message)
+        } else lines.push(result.message)
       } catch {
         if (!opts.watch) throw Error(blocked)
         console.error(blocked)
