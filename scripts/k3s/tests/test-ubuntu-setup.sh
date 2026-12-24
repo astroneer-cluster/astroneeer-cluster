@@ -55,8 +55,8 @@ check nodes "$fixed"
 check nodes '[.[] | select(.kind == "Deployment" and (.metadata.name | startswith("playit-agent"))) | {(.metadata.name): .spec.template.spec.nodeSelector["kubernetes.io/hostname"]}] | add == {"playit-agent": "node-1", "playit-agent-2": "node-2"}'
 check nodes '.[] | select(.kind == "Deployment" and .metadata.name == "astro-router-relay") | .spec.replicas == 2 and .spec.template.spec.affinity.podAntiAffinity != null'
 
-# A rerun must never touch the replica count of an existing game.
-kept() { safe_documents "$tmp/nodes.yaml" "$@" | awk '/^kind: StatefulSet/{s=1} s && /^  name: /{print $2; s=0}' | sort | xargs; }
+# A rerun must never touch the replica count of a running game.
+kept() { drop_documents "$tmp/nodes.yaml" StatefulSet "$@" | awk '/^kind: StatefulSet/{s=1} s && /^  name: /{print $2; s=0}' | sort | xargs; }
 [ "$(kept)" = 'factory second' ] || fail 'fresh install lost a StatefulSet'
 [ "$(kept factory)" = second ] || fail 'factory would be reapplied'
 [ -z "$(kept factory second)" ] || fail 'existing games would be reapplied'
@@ -67,6 +67,11 @@ printf 'wsl.password = ignored\r\nplayit.agent.key.1= %s\r\nFACTORY_NAME=$(touch
 load_config "$tmp/config"
 [ "$PLAYIT_KEY_1" = "$key" ] || fail 'key was not read'
 [ "$FACTORY_NAME" = "\$(touch $tmp/pwned)" ] && [ ! -e "$tmp/pwned" ] || fail 'settings were evaluated'
+printf 'FACTORY_PASWORD=typo\n' > "$tmp/typo"
+rejects load_config "$tmp/typo"
+printf 'FACTORY_PASSWORD="join me"\n' > "$tmp/quoted"
+load_config "$tmp/quoted"
+[ "$FACTORY_PASSWORD" = 'join me' ] || fail 'quotes became part of the password'
 
 # shellcheck disable=SC2034
 API_HOST=astro.example.test FACTORY_IP=192.0.2.55 FACTORY_PORT=35769 FACTORY_ORIGIN=10.43.0.77
@@ -93,6 +98,38 @@ check_host() (  # listening sockets
 )
 check_host '' || fail 'clean host was refused'
 rejects check_host $'LISTEN 0 4096 *:6443 *:*\n'
+
+# Names must be accepted in locales where letters do not sort between space and tilde.
+if locale -a | grep -qi '^en_US\.utf-\?8$'; then
+  LC_ALL=en_US.UTF-8 bash -c 'source scripts/k3s/ubuntu-setup.sh; PLAYIT_KEY_1=$1 API_HOST=astro.example.test
+    FACTORY_IP=192.0.2.55 FACTORY_PORT=35769 FACTORY_ORIGIN=10.43.0.77 FACTORY_NAME="Astroneer factory"; check_values' _ "$key" ||
+    fail 'the default name was refused under en_US.UTF-8'
+fi
+
+# A rerun must refuse a layout that drops what is already deployed. k() stands in for the cluster.
+deployed() (  # objects "running game args"
+  objects=$1 live_args=$2
+  k() {
+    case "$*" in
+      *'get namespace'*) echo namespace/astro-servers ;;
+      *'get pvc'*) [[ $objects != *pvc* ]] || echo pvc/saved-second-0 ;;
+      *'get deployment'*) [[ $objects != *agent-2* ]] || echo deployment/playit-agent-2 ;;
+      *'get statefulsets'*) [[ $objects != *running* ]] || printf 'second ' ;;
+      *'get statefulset second'*) printf '%s' "$live_args" ;;
+    esac
+  }
+  check_deployed
+)
+two() { SECOND_IP=192.0.2.56 SECOND_PORT=35770 SECOND_ORIGIN=10.43.0.78 deployed "$@"; }
+same='["--public-ip","192.0.2.56","--public-port","35770"]'
+unset SECOND_IP SECOND_PORT NODE2_DISTRO
+deployed none '' || fail 'an empty cluster was refused'
+two 'pvc running' "$same" || fail 'an unchanged second server was refused'
+two 'pvc running' '["--public-ip","$(PUBLIC_IP)"] [{"name":"PUBLIC_IP","value":"192.0.2.56"},{"name":"SERVER_PORT","value":"35770"}]' ||
+  fail 'an address kept in env was refused'
+rejects deployed pvc ''
+rejects deployed agent-2 ''
+rejects two 'pvc running' '["--public-ip","192.0.2.56","--public-port","8777"]'
 
 make_pki "$tmp/pki" astro.example.test >/dev/null
 [ "$(stat -c %a "$tmp/pki")" = 700 ] && [ "$(stat -c %a "$tmp/pki/ingress.key")" = 600 ] || fail 'key files are readable'

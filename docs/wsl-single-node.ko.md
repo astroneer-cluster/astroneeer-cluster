@@ -75,10 +75,11 @@ less k3s-install.sh
 sudo env INSTALL_K3S_VERSION='v1.35.5+k3s1' sh k3s-install.sh server
 ```
 
-관리자 kubeconfig를 본인만 읽을 수 있게 복사하고 컨텍스트 이름을 정합니다.
+관리자 kubeconfig를 본인만 읽을 수 있게 복사하고 컨텍스트 이름을 정합니다. 다른 클러스터의 설정 파일이 이미 있으면 이름을 바꿔 보관합니다.
 
 ```sh
 mkdir -p ~/.kube
+[ ! -e ~/.kube/config ] || mv ~/.kube/config ~/.kube/config.$(date +%Y%m%d-%H%M%S).bak
 sudo cat /etc/rancher/k3s/k3s.yaml | (umask 077; cat > ~/.kube/config)
 echo 'export KUBECONFIG=~/.kube/config' >> ~/.bashrc
 export KUBECONFIG=~/.kube/config

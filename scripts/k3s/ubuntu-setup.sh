@@ -4,6 +4,8 @@
 # Usage: bash ubuntu-setup.sh [--config FILE] [--yes] [--no-start] | --help
 # Guide: docs/wsl-single-node.ko.md and docs/wsl-multi-node.ko.md
 set -euo pipefail
+# Character ranges below mean ASCII order, which en_US.UTF-8 does not follow.
+export LC_ALL=C.UTF-8
 
 K3S_VERSION='v1.35.5+k3s1'
 ASTROCTL_VERSION='0.2.0'
@@ -69,7 +71,9 @@ load_config() {
       playit.agent.key.1) key=PLAYIT_KEY_1 ;;
       playit.agent.key.2) key=PLAYIT_KEY_2 ;;
     esac
-    if [[ " ${KEYS[*]} " == *" $key "* ]]; then printf -v "$key" %s "$value"; fi
+    if [[ $value =~ ^\"(.*)\"$ || $value =~ ^\'(.*)\'$ ]]; then value=${BASH_REMATCH[1]}; fi
+    if [[ " ${KEYS[*]} " == *" $key "* ]]; then printf -v "$key" %s "$value"
+    elif [[ $key != *.* ]]; then die "설정 파일에 알 수 없는 키가 있습니다: $key"; fi
   done < "$file"
 }
 
@@ -171,7 +175,7 @@ ask_game() {  # PREFIX label
 # ---------------------------------------------------------------- host
 
 preflight() {
-  local port
+  local port tool missing=no
   say '환경 확인'
   [ "$(id -u)" -ne 0 ] || die 'root가 아닌 일반 사용자로 실행하세요.'
   if [ "$(ps -p 1 -o comm=)" != systemd ]; then
@@ -185,7 +189,8 @@ preflight() {
   fi
   [ ! -e /etc/systemd/system/k3s-agent.service ] || die '이 Ubuntu는 다른 클러스터의 노드입니다. 노드 1에서 실행하세요.'
   sudo -v
-  if ! command -v curl openssl xz ss >/dev/null; then
+  for tool in curl openssl xz ss; do command -v "$tool" >/dev/null || missing=yes; done
+  if [ "$missing" = yes ]; then
     say '필요한 패키지 설치'
     sudo apt-get update -qq
     sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl openssl xz-utils iproute2 ca-certificates >/dev/null
@@ -216,7 +221,9 @@ install_node() {
 }
 
 install_astroctl() {
-  [ "$(astroctl --version 2>/dev/null || true)" = "$ASTROCTL_VERSION" ] && return
+  local have; have=$(astroctl --version 2>/dev/null || true)
+  # Keep a newer version that is already installed.
+  if [ -n "$have" ] && dpkg --compare-versions "$have" ge "$ASTROCTL_VERSION"; then return; fi
   say "astroctl $ASTROCTL_VERSION 설치"
   sudo env PATH="$PATH" npm install -g "@mirolab/astroctl@$ASTROCTL_VERSION" --no-fund --no-audit --loglevel=error
 }
@@ -265,17 +272,22 @@ put() {  # path mode; content on stdin. Returns 1 when unchanged.
 }
 
 install_k3s() {
-  local restart=no
+  local restart=no config=/etc/rancher/k3s/config.yaml
+  local wanted=$'node-ip: 10.77.0.1\nflannel-iface: astro-br0\ntls-san: [10.77.0.1]'
+  if command -v k3s >/dev/null && [[ $(k3s --version) != *"$K3S_VERSION"* ]]; then
+    die "다른 버전의 K3s가 있습니다. $K3S_VERSION 이 필요합니다."
+  fi
   if [ -n "${NODE2_DISTRO:-}" ]; then
+    if sudo test -e "$config" && [ "$(sudo cat "$config")" != "$wanted" ]; then
+      die "$config 에 다른 설정이 있습니다. 백업하고 옮긴 뒤 다시 실행하세요."
+    fi
     say '노드 연결용 브리지 준비'
     bridge_script | put /usr/local/sbin/astro-bridge 755 || true
     if bridge_unit | put /etc/systemd/system/astro-bridge.service 644; then sudo systemctl daemon-reload; fi
     sudo systemctl enable --now astro-bridge.service 2>/dev/null
-    if printf 'node-ip: 10.77.0.1\nflannel-iface: astro-br0\ntls-san: [10.77.0.1]\n' |
-      put /etc/rancher/k3s/config.yaml 600; then restart=yes; fi
+    if printf '%s\n' "$wanted" | put "$config" 600; then restart=yes; fi
   fi
-  if ! command -v k3s >/dev/null || [[ $(k3s --version) != *"$K3S_VERSION"* ]]; then
-    ! command -v k3s >/dev/null || die "다른 버전의 K3s가 있습니다. $K3S_VERSION 이 필요합니다."
+  if ! command -v k3s >/dev/null; then
     say "K3s $K3S_VERSION 설치"
     curl -fsSL https://get.k3s.io -o "$WORK/k3s-install.sh"
     sudo env INSTALL_K3S_VERSION="$K3S_VERSION" sh "$WORK/k3s-install.sh" server
@@ -285,17 +297,29 @@ install_k3s() {
   else
     sudo systemctl start k3s
   fi
-  mkdir -p "$HOME/.kube"
-  export KUBECONFIG=$HOME/.kube/config
-  if ! kubectl config get-contexts "$CTX" >/dev/null 2>&1; then
-    sudo cat /etc/rancher/k3s/k3s.yaml | (umask 077; cat > "$KUBECONFIG")
-    kubectl config rename-context default "$CTX" >/dev/null
-  fi
+  sync_kubeconfig
   grep -q 'KUBECONFIG=' "$HOME/.bashrc" || echo 'export KUBECONFIG=~/.kube/config' >> "$HOME/.bashrc"
   note '노드와 시스템 Pod를 기다립니다.'
   wait_for 180 'K3s 노드' node_ready "$NODE1_NAME"
   wait_for 300 'Traefik' k -n kube-system rollout status deploy/traefik --timeout=5s
   if [ -n "${NODE2_DISTRO:-}" ]; then sudo /usr/local/sbin/astro-bridge; fi
+}
+
+# A reinstalled K3s has a new CA, so an older copy of the kubeconfig stops working.
+sync_kubeconfig() {
+  local ca backup
+  export KUBECONFIG=$HOME/.kube/config
+  mkdir -p "$HOME/.kube"
+  wait_for 60 'K3s kubeconfig' sudo test -s /etc/rancher/k3s/k3s.yaml
+  ca=$(sudo awk '/certificate-authority-data:/{print $2; exit}' /etc/rancher/k3s/k3s.yaml)
+  if [ -e "$KUBECONFIG" ]; then
+    if grep -qF "$ca" "$KUBECONFIG" && kubectl config get-contexts "$CTX" >/dev/null 2>&1; then return; fi
+    [ "$(kubectl config get-contexts -o name | wc -l)" -le 1 ] || die "$KUBECONFIG 의 $CTX 설정이 오래됐습니다. 그 컨텍스트를 지우거나 파일을 옮긴 뒤 다시 실행하세요."
+    backup=$KUBECONFIG.$(date +%Y%m%d-%H%M%S).bak
+    mv "$KUBECONFIG" "$backup"; note "이전 kubeconfig 보관: $backup"
+  fi
+  sudo cat /etc/rancher/k3s/k3s.yaml | (umask 077; cat > "$KUBECONFIG")
+  kubectl config rename-context default "$CTX" >/dev/null
 }
 
 node_ready() { [ "$(k get node "$1" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null)" = True ]; }
@@ -551,7 +575,8 @@ EOF
 stage_site() {
   say '배포 파일 준비'
   astroctl cluster install --home "$SITE_HOME" --ingress playit --public-ip "$FACTORY_IP" \
-    --public-port "$FACTORY_PORT" --origin-ip "$FACTORY_ORIGIN" >/dev/null
+    --public-port "$FACTORY_PORT" --origin-ip "$FACTORY_ORIGIN" >/dev/null ||
+    die '사이트 파일을 준비하지 못했습니다. factory의 공인 주소나 Local IP를 처음 설치한 뒤에 바꾸는 것은 이 스크립트가 지원하지 않습니다.'
   local overlays=$SITE_HOME/cluster/deploy/k3s/overlays base=site
   # Earlier manual steps may have appended image pins to the site itself.
   if [ -n "${SECOND_IP:-}" ]; then
@@ -726,6 +751,10 @@ check_node2() {
   NODE2_NAME=${NODE2_NAME,,}
   [ -n "$NODE2_NAME" ] || die "배포판 $NODE2_DISTRO 에 접속하지 못했습니다."
   [ "$NODE2_NAME" != "$NODE1_NAME" ] || die '두 배포판의 호스트 이름이 같습니다. 하나를 /etc/wsl.conf에서 바꾸세요.'
+  [ "$(in_node2 ps -p 1 -o comm= </dev/null | tr -d '\r\n ' || true)" = systemd ] || die "$NODE2_DISTRO 에서 systemd가 꺼져 있습니다."
+  if in_node2 test -e /etc/systemd/system/k3s.service </dev/null; then
+    die "$NODE2_DISTRO 에 K3s 서버가 있습니다. 백업한 뒤 그곳에서 k3s-uninstall.sh로 제거하고, wsl.exe --shutdown으로 WSL을 재시작한 다음 다시 실행하세요."
+  fi
 }
 
 join_node2() {
@@ -742,12 +771,11 @@ join_node2() {
 
 # ---------------------------------------------------------------- deployment
 
-# Keep only documents that are safe to apply again: StatefulSets that already
-# exist keep their live replica counts and templates.
-safe_documents() {  # rendered-file existing-statefulsets...
-  local file=$1; shift
-  awk -v names=" $* " 'BEGIN{RS="---\n"; ORS="---\n"} {
-    if ($0 ~ /\nkind: StatefulSet\n/ && match($0, /\nmetadata:\n([^\n]*\n)*  name: [a-z0-9-]+\n/)) {
+# Print the rendered documents without the named objects of one kind.
+drop_documents() {  # rendered-file kind names...
+  local file=$1 kind=$2; shift 2
+  awk -v kind="$kind" -v names=" $* " 'BEGIN{RS="---\n"; ORS="---\n"} {
+    if ($0 ~ "\nkind: " kind "\n" && match($0, /\nmetadata:\n([^\n]*\n)*  name: [a-z0-9-]+\n/)) {
       name = substr($0, RSTART, RLENGTH); sub(/.*\n  name: /, "", name); sub(/\n.*/, "", name)
       if (index(names, " " name " ")) next
     }
@@ -755,16 +783,41 @@ safe_documents() {  # rendered-file existing-statefulsets...
   }' "$file"
 }
 
+# Refuse a run that would take away something the cluster already serves.
+check_deployed() {
+  local s ip port init args
+  RUNNING=
+  [ -n "$(k get namespace astro-servers --ignore-not-found -o name)" ] || return 0
+  if [ -z "${SECOND_IP:-}" ] && [ -n "$(k -n astro-servers get pvc saved-second-0 --ignore-not-found -o name)" ]; then
+    die '이미 만든 second 서버의 터널을 찾지 못했습니다. Playit에서 터널이 켜져 있는지 확인하고, 노드 2의 에이전트를 쓴다면 NODE2_DISTRO와 PLAYIT_KEY_2도 입력하세요.'
+  fi
+  if [ -z "${NODE2_DISTRO:-}" ] && [ -n "$(k -n astro-router get deployment playit-agent-2 --ignore-not-found -o name)" ]; then
+    die '노드 2가 연결된 클러스터입니다. NODE2_DISTRO와 PLAYIT_KEY_2를 입력하세요.'
+  fi
+  RUNNING=$(k -n astro-servers get statefulsets -o jsonpath='{range .items[?(@.spec.replicas>0)]}{.metadata.name} {end}')
+  for s in $RUNNING; do
+    ip=${s^^}_IP port=${s^^}_PORT
+    # factory keeps its address in env, second in args.
+    init='.spec.template.spec.initContainers[?(@.name=="configure-game")]'
+    args=$(k -n astro-servers get statefulset "$s" -o jsonpath="{$init.args} {$init.env}")
+    [[ $args == *"\"${!ip:-}\""*"\"${!port:-}\""* ]] && continue
+    [ "$s" != factory ] || die "실행 중인 factory 서버의 주소가 터널(${!ip:-}:${!port:-})과 다릅니다. factory의 주소 변경은 이 스크립트가 지원하지 않습니다."
+    die "실행 중인 $s 서버의 주소가 터널(${!ip:-}:${!port:-})과 다릅니다. astroctl stop $s --wait 로 중지한 뒤 다시 실행하세요."
+  done
+}
+
 deploy() {
-  local existing ip
+  local ip
   say '배포'
-  existing=$(k -n astro-servers get statefulsets -o jsonpath='{.items[*].metadata.name}' 2>/dev/null || true)
-  if [ -n "$existing" ]; then note "기존 게임 서버는 그대로 둡니다: $existing"; fi
-  safe_documents "$WORK/site.yaml" $existing > "$WORK/apply.yaml"
-  # A Service address cannot change in place.
-  if [ -n "${SECOND_IP:-}" ]; then
-    ip=$(k -n astro-router get service second-relay -o jsonpath='{.spec.clusterIP}' 2>/dev/null || true)
-    if [ -n "$ip" ] && [ "$ip" != "$SECOND_ORIGIN" ]; then k -n astro-router delete service second-relay; fi
+  # A running game keeps its replica count and Pod. A stopped one takes the new template.
+  if [ -n "$RUNNING" ]; then note "실행 중인 게임 서버는 그대로 둡니다: $RUNNING"; fi
+  # shellcheck disable=SC2086
+  drop_documents "$WORK/site.yaml" StatefulSet $RUNNING > "$WORK/apply.yaml"
+  # A Service address cannot change in place, so check everything else before replacing it.
+  ip=$(k -n astro-router get service second-relay --ignore-not-found -o jsonpath='{.spec.clusterIP}')
+  if [ -n "${SECOND_IP:-}" ] && [ -n "$ip" ] && [ "$ip" != "$SECOND_ORIGIN" ]; then
+    drop_documents "$WORK/apply.yaml" Service second-relay | k apply --dry-run=server -f - >/dev/null
+    k -n astro-router delete service second-relay
   fi
   k apply --dry-run=server -f "$WORK/apply.yaml" >/dev/null
   k apply -f "$WORK/apply.yaml" > "$WORK/apply.log"
@@ -784,11 +837,17 @@ login() {
 # Write game settings into a new world's volume before its first start.
 configure_game() {  # server PREFIX
   local name=${2}_NAME password=${2}_PASSWORD owner=${2}_OWNER players=${2}_MAX_PLAYERS
-  if k -n astro-servers get pvc "saved-$1-0" >/dev/null 2>&1; then
+  local pvc unfinished
+  pvc=$(k -n astro-servers get pvc "saved-$1-0" --ignore-not-found -o name)
+  # The Secret is removed last, so its presence means an earlier run stopped halfway.
+  unfinished=$(k -n astro-servers get secret "$1-initial-settings" --ignore-not-found -o name)
+  if [ -n "$pvc" ] && [ -z "$unfinished" ]; then
     note "$1: 기존 월드가 있어 게임 설정을 바꾸지 않습니다."
     return
   fi
+  [[ " $RUNNING " != *" $1 "* ]] || die "$1 의 초기 설정이 끝나지 않은 채 게임이 실행 중입니다. astroctl stop $1 --wait 로 중지한 뒤 다시 실행하세요."
   say "$1 게임 설정"
+  k -n astro-servers delete pod "$1-initial-settings" --ignore-not-found >/dev/null
   k -n astro-servers create secret generic "$1-initial-settings" --dry-run=client -o yaml \
     --from-file=name=<(printf %s "${!name}") --from-file=password=<(printf %s "${!password}") \
     --from-file=owner=<(printf %s "${!owner}") --from-file=players=<(printf %s "${!players}") | k apply -f - >/dev/null
@@ -849,7 +908,8 @@ spec:
       secret: {secretName: @SERVER@-initial-settings, defaultMode: 0440}
 EOF
   k -n astro-servers wait --for=jsonpath='{.status.phase}'=Succeeded "pod/$1-initial-settings" --timeout=180s
-  k -n astro-servers delete "pod/$1-initial-settings" "secret/$1-initial-settings" >/dev/null
+  k -n astro-servers delete pod "$1-initial-settings" >/dev/null
+  k -n astro-servers delete secret "$1-initial-settings" >/dev/null
 }
 
 start_games() {
@@ -955,6 +1015,7 @@ main() {
   confirm '계속할까요?' || die '취소했습니다.'
 
   install_k3s
+  check_deployed
   install_astroctl
   persist_host
   stage_site

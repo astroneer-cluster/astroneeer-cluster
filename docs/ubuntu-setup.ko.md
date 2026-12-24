@@ -103,7 +103,7 @@ Get-ScheduledTask -TaskName 'Astroneer WSL *' | Start-ScheduledTask
 
 ### 질문 없이 실행하기
 
-값을 파일에 적어 두면 묻지 않습니다. 키와 암호가 들어 있으니 본인만 읽을 수 있게 하고 Git에 넣지 마세요.
+값을 파일에 적어 두면 묻지 않습니다. 키와 암호가 들어 있으니 본인만 읽을 수 있게 하고 Git에 넣지 마세요. 값을 감싼 따옴표는 제거하고 읽습니다.
 
 ```sh
 (umask 077; cat > ~/astro.env <<'EOF'
@@ -136,7 +136,9 @@ rm ~/astro.env
 | 7 | 게임 설정 기록 후 게임 시작 | PVC `saved-factory-0`, `saved-second-0` |
 | 8 | 공인 주소로 UDP 응답 확인 | |
 
-중간에 실패하면 원인을 고친 뒤 같은 명령을 다시 실행하세요. 끝난 단계는 건너뜁니다. 이미 있는 게임 서버, 월드, 인증서, Secret은 바꾸지 않습니다.
+중간에 실패하면 원인을 고친 뒤 같은 명령을 다시 실행하세요. 끝난 단계는 건너뜁니다. 실행 중인 게임 서버와 이미 있는 월드, 인증서, Secret은 바꾸지 않습니다. 중지된 게임 서버에는 새 배포 설정을 적용합니다.
+
+다시 실행할 때는 처음과 같은 서버와 노드를 입력하세요. 이미 만든 `second`나 노드 2가 빠지면 접속 경로를 지우지 않도록 중단합니다. `second`는 나중에 추가할 수 있고, 터널 주소가 바뀌면 `astroctl stop second --wait`로 중지한 뒤 다시 실행합니다. `factory`의 주소 변경은 지원하지 않습니다.
 
 ## 4. 게임 접속
 
@@ -165,9 +167,10 @@ astroctl start factory --wait --timeout 1500      # 시작
 
 ### Playit 키 바꾸기
 
-기존 Secret을 지우고 스크립트를 다시 실행한 뒤 에이전트를 재시작합니다. `$ctx`는 WSL이면 `astro-wsl`, 직접 설치한 Ubuntu면 `astroneer`입니다.
+기존 Secret을 지우고 스크립트를 다시 실행한 뒤 에이전트를 재시작합니다.
 
 ```sh
+ctx=astro-wsl      # 직접 설치한 Ubuntu에서는 astroneer
 kubectl --context $ctx -n astro-router delete secret playit-agent
 bash ubuntu-setup.sh
 kubectl --context $ctx -n astro-router rollout restart deploy/playit-agent
@@ -180,6 +183,8 @@ kubectl --context $ctx -n astro-router rollout restart deploy/playit-agent
 | `K3s가 쓸 포트를 ... 사용 중입니다` | 표시된 포트를 쓰는 프로그램을 끕니다. 다른 WSL 배포판의 K3s는 그 배포판에서 `sudo k3s-killall.sh`로 내립니다. |
 | `UDP 터널이 없습니다` | 입력한 키의 에이전트에 터널이 연결되어 있는지 확인합니다. |
 | `Local port를 공개 포트와 같게 바꾸세요` | Playit 터널의 Local port를 고칩니다. |
+| `이미 만든 second 서버의 터널을 찾지 못했습니다`, `노드 2가 연결된 클러스터입니다` | 처음 설치할 때 쓴 터널, `NODE2_DISTRO`, `PLAYIT_KEY_2`를 모두 입력했는지 확인합니다. |
+| `실행 중인 ... 서버의 주소가 터널과 다릅니다` | `second`라면 저장하고 `astroctl stop second --wait`로 중지한 뒤 다시 실행합니다. `factory`의 주소 변경은 지원하지 않습니다. |
 | `두 배포판의 호스트 이름이 같습니다` | 1단계의 `hostname`을 서로 다르게 지정합니다. |
 | WSL 창을 닫은 뒤 서버가 꺼짐 | `AUTOSTART=yes`로 스크립트를 다시 실행합니다. |
 | `cp: cannot create regular file '/hook/deno'` | 이 스크립트를 쓰지 않고 astroctl 0.2.0 이하로 배포한 클러스터에서 나옵니다. [싱글 노드 매뉴얼의 문제 해결](wsl-single-node.ko.md#wsl-재시작-후-게임-pod가-error일-때)대로 고칩니다. |
@@ -189,6 +194,8 @@ kubectl --context $ctx -n astro-router rollout restart deploy/playit-agent
 ## 삭제
 
 > 월드와 백업하지 않은 저장 파일이 모두 사라집니다. 먼저 백업하세요.
+
+두 노드를 모두 삭제할 때만 사용하세요. WSL 배포판은 네트워크를 함께 쓰므로 노드 2만 제거해도 노드 1의 Pod 네트워크가 지워집니다. 노드 2만 제거하는 절차는 아직 검증하지 않았습니다.
 
 ```sh
 sudo k3s-agent-uninstall.sh      # 노드 2
