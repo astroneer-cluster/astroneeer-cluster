@@ -44,6 +44,8 @@ npm install -g @mirolab/astroctl
 astroctl --help
 ```
 
+Help follows your language in English, Korean or Japanese and defaults to English. To choose one, set `ASTROCTL_LANG` to `en`, `ko` or `ja`. Results and error messages are in Korean for now.
+
 | Task | Command |
 | --- | --- |
 | Sign in to the management API | `astroctl auth login --url https://HOST --token-file FILE --ca FILE` |
