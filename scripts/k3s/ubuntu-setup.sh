@@ -9,7 +9,7 @@ set -euo pipefail
 export LC_ALL=C.UTF-8
 
 K3S_VERSION='v1.35.5+k3s1'
-ASTROCTL_VERSION='0.2.2'
+ASTROCTL_VERSION='0.3.0'
 if grep -qi microsoft /proc/sys/kernel/osrelease; then WSL=yes CTX=astro-wsl; else WSL=no CTX=astroneer; fi
 WORK=$HOME/astro-setup
 PKI=$HOME/astro-pki

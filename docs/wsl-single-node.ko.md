@@ -102,7 +102,7 @@ f=$(awk '/linux-x64\.tar\.xz$/{print $2}' SHASUMS256.txt)
 curl -fsS "$base/$f" -o "$f"
 grep " $f\$" SHASUMS256.txt | sha256sum -c -
 sudo tar -xJf "$f" -C /usr/local --strip-components=1 --no-same-owner
-sudo npm install -g @mirolab/astroctl@0.2.2
+sudo npm install -g @mirolab/astroctl@0.3.0
 astroctl --version
 astroctl doctor --context astro-wsl
 ```
