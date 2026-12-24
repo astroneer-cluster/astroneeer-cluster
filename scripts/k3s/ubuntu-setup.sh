@@ -8,7 +8,7 @@ set -euo pipefail
 export LC_ALL=C.UTF-8
 
 K3S_VERSION='v1.35.5+k3s1'
-ASTROCTL_VERSION='0.2.0'
+ASTROCTL_VERSION='0.2.1'
 if grep -qi microsoft /proc/sys/kernel/osrelease; then WSL=yes CTX=astro-wsl; else WSL=no CTX=astroneer; fi
 WORK=$HOME/astro-setup
 PKI=$HOME/astro-pki
@@ -544,7 +544,7 @@ EOF
     if [ -n "$4" ]; then echo 'replicas: [{name: astro-router-relay, count: 2}]'; fi
     cat <<'EOF'
 patches:
-  # astroctl 0.2.0 stages the hook binary without cp -f, so Pods fail after a reboot (#62).
+  # A site staged earlier by astroctl 0.2.0 copies the hook binary without cp -f, so Pods fail after a reboot (#62).
   - target: {kind: StatefulSet, name: factory|second, namespace: astro-servers}
     patch: |-
       - {op: test, path: /spec/template/spec/initContainers/1/name, value: stage-stop}
