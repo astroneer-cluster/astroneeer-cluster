@@ -126,12 +126,12 @@ SECOND_PASSWORD=<접속 암호>
 AUTOSTART=yes
 EOF
 )
-curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh |
-  bash -s -- --config ~/astro.env --yes
-rm ~/astro.env
+curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh &&
+  bash ubuntu-setup.sh --config ~/astro.env --yes &&
+  rm ~/astro.env
 ```
 
-옵션은 `bash -s --` 뒤에 적습니다. 파일로 받았다면 `bash ubuntu-setup.sh --config ~/astro.env --yes`로 실행합니다.
+설치가 끝나야 설정 파일을 지웁니다. 실패하면 원인을 고치고 마지막 명령을 다시 실행하세요. 파이프로 실행할 때는 `bash -s --` 뒤에 옵션을 적습니다.
 
 | 옵션 | 동작 |
 | --- | --- |
@@ -158,6 +158,8 @@ rm ~/astro.env
 중간에 실패하면 원인을 고친 뒤 같은 명령을 다시 실행하세요. 끝난 단계는 건너뜁니다. 실행 중인 게임 서버와 이미 있는 월드, 인증서, Secret은 바꾸지 않습니다. 중지된 게임 서버에는 새 배포 설정을 적용하고 다시 시작합니다. 중지 상태로 두려면 `--no-start`를 붙이세요. `astroctl cluster upgrade`로 바꾼 게임 이미지는 유지합니다.
 
 다시 실행할 때는 처음과 같은 서버와 노드를 입력하세요. 이미 만든 `second`나 노드 2가 빠지면 접속 경로를 지우지 않도록 중단합니다. `second`는 나중에 추가할 수 있고, 터널 주소가 바뀌면 `astroctl stop second --wait`로 중지한 뒤 다시 실행합니다. `factory`의 주소 변경은 지원하지 않습니다.
+
+같은 명령은 항상 최신 릴리스의 스크립트를 받습니다. 새 버전에서 서비스 이미지가 바뀌었다면 릴레이와 Playit 에이전트가 재시작되어 접속이 잠시 끊길 수 있으니 접속자가 없을 때 실행하세요. 특정 버전을 쓰려면 주소의 `latest/download`를 `download/astroctl-v0.2.1`처럼 바꿉니다.
 
 ## 4. 게임 접속
 
@@ -186,13 +188,14 @@ astroctl start factory --wait --timeout 1500      # 시작
 
 ### Playit 키 바꾸기
 
-기존 Secret을 지우고 스크립트를 다시 실행한 뒤 에이전트를 재시작합니다.
+스크립트를 먼저 받아 두고, 기존 Secret을 지운 뒤 다시 실행합니다. 스크립트가 실패하면 에이전트를 재시작하지 않으므로 기존 터널이 유지됩니다.
 
 ```sh
 ctx=astro-wsl      # 직접 설치한 Ubuntu에서는 astroneer
-kubectl --context $ctx -n astro-router delete secret playit-agent
-curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh | bash
-kubectl --context $ctx -n astro-router rollout restart deploy/playit-agent
+curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh &&
+  kubectl --context $ctx -n astro-router delete secret playit-agent &&
+  bash ubuntu-setup.sh &&
+  kubectl --context $ctx -n astro-router rollout restart deploy/playit-agent
 ```
 
 ## 6. 문제 해결
@@ -205,7 +208,7 @@ kubectl --context $ctx -n astro-router rollout restart deploy/playit-agent
 | `이미 만든 second 서버의 터널을 찾지 못했습니다`, `노드 2가 연결된 클러스터입니다` | 처음 설치할 때 쓴 터널, `NODE2_DISTRO`, `PLAYIT_KEY_2`를 모두 입력했는지 확인합니다. |
 | `실행 중인 ... 서버의 주소가 터널과 다릅니다` | `second`라면 저장하고 `astroctl stop second --wait`로 중지한 뒤 다시 실행합니다. `factory`의 주소 변경은 지원하지 않습니다. |
 | `두 배포판의 호스트 이름이 같습니다` | 1단계의 `hostname`을 서로 다르게 지정합니다. |
-| WSL 창을 닫은 뒤 서버가 꺼짐 | `AUTOSTART=yes`로 스크립트를 다시 실행합니다. |
+| WSL 창을 닫은 뒤 서버가 꺼짐 | 스크립트를 다시 실행하고 자동 시작 질문에 `yes`로 답합니다. 설정 파일을 쓴다면 `AUTOSTART=yes`를 넣습니다. |
 | `cp: cannot create regular file '/hook/deno'` | 이 스크립트를 쓰지 않고 astroctl 0.2.0 이하로 배포한 클러스터에서 나옵니다. [싱글 노드 매뉴얼의 문제 해결](wsl-single-node.ko.md#wsl-재시작-후-게임-pod가-error일-때)대로 고칩니다. |
 
 그 밖의 증상은 [싱글 노드](wsl-single-node.ko.md#문제-해결)와 [멀티 노드](wsl-multi-node.ko.md#문제-해결)의 문제 해결을 보세요.
