@@ -27,6 +27,16 @@ The hook returns immediately after signaling. The pinned Bash process continues 
 
 For a static update, stage the immutable ConfigMap first. Do not apply the complete overlay to a live pair. It includes both StatefulSets at zero replicas and changes both Pod templates. Quiesce one world, save it independently and verify that save before stopping it. The original Pod lacks the new hook. Update only that stopped world's Pod template, restore its desired state and verify the save and peer before repeating for the other world. Retain the previous ConfigMap until no Pod template or rollback depends on it. Follow the [provisioning revision procedure](../../docs/provisioning.md#game-hook-revisions) for dynamic sites.
 
+Sites staged by astroctl 0.2.0 or earlier copy the hook runtime without `cp -f`. After a node restart their game Pods stay in `Error` and the `stage-stop` log shows `cannot create regular file '/hook/deno': Permission denied`. Update the init command and replace the failed Pod. Its world claim is retained. The template change also replaces a running game Pod, so save and stop that world first.
+
+```sh
+kubectl --context "$CONTEXT" -n astro-servers patch statefulset factory --type=json -p '[
+  {"op":"test","path":"/spec/template/spec/initContainers/1/name","value":"stage-stop"},
+  {"op":"replace","path":"/spec/template/spec/initContainers/1/command/2",
+   "value":"cp -f \"$(command -v deno)\" /hook/deno && chmod 0555 /hook/deno"}]'
+kubectl --context "$CONTEXT" -n astro-servers delete pod factory-0
+```
+
 During a test stop, watch the game logs, Pod container termination status and events before the Pod disappears. Record the launcher's graceful shutdown message, game exit code 0, elapsed time below 120 seconds and any `FailedPreStopHook` event. A successful stop operation alone cannot prove graceful process exit. Restart on the original claim, verify the saved change and settings, then repeat after a separate Pod replacement while checking the second world's availability and data. [Acceptance criteria](../../docs/SPEC.md#graceful-k3s-game-termination)
 
 ## HTTPS management
