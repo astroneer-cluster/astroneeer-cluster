@@ -45,7 +45,8 @@ spec:
           command:
             - /bin/sh
             - -ec
-            - cp "$(command -v deno)" /hook/deno && chmod 0555 /hook/deno
+            # A restarted Pod sandbox finds its earlier read-only copy here, so replace it.
+            - cp -f "$(command -v deno)" /hook/deno && chmod 0555 /hook/deno
           securityContext:
             runAsUser: 1000
             runAsGroup: 1000

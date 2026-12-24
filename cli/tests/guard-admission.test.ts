@@ -76,14 +76,14 @@ it('accepts only an exact reviewed playit workload and pinned shutdown policy', 
   const game = pod.containers.find((c: any) => c.name === 'game')
   game.lifecycle.preStop.exec.command = ['true']
   expect(() => verify(parent, expected.at(-1))).toThrow()
-  expect(template.revision).toBe('playit-v2-3')
+  expect(template.revision).toBe('playit-v2-4')
   expect(pod.volumes).toContainEqual(
     expect.objectContaining({
       name: 'playit-game-config',
       configMap: expect.objectContaining({ name: 'playit-game-config-v3' }),
     }),
   )
-  registration.spec.templateRevision = 'playit-v2-2'
+  registration.spec.templateRevision = 'playit-v2-3'
   expect(() => render(template, registration, slot)).toThrow()
 })
 it('gates issuer marker on active registration, immutable payload, DNS and expiry', async () => {
@@ -152,7 +152,7 @@ it.each([
 ])('preserves %s Direct template and denies CSI scale-up without fencing', async (topology, storage) => {
   const { registration, parent, expected, template, admitAs } = setup(topology + '-node-direct')
   const baseline = json(playit + '/template.json')
-  baseline.revision = 'direct-v1-' + topology + '-3'
+  baseline.revision = 'direct-v1-' + topology + '-4'
   baseline.resources[2].spec.ports[0].port = '$' + '{GAME_SERVICE_PORT}'
   baseline.resources.at(-1).spec.volumeClaimTemplates[0].spec.storageClassName = storage
   expect(template).toEqual(baseline)

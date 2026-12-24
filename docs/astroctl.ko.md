@@ -163,6 +163,7 @@ kubectl --context "$CTX" -n astro-servers get pvc
 | API `401` 또는 `403` | `401`이면 파일과 토큰 교체 여부를, `403`이면 대상 서버의 권한을 확인합니다. |
 | 작업 `404` 또는 `409` | `404`이면 서버와 작업 ID, 요청자 권한을 확인합니다. `409`이면 충돌한 키, 진행 중 작업 또는 점검 상태를 확인합니다. |
 | `503` 또는 준비 지연 | 중지 여부, Pod, 체커와 제어기 상태, 인증서 및 NetworkPolicy를 확인합니다. |
+| 노드 재시작 후 게임 Pod가 `Error`이고 `stage-stop` 로그에 `/hook/deno: Permission denied` | astroctl 0.2.0 이하로 준비한 배포 파일의 문제입니다. [초기화 명령을 갱신하고 실패한 Pod를 교체](../deploy/k3s/README.md#graceful-game-termination)합니다. 월드 PVC는 유지됩니다. |
 | 상태는 `ready`인데 접속 실패 | 릴레이의 Service와 EndpointSlice, 터널 또는 로드 밸런서, 방화벽, PlayFab 등록을 점검하고 [실제 Steam 접속](live-worlds.md)을 따로 검증합니다. |
 
 `factory`와 `second`는 처음에 복제본 0으로 준비됩니다. 첫 실행 전에는 PVC가 없을 수 있습니다. 실행 후에는 각각 `saved-factory-0`, `saved-second-0`에 월드를 보관하고 중지해도 PVC를 유지합니다. 게임의 `world`와 체커의 `checker` 하위 디렉터리를 구분하세요. 복원 전에는 대상 게임을 중지하고 서버와 PVC의 UID, 기존 쓰기 중단, 클러스터 외부 백업을 확인합니다. 기존 PVC를 삭제해 재생성하지 마세요.
