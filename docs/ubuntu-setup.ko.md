@@ -148,7 +148,7 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 | --- | --- | --- |
 | 1 | 환경 점검, Playit 터널 조회 | |
 | 2 | K3s v1.35.5 설치 | `~/.kube/config` |
-| 3 | Node.js 24, astroctl 0.2.1 설치 | `/usr/local/bin/astroctl` |
+| 3 | Node.js 24, astroctl 0.2.2 설치 | `/usr/local/bin/astroctl` |
 | 4 | 배포 파일, 인증서, 토큰 생성 | `~/astro-site`, `~/astro-pki` |
 | 5 | 노드 2 연결 | 브리지 `astro-br0`, 네임스페이스 `astro-node2` |
 | 6 | 서비스와 Playit 에이전트 배포, 관리 API 로그인 | 네임스페이스 `astro-router`, `astro-servers` |
@@ -159,7 +159,7 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 
 다시 실행할 때는 처음과 같은 서버와 노드를 입력하세요. 이미 만든 `second`나 노드 2가 빠지면 접속 경로를 지우지 않도록 중단합니다. `second`는 나중에 추가할 수 있고, 터널 주소가 바뀌면 `astroctl stop second --wait`로 중지한 뒤 다시 실행합니다. `factory`의 주소 변경은 지원하지 않습니다.
 
-같은 명령은 항상 최신 릴리스의 스크립트를 받습니다. 새 버전에서 서비스 이미지가 바뀌었다면 릴레이와 Playit 에이전트가 재시작되어 접속이 잠시 끊길 수 있으니 접속자가 없을 때 실행하세요. 특정 버전을 쓰려면 주소의 `latest/download`를 `download/astroctl-v0.2.1`처럼 바꿉니다.
+같은 명령은 항상 최신 릴리스의 스크립트를 받습니다. 새 버전에서 서비스 이미지가 바뀌었다면 릴레이와 Playit 에이전트가 재시작되어 접속이 잠시 끊길 수 있으니 접속자가 없을 때 실행하세요. 특정 버전을 쓰려면 주소의 `latest/download`를 `download/astroctl-v0.2.2`처럼 바꿉니다.
 
 ## 4. 게임 접속
 
