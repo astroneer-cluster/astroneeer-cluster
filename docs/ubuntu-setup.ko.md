@@ -182,7 +182,7 @@ kubectl --context $ctx -n astro-router rollout restart deploy/playit-agent
 | `Local port를 공개 포트와 같게 바꾸세요` | Playit 터널의 Local port를 고칩니다. |
 | `두 배포판의 호스트 이름이 같습니다` | 1단계의 `hostname`을 서로 다르게 지정합니다. |
 | WSL 창을 닫은 뒤 서버가 꺼짐 | `AUTOSTART=yes`로 스크립트를 다시 실행합니다. |
-| `cp: cannot create regular file '/hook/deno'` | 이 스크립트를 쓰지 않고 배포한 클러스터에서 나옵니다. [싱글 노드 매뉴얼 5단계](wsl-single-node.ko.md#5-사이트-파일-준비)의 수정이 필요합니다. |
+| `cp: cannot create regular file '/hook/deno'` | 이 스크립트를 쓰지 않고 astroctl 0.2.0 이하로 배포한 클러스터에서 나옵니다. [싱글 노드 매뉴얼의 문제 해결](wsl-single-node.ko.md#wsl-재시작-후-게임-pod가-error일-때)대로 고칩니다. |
 
 그 밖의 증상은 [싱글 노드](wsl-single-node.ko.md#문제-해결)와 [멀티 노드](wsl-multi-node.ko.md#문제-해결)의 문제 해결을 보세요.
 

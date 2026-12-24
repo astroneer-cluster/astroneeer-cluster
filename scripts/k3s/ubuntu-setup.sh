@@ -519,7 +519,7 @@ EOF
     if [ -n "$4" ]; then echo 'replicas: [{name: astro-router-relay, count: 2}]'; fi
     cat <<'EOF'
 patches:
-  # The staged binary is read-only, so a Pod that restarts after a reboot needs cp -f.
+  # astroctl 0.2.0 stages the hook binary without cp -f, so Pods fail after a reboot (#62).
   - target: {kind: StatefulSet, name: factory|second, namespace: astro-servers}
     patch: |-
       - {op: test, path: /spec/template/spec/initContainers/1/name, value: stage-stop}
