@@ -872,23 +872,25 @@ probe_public() {  # ip port
     setTimeout(() => { console.log(n); process.exit() }, 5000)' "$1" "$2"
 }
 
+register_autostart() {  # distribution
+  [[ $1 =~ ^[A-Za-z0-9._-]+$ ]] || die '배포판 이름에 지원하지 않는 문자가 있습니다.'
+  powershell.exe -NoProfile -NonInteractive -Command "
+    \$ErrorActionPreference = 'Stop'
+    \$a = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument '--headless wsl.exe -d $1 --exec /bin/sleep infinity'
+    \$t = New-ScheduledTaskTrigger -AtLogOn -User (\"\$env:USERDOMAIN\\\$env:USERNAME\")
+    \$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0
+    Register-ScheduledTask -TaskName 'Astroneer WSL $1' -Action \$a -Trigger \$t -Settings \$s -Force | Out-Null
+    Start-ScheduledTask -TaskName 'Astroneer WSL $1'" </dev/null || die "Windows에 자동 시작을 등록하지 못했습니다: $1"
+  note "등록: Astroneer WSL $1"
+}
+
 # WSL stops a distribution that has no open session, which also stops K3s.
 autostart() {
-  local distro
   [ "$AUTOSTART" = yes ] || return 0
   command -v powershell.exe >/dev/null || { note 'PowerShell을 찾지 못해 자동 시작을 등록하지 않았습니다.'; return; }
   say 'Windows 로그인 시 자동 시작 등록'
-  for distro in "$WSL_DISTRO_NAME" ${NODE2_DISTRO:+"$NODE2_DISTRO"}; do
-    [[ $distro =~ ^[A-Za-z0-9._-]+$ ]] || die '배포판 이름에 지원하지 않는 문자가 있습니다.'
-    powershell.exe -NoProfile -NonInteractive -Command "
-      \$ErrorActionPreference = 'Stop'
-      \$a = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument '--headless wsl.exe -d $distro --exec /bin/sleep infinity'
-      \$t = New-ScheduledTaskTrigger -AtLogOn -User (\"\$env:USERDOMAIN\\\$env:USERNAME\")
-      \$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0
-      Register-ScheduledTask -TaskName 'Astroneer WSL $distro' -Action \$a -Trigger \$t -Settings \$s -Force | Out-Null
-      Start-ScheduledTask -TaskName 'Astroneer WSL $distro'" </dev/null
-    note "등록: Astroneer WSL $distro"
-  done
+  register_autostart "$WSL_DISTRO_NAME"
+  if [ -n "${NODE2_DISTRO:-}" ]; then register_autostart "$NODE2_DISTRO"; fi
 }
 
 summary() {

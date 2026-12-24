@@ -26,7 +26,7 @@ Steam 클라이언트
 | 설치, HTTPS 관리, 외부 UDP, PlayFab 등록 | 검증 |
 | Steam 클라이언트 접속 | 검증 (`factory`, `second`) |
 | 저장 후 재시작해도 건축물 유지 | 검증 (`factory`) |
-| WSL 재시작 후 자동 복구 | 서비스와 외부 UDP 검증. 게임 Pod에는 5단계의 수정이 필요하며, 수정은 별도 컨테이너를 재부팅해 확인 |
+| WSL 재시작 후 자동 복구 | 검증 (5단계의 수정 필요) |
 | 새 배포판에서 이 문서만으로 재현 | 미검증. 같은 구성을 만드는 [설치 스크립트](ubuntu-setup.ko.md)는 빈 Ubuntu에서 검증 |
 
 이 문서의 값은 예시입니다. 아래 네 값을 자신의 환경에 맞게 바꾸세요.
@@ -541,7 +541,13 @@ $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBat
 Register-ScheduledTask -TaskName "Astroneer WSL $d" -Action $a -Trigger $t -Settings $s
 ```
 
-`wsl.exe --shutdown`으로 재시작하기 전에는 접속자가 없는지 확인하고 월드를 백업하세요.
+`wsl.exe --shutdown`으로 재시작하기 전에는 접속자가 없는지 확인하고 월드를 백업하세요. 예약 작업은 로그인할 때만 시작되므로 재시작한 뒤에는 직접 시작합니다.
+
+```powershell
+Start-ScheduledTask -TaskName "Astroneer WSL $d"
+```
+
+검증 환경에서는 부팅 후 1분 안에 모든 Pod가 `Running`이 됐습니다. 게임은 서버 파일을 다시 받으므로 부팅부터 `ready`까지 3~6분이 걸렸습니다.
 
 ## 문제 해결
 
