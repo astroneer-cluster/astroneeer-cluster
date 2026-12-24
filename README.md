@@ -1,47 +1,70 @@
-# astroneeer-cluster
+# astroctl and Astroneer Cluster
 
-Install the [astroctl CLI](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/cli/README.md) on Node.js 22.14 or newer. The npm package includes the K3s configuration for the same version.
+Run ASTRONEER dedicated servers on K3s and manage them with the `astroctl` CLI.
 
-~~~sh
+## Install everything on Ubuntu or WSL 2
+
+One command installs K3s, astroctl, the Playit agent and one or two game servers on Ubuntu 24.04 (x86_64), either under WSL 2 or installed directly.
+
+1. Create a [Playit](https://playit.gg) agent and one UDP tunnel per server with [these tunnel settings](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/ubuntu-setup.ko.md#2-playit-설정).
+2. In Ubuntu, run the installer as a regular user with `sudo` rights.
+
+```sh
+curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh | bash
+```
+
+The installer asks in Korean for the Playit key, server names and passwords. It installs required Ubuntu packages and Node.js, then shows a summary and waits for confirmation before it sets up K3s. If a step fails, fix the cause and run the same command again.
+
+Add options after `bash -s --`, for example `| bash -s -- --help`.
+
+| Option | Effect |
+| --- | --- |
+| `--config FILE` | Read answers from a [`KEY=value` file](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/ubuntu-setup.ko.md#질문-없이-실행하기) |
+| `--yes` | Use defaults for missing answers and skip confirmation. The default is **no server password** |
+| `--no-start` | Deploy without starting the games |
+
+To read the script before running it:
+
+```sh
+curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh
+less ubuntu-setup.sh
+bash ubuntu-setup.sh
+```
+
+See the [installation manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/ubuntu-setup.ko.md) (Korean) for tested environments, joining from Steam, daily operation and troubleshooting.
+
+## Install only the CLI
+
+Use Node.js 22.14 or later. The package includes the K3s templates for its version.
+
+```sh
 npm install -g @mirolab/astroctl
-astroctl init
-astroctl cluster explain
-astroctl cluster install
-~~~
+astroctl --help
+```
 
-Installation stages local files under ~/.astroneer/cluster and preserves existing settings. Choose an explicit context for live operations. See the [Korean guide](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/astroctl.ko.md), [CLI contract](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/cli/docs/SPEC.md) and [Actions release procedure](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/cli/docs/release.md).
+| Task | Command |
+| --- | --- |
+| Sign in to the management API | `astroctl auth login --url https://HOST --token-file FILE --ca FILE` |
+| List servers and check one | `astroctl list`, `astroctl status factory` |
+| Start, save and stop a game | `astroctl start factory --wait`, `astroctl save factory --wait`, `astroctl stop factory --wait` |
+| Inspect a cluster | `astroctl cluster status --context NAME` |
+| Prepare deployment files | `astroctl cluster install` |
+
+`cluster install` writes files under `~/.astroneer/cluster`, keeps existing settings and does not change a cluster. Game commands use the HTTPS API and need no Kubernetes access. See the [CLI guide](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/cli/README.md) for sign-in and administrator commands.
+
+## Documents
 
 | Document | Contents |
 | --- | --- |
-| [astroctl 운영 가이드](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/astroctl.ko.md) | K3s 설치 후 점검, 네임스페이스와 포트, API 인증, 서버 운영 및 장애 진단 |
-| [Ubuntu 설치 매뉴얼](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/ubuntu-setup.ko.md) | 스크립트 한 번으로 K3s, astroctl, Playit, 게임 서버 설치 |
-| [WSL 싱글 노드 매뉴얼](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/wsl-single-node.ko.md) | WSL 2 Ubuntu 한 대에서 K3s 설치부터 Steam 접속까지 |
-| [WSL 멀티 노드 매뉴얼](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/wsl-multi-node.ko.md) | 두 번째 배포판을 노드로 추가하고 노드마다 Playit 에이전트 배치 |
-| [Integrated PRD](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/PRD.md) | Operational goals, service scope, and release criteria |
-| [Integrated SPEC](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/SPEC.md) | Inter-service APIs, authentication, UDP routing, and PVC contracts |
-| [Compose installation guide](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/dedicated-server.md) | Shared game builds, per-server projects, migration, backups and rollback under `~/.astroneer` |
-| [K3s Architecture Diagram](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/astroneer-k3s-architecture.html) | Single-node and multi-node layouts |
-| [Multi-Node Operations Design](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/kubernetes-multinode.md) | Volume migration and node failure recovery |
-| [Development Plan](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/astro-router-development-plan.md) | Rust service implementation order and validation |
-| [K3s Deployment Configuration](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/deploy/k3s/README.md) | Manifests and single-node and multi-node overlays |
-| [K3s Operations Scripts](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/scripts/k3s/README.md) | Installation helpers, read-only checks and isolated test exercises |
-| [Development Guidelines](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/AGENTS.md) | Work scope and verification criteria for this repository |
-
-## Workspace and Repository Boundaries
-
-The [orchestrator](https://github.com/astroneer-cluster/orchestrator) workspace checks out this repository alongside [`astro-checker/`](https://github.com/astroneer-cluster/astro-checker), [`astro-api/`](https://github.com/astroneer-cluster/astro-api), and [`astro-router/`](https://github.com/astroneer-cluster/astro-router). Each crate keeps its requirements and implementation contract in `docs/PRD.md` and `docs/SPEC.md`. The existing Compose templates are in the workspace's `servers/_template/` directory.
-
-This repository owns the CLI, packaged templates, [management contract](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/SPEC.md#shared-management-contract) and K3s exercises. Use the [issue tracker](https://github.com/astroneer-cluster/astroneeer-cluster/issues) for changes to any of these.
-
-## Current Deployment Scope
-
-The base overlays supply `astro-router` and `astro-servers` namespaces and two stopped game workloads. Add [HTTPS management](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/deploy/k3s/README.md#https-management) for API discovery and reads. Choose the [single-controller lifecycle](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/deploy/k3s/README.md#single-controller-lifecycle) profile for game starts and stops. [UDP relay](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/deploy/k3s/base/relay/README.md) and [dynamic provisioning](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/provisioning.md) have separate prerequisites. Render the base overlays locally to inspect storage and access controls.
-
-```sh
-kubectl kustomize deploy/k3s/overlays/single-node
-kubectl kustomize deploy/k3s/overlays/multi-node
-```
+| [Ubuntu installation manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/ubuntu-setup.ko.md) (Korean) | One-command installation, Playit settings, operation and troubleshooting |
+| [WSL single-node](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/wsl-single-node.ko.md) and [multi-node](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/wsl-multi-node.ko.md) manuals (Korean) | The same setup step by step, backup and restart |
+| [astroctl operator guide](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/astroctl.ko.md) (Korean) | Cluster checks, API sign-in, server operations and troubleshooting |
+| [K3s deployment](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/deploy/k3s/README.md) | Templates, overlays, certificates and storage |
+| [Multi-node design](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/kubernetes-multinode.md) | Volume migration and node failure recovery |
+| [Docker Compose](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/dedicated-server.md) | Run servers without Kubernetes |
+| [Integrated SPEC](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/SPEC.md) | APIs, authentication, UDP routing and storage contracts |
+| [Release notes](https://github.com/astroneer-cluster/astroneeer-cluster/releases) (Korean) | Changes and upgrade steps for each version |
 
 ## Contributing and license
 
-See [Contributing](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/CONTRIBUTING.md) for local checks and review steps. This repository uses the [MIT license](LICENSE).
+Report problems in the [issue tracker](https://github.com/astroneer-cluster/astroneeer-cluster/issues). See [Contributing](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/CONTRIBUTING.md) for local checks and review steps. This repository uses the [MIT license](LICENSE).

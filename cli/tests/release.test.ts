@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { awaitRegistry } from '../tools/registry.mjs'
 
@@ -6,6 +7,11 @@ const digest = 'sha512-' + createHash('sha512').update('tested release').digest(
 const tarball = 'https://registry.npmjs.org/@mirolab/astroctl/-/astroctl-0.1.0.tgz'
 const metadata = (latest = '0.1.0', integrity = digest) =>
   Response.json({ 'dist-tags': { latest }, versions: { '0.1.0': { dist: { integrity, tarball } } } })
+
+it('attaches an Ubuntu installer that installs the released version', () => {
+  const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
+  expect(readFileSync('scripts/k3s/ubuntu-setup.sh', 'utf8')).toContain(`\nASTROCTL_VERSION='${version}'\n`)
+})
 
 it('waits through initial 404s and a placeholder tag for the exact public release', async () => {
   const responses = [

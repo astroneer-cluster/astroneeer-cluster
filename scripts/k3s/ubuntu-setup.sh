@@ -2,7 +2,8 @@
 # Install K3s, astroctl, Playit and the Astroneer game servers on Ubuntu in one run.
 # Runs inside Ubuntu, either installed directly or as a WSL 2 distribution.
 # Usage: bash ubuntu-setup.sh [--config FILE] [--yes] [--no-start] | --help
-# Guide: docs/wsl-single-node.ko.md and docs/wsl-multi-node.ko.md
+#    or: curl -fsSL URL | bash -s -- [options]
+# Guide: https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/ubuntu-setup.ko.md
 set -euo pipefail
 # Character ranges below mean ASCII order, which en_US.UTF-8 does not follow.
 export LC_ALL=C.UTF-8
@@ -38,6 +39,7 @@ k() { kubectl --context "$CTX" "$@"; }
 usage() {
   cat <<'EOF'
 사용법: bash ubuntu-setup.sh [옵션]
+        curl -fsSL <주소>/ubuntu-setup.sh | bash -s -- [옵션]
 
   --config FILE  KEY=값 형식의 설정 파일. 없는 값은 물어봅니다.
   --yes          확인 질문을 건너뜁니다. 필요한 값이 없으면 중단합니다.
@@ -828,7 +830,7 @@ check_deployed() {
 }
 
 deploy() {
-  local ip images
+  local ip images before
   say '배포'
   # A game may have been started since the first check.
   check_deployed
@@ -846,6 +848,10 @@ deploy() {
     k -n astro-router delete service second-relay
   fi
   k apply --dry-run=server -f "$WORK/apply.yaml" >/dev/null
+  # A game started during these checks would go back to 0 replicas.
+  before=$RUNNING
+  check_deployed
+  [ "$RUNNING" = "$before" ] || die '확인하는 동안 게임 서버 상태가 바뀌었습니다. 다시 실행하세요.'
   k apply -f "$WORK/apply.yaml" > "$WORK/apply.log"
   grep -v unchanged "$WORK/apply.log" || true
   for ip in astro-api astro-router-control astro-router-relay playit-agent ${NODE2_NAME:+playit-agent-2}; do
@@ -1019,7 +1025,7 @@ summary() {
   done
   note "관리: astroctl status factory (새 터미널에서 실행)"
   note "인증서와 토큰: $PKI (백업하고 공유하지 마세요)"
-  if [ "$WSL" = yes ] && [ "$AUTOSTART" != yes ]; then note 'WSL 창을 모두 닫으면 서버가 꺼집니다. 자동 시작은 AUTOSTART=yes로 다시 실행하세요.'; fi
+  if [ "$WSL" = yes ] && [ "$AUTOSTART" != yes ]; then note 'WSL 창을 모두 닫으면 서버가 꺼집니다. 자동으로 켜려면 다시 실행해 자동 시작 질문에 yes로 답하세요.'; fi
 }
 
 collect() {
@@ -1083,4 +1089,5 @@ main() {
   summary "${servers[@]}"
 }
 
-if [ "${BASH_SOURCE[0]}" = "$0" ]; then main "$@"; fi
+# Keep this last, so a download cut short runs nothing. Piped to bash, BASH_SOURCE is unset.
+if [ "${BASH_SOURCE[0]:-$0}" = "$0" ]; then main "$@"; fi

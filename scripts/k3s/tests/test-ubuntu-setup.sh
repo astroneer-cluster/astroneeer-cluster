@@ -10,6 +10,10 @@ source scripts/k3s/ubuntu-setup.sh
 fail() { echo "FAIL: $*" >&2; exit 1; }
 rejects() { if ("$@") >/dev/null 2>&1; then fail "accepted: $*"; fi; }
 
+# curl ... | bash: options arrive, and a download cut short runs nothing.
+[[ $(bash -s -- --help < scripts/k3s/ubuntu-setup.sh 2>&1) == '사용법:'* ]] || fail 'the script does not run from a pipe'
+[ -z "$(head -n -1 scripts/k3s/ubuntu-setup.sh | bash -s -- --help 2>&1)" ] || fail 'a truncated script ran'
+
 # Stage the site the way astroctl cluster install does.
 cp -r deploy "$tmp/deploy"
 overlays=$tmp/deploy/k3s/overlays
