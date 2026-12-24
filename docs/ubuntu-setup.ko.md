@@ -60,18 +60,19 @@ sudo ufw allow from 10.43.0.0/16
 ## 2. Playit 설정
 
 1. [Playit](https://playit.gg)에 가입하고 에이전트를 만들어 **키**를 받습니다. 키는 64자리 16진수입니다.
-2. [터널 화면](https://playit.gg/account/tunnels)에서 게임 서버마다 UDP 터널을 하나씩 만들고 아래와 같이 설정합니다.
+2. [터널 화면](https://playit.gg/account/tunnels)에서 UDP 터널을 만듭니다. 게임 서버는 터널이 아니라 **포트**로 구분하므로 서버마다 UDP 포트가 하나씩 필요합니다.
 
-| 항목 | 첫 번째 서버 `factory` | 두 번째 서버 `second` |
-| --- | --- | --- |
-| Port type, Port count | UDP, 1 | UDP, 1 |
-| Local IP | `10.43.0.203` | `10.43.0.204` |
-| Local port | 터널의 공개 포트와 **같은 번호** | 터널의 공개 포트와 **같은 번호** |
-| PROXY protocol | 끔 | 끔 |
-| Firewall | 접속할 사람의 공인 IP | 접속할 사람의 공인 IP |
-| 에이전트 | 첫 번째 | 노드 2대면 두 번째, 1대면 첫 번째 |
+| 항목 | 서버 1대 | 서버 2대, 터널 1개 | 서버 2대, 터널 2개 |
+| --- | --- | --- | --- |
+| Port type, Port count | UDP, 1 | UDP, **2** | 각각 UDP, 1 |
+| Local IP | `10.43.0.203` | `10.43.0.203` | `10.43.0.203`, `10.43.0.204` |
+| Local port | 공개 포트와 **같은 번호** | 공개 포트의 **첫 번호** | 각 터널의 공개 포트와 **같은 번호** |
+| PROXY protocol | 끔 | 끔 | 끔 |
+| Firewall | 접속할 사람의 공인 IP | 접속할 사람의 공인 IP | 접속할 사람의 공인 IP |
 
-터널을 하나만 만들면 `factory`만 설치합니다. 공인 주소와 포트는 스크립트가 키로 조회하므로 따로 적어 둘 필요가 없습니다.
+터널 1개로 2대를 만들면 첫 번째 서버가 첫 포트를, 두 번째 서버가 그다음 포트를 씁니다. 이 구성은 Playit 에이전트의 소스와 배포 파일로 확인했고 실제 터널로는 아직 검증하지 않았습니다.
+
+터널이 2개여도 서버는 1대만 설치할 수 있습니다. 이때는 Playit이 알려 주는 첫 번째 터널만 사용합니다. 노드가 2대면 두 번째 서버는 두 번째 에이전트의 터널을 먼저 사용합니다. 공인 주소와 포트는 스크립트가 키로 조회합니다.
 
 > 에이전트 키 하나는 한 곳에서만 실행하세요. 노드가 2대면 에이전트도 2개를 만듭니다.
 
@@ -101,7 +102,9 @@ ASTROCTL_LANG=ko bash ubuntu-setup.sh
 | 노드 2로 쓸 WSL 배포판 이름 | `wsl.exe --list`에 나오는 이름. 1대면 Enter |
 | 두 번째 Playit 에이전트 키 | 노드가 2대일 때만 묻습니다. |
 | 관리 API 호스트 이름 | 그대로 두려면 Enter |
-| 서버 이름, 접속 암호, 소유자, 최대 인원 | 게임 서버마다 묻습니다. 영문, 숫자, ASCII 기호만 쓸 수 있습니다. |
+| 게임 서버 수 | 1 또는 2 |
+| 관리용 ID | 서버마다 묻습니다. `astroctl start <ID>` 같은 명령과 월드 저장소 이름에 쓰며 **설치 후에는 바꿀 수 없습니다.** 영문 소문자로 시작하고 소문자, 숫자, 하이픈으로 15자까지 입력합니다. 기본값은 `factory`와 `second`입니다. |
+| 게임에 표시할 서버 이름, 접속 암호, 소유자, 최대 인원 | 게임 서버마다 묻습니다. 영문, 숫자, ASCII 기호만 쓸 수 있습니다. |
 | Windows 로그인 때 자동으로 켤까요? | WSL에서만 묻습니다. `yes`를 권장합니다. |
 
 소유자에 Steam 표시 이름을 넣으면 그 사람이 처음 접속할 때 서버 소유자로 등록됩니다.
@@ -114,13 +117,16 @@ Get-ScheduledTask -TaskName 'Astroneer WSL *' | Start-ScheduledTask
 
 ### 질문 없이 실행하기
 
-값을 파일에 적어 두면 묻지 않습니다. 키와 암호가 들어 있으니 본인만 읽을 수 있게 하고 Git에 넣지 마세요. 값을 감싼 따옴표는 제거하고 읽습니다.
+값을 파일에 적어 두면 묻지 않습니다. 키와 암호가 들어 있으니 본인만 읽을 수 있게 하고 Git에 넣지 마세요. 값을 감싼 따옴표는 제거하고 읽습니다. `FACTORY_`는 첫 번째 서버, `SECOND_`는 두 번째 서버의 설정이며 관리용 ID를 바꿔도 키 이름은 같습니다.
 
 ```sh
 (umask 077; cat > ~/astro.env <<'EOF'
 PLAYIT_KEY_1=<첫 번째 키>
 PLAYIT_KEY_2=<두 번째 키>
 NODE2_DISTRO=Astroneer-2
+SERVER_COUNT=2
+FACTORY_ID=factory
+SECOND_ID=second
 FACTORY_NAME=My Factory
 FACTORY_PASSWORD=<접속 암호>
 SECOND_NAME=My Second
@@ -154,12 +160,12 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 | 4 | 배포 파일, 인증서, 토큰 생성 | `~/astro-site`, `~/astro-pki` |
 | 5 | 노드 2 연결 | 브리지 `astro-br0`, 네임스페이스 `astro-node2` |
 | 6 | 서비스와 Playit 에이전트 배포, 관리 API 로그인 | 네임스페이스 `astro-router`, `astro-servers` |
-| 7 | 게임 설정 기록 후 게임 시작 | PVC `saved-factory-0`, `saved-second-0` |
+| 7 | 게임 설정 기록 후 게임 시작 | PVC `saved-<ID>-0` |
 | 8 | 공인 주소로 UDP 응답 확인 | |
 
 중간에 실패하면 원인을 고친 뒤 같은 명령을 다시 실행하세요. 끝난 단계는 건너뜁니다. 실행 중인 게임 서버와 이미 있는 월드, 인증서, Secret은 바꾸지 않습니다. 중지된 게임 서버에는 새 배포 설정을 적용하고 다시 시작합니다. 중지 상태로 두려면 `--no-start`를 붙이세요. `astroctl cluster upgrade`로 바꾼 게임 이미지는 유지합니다.
 
-다시 실행할 때는 처음과 같은 서버와 노드를 입력하세요. 이미 만든 `second`나 노드 2가 빠지면 접속 경로를 지우지 않도록 중단합니다. `second`는 나중에 추가할 수 있고, 터널 주소가 바뀌면 `astroctl stop second --wait`로 중지한 뒤 다시 실행합니다. `factory`의 주소 변경은 지원하지 않습니다.
+다시 실행하면 지난번 서버 수와 관리용 ID를 기본값으로 보여 줍니다. 월드가 있는 서버나 이미 연결한 노드 2가 입력에서 빠지면 중단합니다. 두 번째 서버는 나중에 추가할 수 있습니다. 두 번째 서버의 터널 주소가 바뀌면 `astroctl stop <ID> --wait`로 중지한 뒤 다시 실행합니다. 첫 번째 서버의 주소 변경은 지원하지 않습니다.
 
 같은 명령은 항상 최신 릴리스의 스크립트를 받습니다. 새 버전에서 서비스 이미지가 바뀌었다면 릴레이와 Playit 에이전트가 재시작되어 접속이 잠시 끊길 수 있으니 접속자가 없을 때 실행하세요. 특정 버전을 쓰려면 주소의 `latest/download`를 `download/astroctl-v0.4.0`처럼 바꿉니다.
 
@@ -171,7 +177,7 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 
 ## 5. 운영
 
-새 터미널을 열고 실행합니다. `second`도 같은 방식입니다. 결과를 한국어로 보려면 먼저 `export ASTROCTL_LANG=ko`를 실행하세요.
+새 터미널을 열고 실행합니다. `factory` 자리에는 설치할 때 정한 관리용 ID를 넣습니다. 결과를 한국어로 보려면 먼저 `export ASTROCTL_LANG=ko`를 실행하세요.
 
 ```sh
 astroctl list                                     # 서버 목록
@@ -207,8 +213,10 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 | `K3s가 쓸 포트를 ... 사용 중입니다` | 표시된 포트를 쓰는 프로그램을 끕니다. 다른 WSL 배포판의 K3s는 그 배포판에서 `sudo k3s-killall.sh`로 내립니다. |
 | `UDP 터널이 없습니다` | 입력한 키의 에이전트에 터널이 연결되어 있는지 확인합니다. |
 | `Local port를 공개 포트와 같게 바꾸세요` | Playit 터널의 Local port를 고칩니다. |
-| `이미 만든 second 서버의 터널을 찾지 못했습니다`, `노드 2가 연결된 클러스터입니다` | 처음 설치할 때 쓴 터널, `NODE2_DISTRO`, `PLAYIT_KEY_2`를 모두 입력했는지 확인합니다. |
-| `실행 중인 ... 서버의 주소가 터널과 다릅니다` | `second`라면 저장하고 `astroctl stop second --wait`로 중지한 뒤 다시 실행합니다. `factory`의 주소 변경은 지원하지 않습니다. |
+| `UDP 포트 2개가 필요하지만` | UDP 터널의 Port count를 2로 하거나 터널을 하나 더 만듭니다. |
+| `이미 설치한 ... 서버가 입력에서 빠졌습니다` | 처음 설치할 때와 같은 서버 수와 관리용 ID를 입력합니다. |
+| `노드 2가 연결된 클러스터입니다` | `NODE2_DISTRO`와 `PLAYIT_KEY_2`를 입력합니다. |
+| `실행 중인 ... 서버의 주소가 터널과 다릅니다` | 두 번째 서버라면 저장하고 `astroctl stop <ID> --wait`로 중지한 뒤 다시 실행합니다. 첫 번째 서버의 주소 변경은 지원하지 않습니다. |
 | `두 배포판의 호스트 이름이 같습니다` | 1단계의 `hostname`을 서로 다르게 지정합니다. |
 | WSL 창을 닫은 뒤 서버가 꺼짐 | 스크립트를 다시 실행하고 자동 시작 질문에 `yes`로 답합니다. 설정 파일을 쓴다면 `AUTOSTART=yes`를 넣습니다. |
 | `cp: cannot create regular file '/hook/deno'` | 이 스크립트를 쓰지 않고 astroctl 0.2.0 이하로 배포한 클러스터에서 나옵니다. [싱글 노드 매뉴얼의 문제 해결](wsl-single-node.ko.md#wsl-재시작-후-게임-pod가-error일-때)대로 고칩니다. |

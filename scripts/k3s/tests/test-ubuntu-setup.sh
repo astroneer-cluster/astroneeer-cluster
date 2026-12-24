@@ -134,20 +134,34 @@ Object.assign(data.servers[0], { endpoint: '192.0.2.55:35769', listener_port: 35
 fs.writeFileSync(root + '/overlays/site/registry.json', JSON.stringify(data))
 JS
 
+FACTORY_ID=factory SECOND_ID=second
 render() {
   kubectl kustomize "$overlays/site-setup" > "$tmp/$1.yaml"
+  rename_servers "$tmp/$1.yaml"
   if grep -qE 'image: .*:local|@[A-Z_0-9]+@' "$tmp/$1.yaml"; then fail "$1 has placeholders"; fi
   kubectl patch --local --type=merge -p '{}' -f "$tmp/$1.yaml" -o json | jq -s '[.[] | if .kind == "List" then .items[] else . end]' > "$tmp/$1.json"
 }
 check() { jq -e "$2" "$tmp/$1.json" >/dev/null || fail "$1: $2"; }
 fixed='[.[] | select(.kind == "StatefulSet") | .spec.template.spec.initContainers[] | select(.name == "stage-stop") | .command[2]] | length == 2 and all(startswith("cp -f "))'
 
-final_overlay "$overlays" site node-1 ''
+registry='.[] | select(.kind == "ConfigMap" and (.metadata.name | startswith("astro-router-registry"))) | .data["registry.json"] | fromjson | .servers'
+config='.[] | select(.kind == "ConfigMap" and (.metadata.name | startswith("astro-api-config"))) | .data["config.json"] | fromjson'
+
+# One server, also when it takes the default ID of the second one.
+FACTORY_ID=second SECOND_ID=unused-server
+one_overlay "$overlays"
+final_overlay "$overlays" site-one node-1 ''
 render one
-check one "$fixed"
+check one "${fixed/length == 2/length == 1}"
+check one '[.[] | select(.kind == "StatefulSet") | .metadata.name] == ["second"]'
+check one '[.[] | select(.kind == "Service" and (.metadata.name | startswith("unused-server")))] == []'
+check one "[${registry}[].server_id] == [\"second\"]"
+check one "$config | [.servers[].id] == [\"second\"] and [.callers[].permissions] == [{second: \"operate\"}, {second: \"view\"}]"
+if grep -q factory "$tmp/one.yaml"; then fail 'a default ID is left'; fi
+FACTORY_ID=factory SECOND_ID=second
 check one '[.[] | select(.kind == "Deployment") | .metadata.name] | index("playit-agent-2") == null'
 
-second_overlay "$overlays" 192.0.2.56 35770 10.43.0.78
+second_overlay "$overlays" 192.0.2.56 35770 10.43.0.78 10.43.0.77
 final_overlay "$overlays" site-two node-1 ''
 render two
 check two "$fixed"
@@ -157,6 +171,25 @@ check two '.[] | select(.kind == "Service" and .metadata.name == "factory-relay"
 check two '[.[] | select(.kind == "StatefulSet") | .spec.template.spec.containers[] | select(.name == "game") | .ports[].containerPort] | sort == [35769, 35770]'
 check two '[.[] | select(.kind == "StatefulSet") | .spec.replicas] | all(. == 0)'
 check two '.[] | select(.kind == "ConfigMap" and (.metadata.name | startswith("astro-router-registry"))) | .data["registry.json"] | fromjson | [.servers[].endpoint] == ["192.0.2.55:35769", "192.0.2.56:35770"]'
+
+# IDs may be swapped, and custom IDs reach every resource.
+cp "$tmp/two.yaml" "$tmp/swapped.yaml"
+(FACTORY_ID=second SECOND_ID=factory; rename_servers "$tmp/swapped.yaml"; rename_servers "$tmp/swapped.yaml")
+cmp -s "$tmp/two.yaml" "$tmp/swapped.yaml" || fail 'swapped IDs were mixed up'
+FACTORY_ID=my-base-2 SECOND_ID=moon
+render custom
+if grep -nwE 'factory|second' "$tmp/custom.yaml"; then fail 'a default ID is left'; fi
+check custom '[.[] | select(.kind == "StatefulSet") | .metadata.name] | sort == ["moon", "my-base-2"]'
+check custom "[${registry}[].server_id] == [\"my-base-2\", \"moon\"]"
+check custom "$config | [.servers[].checker_url] == [\"https://my-base-2-checker.astro-servers.svc:8444\", \"https://moon-checker.astro-servers.svc:8444\"]"
+FACTORY_ID=factory SECOND_ID=second
+
+# One tunnel with two ports has one Local IP, so one Service serves both.
+second_overlay "$overlays" 192.0.2.55 35770 10.43.0.77 10.43.0.77
+render shared
+check shared '[.[] | select(.kind == "Service" and (.metadata.name | endswith("-relay"))) | {name: .metadata.name, ip: .spec.clusterIP, ports: [.spec.ports[] | [.port, .targetPort]]}] == [{name: "factory-relay", ip: "10.43.0.77", ports: [[35769, "factory"], [35770, "second"]]}]'
+check shared "[${registry}[] | [.endpoint, .listener_port]] == [[\"192.0.2.55:35769\", 35769], [\"192.0.2.55:35770\", 35770]]"
+second_overlay "$overlays" 192.0.2.56 35770 10.43.0.78 10.43.0.77
 
 final_overlay "$overlays" site-two node-1 node-2
 render nodes
@@ -202,6 +235,62 @@ rejects eval 'SECOND_IP=192.0.2.56 SECOND_PORT=35769 SECOND_ORIGIN=10.43.0.78; c
 rejects eval 'API_HOST="bad host"; check_values'
 rejects use_tunnel FACTORY 'example.invalid 35769 10.43.0.77 8777'
 
+for id in a my-base-2 abcdefghijklmno; do valid_id "$id" || fail "refused ID: $id"; done
+for id in '' A 1a a- -a a--b a_b 'a b' abcdefghijklmnop servers game true n; do rejects valid_id "$id"; done
+
+# The number of servers and their IDs come from the answers, then from the last run.
+servers_test() (  # expected settings...
+  want=$1; shift
+  unset SERVER_COUNT FACTORY_ID SECOND_ID SECOND_NAME SECOND_IP
+  ASSUME_YES=yes
+  k() { return 1; }
+  for setting in "$@"; do eval "$setting"; done
+  ask_servers
+  [ "${SERVERS[*]}" = "$want" ] || fail "servers are '${SERVERS[*]}', not '$want'"
+)
+WORK=$tmp/work; mkdir "$WORK"
+servers_test factory
+servers_test 'factory second' SERVER_COUNT=2
+servers_test 'factory second' SECOND_NAME=Moon
+servers_test 'factory second' 'k() { return 0; }'
+servers_test 'base moon' SERVER_COUNT=2 FACTORY_ID=base SECOND_ID=moon
+servers_test base SERVER_COUNT=1 FACTORY_ID=base SECOND_ID=moon
+rejects servers_test x SERVER_COUNT=3
+rejects servers_test x FACTORY_ID=Bad
+rejects servers_test 'same same' SERVER_COUNT=2 FACTORY_ID=same SECOND_ID=same
+(SERVER_COUNT=2 FACTORY_ID=base SECOND_ID=moon; save_servers)
+servers_test 'base moon'
+servers_test base SERVER_COUNT=1
+rm "$WORK/servers.env"
+
+# Servers take UDP ports: from two tunnels, or from one tunnel with a range.
+tunnel() { printf '{"port_type":"%s","port_count":%s,"display_address":"%s","agent_config":{"fields":[{"name":"local_ip","value":"%s"},{"name":"local_port","value":"%s"}]}}' "$@"; }
+tunnels_test() (  # expected count tunnels...
+  want=$1 SERVER_COUNT=$2; shift 2
+  json="{\"data\":{\"tunnels\":[$(IFS=,; echo "$*")]}}"
+  unset FACTORY_IP FACTORY_PORT SECOND_IP SECOND_PORT SECOND_ORIGIN PLAYIT_KEY_2
+  curl() { cat >/dev/null; printf '%s' "$json"; }
+  getent() { echo '192.0.2.55 STREAM'; }
+  find_tunnels
+  got="$FACTORY_PORT $FACTORY_ORIGIN${SECOND_PORT:+ $SECOND_PORT $SECOND_ORIGIN}"
+  [ "$got" = "$want" ] || fail "ports are '$got', not '$want'"
+)
+range=$(tunnel udp 2 a.test:3000 10.43.0.3 3000) ranged=$(tunnel udp 2 a.test:3000-3001 10.43.0.3 3000)
+single=$(tunnel udp 1 a.test:3000 10.43.0.3 3000) other=$(tunnel udp 1 b.test:4000 10.43.0.4 4000)
+tunnels_test '3000 10.43.0.3 3001 10.43.0.3' 2 "$range"
+tunnels_test '3000 10.43.0.3 3001 10.43.0.3' 2 "$ranged"
+tunnels_test '3000 10.43.0.3 4000 10.43.0.4' 2 "$single" "$other"
+tunnels_test '3000 10.43.0.3 4000 10.43.0.4' 2 "$range" "$other"
+tunnels_test '3000 10.43.0.3' 1 "$single" "$other"
+rejects tunnels_test '' 2 "$single"
+rejects tunnels_test '' 1 "$(tunnel tcp 1 a.test:3000 10.43.0.3 3000)"
+
+# A relay address is freed only when it is wrong or another server needs it.
+relays() ( FACTORY_ID=base SECOND_ID=moon FACTORY_ORIGIN=10.43.0.3 SECOND_ORIGIN=$1; shift; stale_relays "$@" | xargs )
+[ -z "$(relays 10.43.0.4 base-relay=10.43.0.3 moon-relay=10.43.0.4 astro-api=10.43.0.9 old-relay=10.43.0.8)" ] || fail 'a correct relay would be deleted'
+[ "$(relays 10.43.0.4 factory-relay=10.43.0.3 moon-relay=10.43.0.5)" = 'factory-relay moon-relay' ] || fail 'an address stays taken'
+[ "$(relays 10.43.0.3 base-relay=10.43.0.3 moon-relay=10.43.0.4)" = moon-relay ] || fail 'an unused relay stays'
+
 # The environment check must pass on a clean host, where no port is in use.
 check_host() (  # listening sockets
   listening=$1
@@ -228,22 +317,26 @@ deployed() (  # objects "running game args"
   k() {
     case "$*" in
       *'get namespace'*) echo namespace/astro-servers ;;
-      *'get pvc'*) [[ $objects != *pvc* ]] || echo pvc/saved-second-0 ;;
+      *'get pvc saved-second-0'*) [[ $objects != *pvc* ]] || echo pvc/saved-second-0 ;;
+      *'get pvc saved-moon-0'*) [[ $objects != *moon* ]] || echo pvc/saved-moon-0 ;;
       *'get deployment'*) [[ $objects != *agent-2* ]] || echo deployment/playit-agent-2 ;;
-      *'get statefulsets'*) [[ $objects != *running* ]] || printf 'second ' ;;
+      *'get statefulsets'*replicas*) [[ $objects != *running* ]] || printf 'second ' ;;
+      *'get statefulsets'*) printf 'factory second %s ' "${objects##*world=}" ;;
       *'get statefulset second'*) printf '%s' "$live_args" ;;
     esac
   }
   check_deployed
 )
-two() { SECOND_IP=192.0.2.56 SECOND_PORT=35770 SECOND_ORIGIN=10.43.0.78 deployed "$@"; }
+two() ( SERVERS=(factory second); SECOND_IP=192.0.2.56 SECOND_PORT=35770 SECOND_ORIGIN=10.43.0.78 deployed "$@" )
 same='["--public-ip","192.0.2.56","--public-port","35770"]'
 unset SECOND_IP SECOND_PORT NODE2_DISTRO
+SERVERS=(factory)
 deployed none '' || fail 'an empty cluster was refused'
 two 'pvc running' "$same" || fail 'an unchanged second server was refused'
 two 'pvc running' '["--public-ip","$(PUBLIC_IP)"] [{"name":"PUBLIC_IP","value":"192.0.2.56"},{"name":"SERVER_PORT","value":"35770"}]' ||
   fail 'an address kept in env was refused'
 rejects deployed pvc ''
+rejects two 'pvc world=moon' ''
 rejects deployed agent-2 ''
 rejects two 'pvc running' '["--public-ip","192.0.2.56","--public-port","8777"]'
 
@@ -263,6 +356,12 @@ printf '[/Script/Astro.AstroServerSettings]\r\nPublicIP=192.0.2.55\r\nServerPass
   fail 'settings were not completed in an existing file'
 
 make_pki "$tmp/pki" astro.example.test >/dev/null
+server_certificates "$tmp/pki" base >/dev/null
+sum=$(cksum "$tmp/pki/base-checker.crt")
+server_certificates "$tmp/pki" base moon >/dev/null
+[ "$sum" = "$(cksum "$tmp/pki/base-checker.crt")" ] || fail 'an existing certificate was replaced'
+openssl x509 -in "$tmp/pki/moon-checker.crt" -noout -checkhost moon-checker.astro-servers.svc | grep -q 'does match' || fail 'checker name'
+[ "$(stat -c %a "$tmp/pki/moon-checker.key")" = 600 ] || fail 'a server key is readable'
 [ "$(stat -c %a "$tmp/pki")" = 700 ] && [ "$(stat -c %a "$tmp/pki/ingress.key")" = 600 ] || fail 'key files are readable'
 openssl x509 -in "$tmp/pki/ingress.crt" -noout -checkhost astro.example.test | grep -q 'does match' || fail 'ingress name'
 echo 'Ubuntu setup checks passed.'
