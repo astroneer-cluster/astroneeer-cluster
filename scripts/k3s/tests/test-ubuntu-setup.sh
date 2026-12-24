@@ -102,10 +102,10 @@ for lang in en ko ja; do (
   out=$(msg old_context /home/config astro-wsl)
   if [ "$lang" = en ]; then has 'astro-wsl settings in /home/config'; else has '/home/config (의|の) astro-wsl'; fi
 
-  # The second node reports its errors in the same language. Only its checks run here.
+  # The second node reports its errors in the same language. Only the lines of its checks run here.
   sudo() { echo token; }
   NODE2_DISTRO='Node "2"'
-  node2_checks() { { echo "ps() { echo $1; }"; node2_input | sed "/^install -d/,\$d; s|/etc/systemd/system/k3s\.service|$2|"; } | env -i "PATH=$PATH" bash -s 2>&1; }
+  node2_checks() { { echo "ps() { echo $1; }"; node2_input | grep -E '^(set -eu$|export PATH=|[A-Z0-9_]+=|\[ )' | sed "s|/etc/systemd/system/k3s\.service|$2|"; } | env -i "PATH=$PATH" bash -s 2>&1; }
   node2_checks systemd "$tmp/none" || fail "$lang: a ready second node was refused"
   out=$(node2_checks init "$tmp/none") && fail "$lang: a second node without systemd was accepted"
   [ "$out" = "$(msg node2_systemd "$NODE2_DISTRO")" ] || fail "$lang: the second node reports: $out"
