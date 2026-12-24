@@ -18,8 +18,8 @@ export const ja: Messages = {
     missingOption: (option) => `エラー: 必須のオプション '${option}' を指定してください。`,
     unknownOption: (option) => `エラー: 不明なオプション '${option}'`,
     unknownCommand: (command) => `エラー: 不明なコマンド '${command}'`,
-    tooMany: (expected, received) =>
-      `エラー: 引数が多すぎます。必要な数 ${expected}、入力された数 ${received}`,
+    tooMany: (command, expected, received) =>
+      `エラー: コマンド '${command}' の引数が多すぎます。必要な数 ${expected}、入力された数 ${received}`,
     invalid: (option, value, reason) =>
       `エラー: オプション '${option}' の値 '${value}' が正しくありません。${reason}`,
     choices: (choices) => `使用できる値: ${choices}`,
@@ -121,7 +121,7 @@ export const ja: Messages = {
     preview: 'プレビューです。作成するには --apply を指定してください。',
     backupNext: 'VolumeSnapshot の readyToUse を確認してください。これとは別に外部バックアップが必要です。',
     restoreNext:
-      '復元した PVC のバインドとワールドの内容を確認してください。ゲームの接続先は変更していません。',
+      '復元した PVC のバインドとワールドの内容を確認してください。ゲームは引き続き元の PVC を使用します。',
   },
   provisioning: {
     command: (file) => `${file} の実行に失敗しました。権限、設定、リソースの状態を確認してください。`,
@@ -186,7 +186,7 @@ export const ja: Messages = {
     storageClass: (workload, storageClass) =>
       `${workload} の StorageClass ${storageClass} を確認できません。`,
     service: (service) =>
-      `Service ${service} の targetPort がゲームのワークロードと一致するか確認してください。`,
+      `Service ${service} が存在し、セレクターと targetPort がゲームのワークロードと一致するか確認してください。`,
     noNamespace: (namespace) =>
       `Namespace ${namespace} がありません。デプロイしたオーバーレイを確認してください。`,
     noGames: (namespace) => `${namespace} にゲームの StatefulSet がありません。`,

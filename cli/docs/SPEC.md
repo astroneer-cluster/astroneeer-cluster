@@ -8,7 +8,7 @@ Show help, results and errors in English, Korean or Japanese. The first value se
 
 Command names, option names, JSON field names, states, codes, IDs and Kubernetes values are the same in every language. Descriptive text follows the language in JSON too: description, purpose, paths, limits, steps, findings, errors, next, result and error. Automation should read exit codes, states and field values instead of sentences. An absent Kubernetes value is an empty string.
 
-Keep every sentence in the translation files, so that a missing translation fails the build. The lab exercises report in English only.
+Keep every sentence in the translation files, so that a missing translation fails the build. The lab exercises report results in English, while validation errors shared with other commands follow the language.
 
 ## API access
 

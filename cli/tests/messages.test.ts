@@ -116,10 +116,16 @@ it('translates command line errors and keeps the original English', () => {
       /不明なオプション '--jso'\n\(.*--json\)/,
     ],
     [
+      ['savea'],
+      "error: unknown command 'savea'\n(Did you mean one of save, saves?)",
+      /'savea'\n\(.*save, saves\)/,
+      /'savea'\n\(.*save, saves\)/,
+    ],
+    [
       ['list', 'extra'],
-      'error: too many arguments. Expected 0 but got 1.',
-      /필요한 개수 0, 입력한 개수 1/,
-      /必要な数 0、入力された数 1/,
+      "error: too many arguments for 'list'. Expected 0 arguments but got 1.",
+      /'list' 명령의 인수가 너무 많습니다. 필요한 개수 0, 입력한 개수 1/,
+      /'list' の引数が多すぎます。必要な数 0、入力された数 1/,
     ],
     [
       ['start', 'factory', '--timeout', '0'],

@@ -1,4 +1,4 @@
-import { messages } from './messages/index.js'
+import { catalogs, messages } from './messages/index.js'
 
 const { usage } = messages
 const near = String.raw`(?:\n\(Did you mean (?:one of )?(.*)\?\))?`
@@ -10,7 +10,7 @@ const rules: [string, (...values: string[]) => string][] = [
   [`required option '(.*)' not specified`, usage.missingOption],
   [`unknown option '(.*?)'${near}`, (option, names) => similar(usage.unknownOption(option), names)],
   [`unknown command '(.*?)'${near}`, (command, names) => similar(usage.unknownCommand(command), names)],
-  [String.raw`too many arguments.* Expected (\d+) arguments? but got (\d+)\.`, usage.tooMany],
+  [String.raw`too many arguments for '(.*?)'\. Expected (\d+) arguments? but got (\d+)\.`, usage.tooMany],
   [
     String.raw`option '(.*?)' argument '(.*)' is invalid\. (.*)`,
     (option, value, reason) =>
@@ -24,6 +24,7 @@ const rules: [string, (...values: string[]) => string][] = [
 
 /** Translates an error sentence from commander and keeps a sentence that it does not know. */
 export function usageError(text: string) {
+  if (messages === catalogs.en) return text
   for (const [pattern, say] of rules) {
     const found = text.match(new RegExp(`^error: ${pattern}\n$`, 's'))
     if (found) return say(...found.slice(1)) + '\n'

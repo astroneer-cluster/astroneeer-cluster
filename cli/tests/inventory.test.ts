@@ -384,6 +384,20 @@ describe('cluster inventory', () => {
     })
   })
 
+  it('reports an absent retention policy without a translated value', async () => {
+    const claim = { metadata: { name: 'saved' }, spec: { storageClassName: 'local-path' } }
+    const factory = {
+      metadata: { namespace: games, name: 'factory' },
+      spec: { replicas: 0, template: {}, volumeClaimTemplates: [claim] },
+    }
+    const { run } = cluster({ ...baseline, namespaces: [ns(router), ns(games)], statefulsets: [factory] })
+    const result = await inventory('status', options, run)
+    expect(result.data).toMatchObject({
+      workloads: [{ name: 'factory', claims: [{ name: 'saved', whenDeleted: '', whenScaled: '' }] }],
+    })
+    expect(result.text).toContain('when scaled not set  when deleted not set')
+  })
+
   it('does not claim a successful installation check outside Astroneer namespaces', async () => {
     const { run } = cluster({})
     const result = await inventory('verify', { ...options, namespace: 'other' }, run)

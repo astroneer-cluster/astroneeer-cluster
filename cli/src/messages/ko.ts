@@ -18,8 +18,8 @@ export const ko: Messages = {
     missingOption: (option) => `오류: 필수 옵션 '${option}'을(를) 지정하세요.`,
     unknownOption: (option) => `오류: 알 수 없는 옵션 '${option}'`,
     unknownCommand: (command) => `오류: 알 수 없는 명령 '${command}'`,
-    tooMany: (expected, received) =>
-      `오류: 인수가 너무 많습니다. 필요한 개수 ${expected}, 입력한 개수 ${received}`,
+    tooMany: (command, expected, received) =>
+      `오류: '${command}' 명령의 인수가 너무 많습니다. 필요한 개수 ${expected}, 입력한 개수 ${received}`,
     invalid: (option, value, reason) =>
       `오류: 옵션 '${option}'의 값 '${value}'이(가) 올바르지 않습니다. ${reason}`,
     choices: (choices) => `사용할 수 있는 값: ${choices}`,
@@ -117,7 +117,7 @@ export const ko: Messages = {
     changed: '점검 중 리소스 식별 정보가 바뀌었습니다.',
     preview: '미리보기입니다. 생성하려면 --apply를 지정하세요.',
     backupNext: 'VolumeSnapshot의 readyToUse를 확인하세요. 별도 외부 백업이 필요합니다.',
-    restoreNext: '복구 PVC의 바인딩과 월드 내용을 확인하세요. 게임 연결은 변경하지 않았습니다.',
+    restoreNext: '복구 PVC의 바인딩과 월드 내용을 확인하세요. 게임은 계속 원본 PVC를 사용합니다.',
   },
   provisioning: {
     command: (file) => `${file} 실행 실패. 권한과 설정, 리소스 상태를 확인하세요.`,
@@ -179,7 +179,8 @@ export const ko: Messages = {
     retention: (workload) => `${workload} saved PVC의 축소·삭제 보존 정책을 Retain으로 확인하세요.`,
     storageClass: (workload, storageClass) =>
       `${workload} StorageClass ${storageClass}를 확인할 수 없습니다.`,
-    service: (service) => `${service} Service와 게임 워크로드의 targetPort 연결을 확인하세요.`,
+    service: (service) =>
+      `${service} Service가 있는지, 셀렉터와 targetPort가 게임 워크로드와 맞는지 확인하세요.`,
     noNamespace: (namespace) => `${namespace} 네임스페이스가 없습니다. 배포 오버레이를 확인하세요.`,
     noGames: (namespace) => `${namespace}에 게임 StatefulSet이 없습니다.`,
     noWorkloads: (namespace) =>

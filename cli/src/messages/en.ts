@@ -10,14 +10,15 @@ export const en = {
     onOff: 'Enter on or off.',
     exercise: 'Unknown exercise for isolated test clusters.',
   },
+  // commander prints its own English sentences. These define the keys for the translations.
   usage: {
     missingArgument: (name: string) => `error: missing required argument '${name}'`,
     missingValue: (option: string) => `error: option '${option}' argument missing`,
     missingOption: (option: string) => `error: required option '${option}' not specified`,
     unknownOption: (option: string) => `error: unknown option '${option}'`,
     unknownCommand: (command: string) => `error: unknown command '${command}'`,
-    tooMany: (expected: string, received: string) =>
-      `error: too many arguments. Expected ${expected} but got ${received}.`,
+    tooMany: (command: string, expected: string, received: string) =>
+      `error: too many arguments for '${command}'. Expected ${expected} but got ${received}.`,
     invalid: (option: string, value: string, reason: string) =>
       `error: option '${option}' argument '${value}' is invalid. ${reason}`,
     choices: (choices: string) => `Allowed choices are ${choices}.`,
@@ -120,7 +121,7 @@ export const en = {
     preview: 'This is a preview. Add --apply to create the resource.',
     backupNext: 'Check readyToUse on the VolumeSnapshot. You still need a separate external backup.',
     restoreNext:
-      'Check the binding of the restored PVC and the contents of the world. The game connection has not changed.',
+      'Check the binding of the restored PVC and the contents of the world. The game still uses its original PVC.',
   },
   provisioning: {
     command: (file: string) => `${file} failed. Check permissions, settings and resource state.`,
@@ -144,7 +145,7 @@ export const en = {
     router:
       'Management API, start and stop controller, UDP relay, and the optional tunnel and registration validator',
     games: 'Game and checker Pods, internal Services and world PVCs for each server',
-    other: 'Additional namespace. Ask its workloads and operator for the purpose',
+    other: 'Additional namespace. Check its workloads or ask its operator what it is for',
     paths: [
       'Administrator → K3s API 6443/TCP (default). Uses the server address in kubeconfig and RBAC permissions.',
       'Cluster DNS → CoreDNS 53/UDP and TCP. Resolves Service names inside the cluster.',
@@ -154,7 +155,7 @@ export const en = {
       'Controller → checker 8443/TCP (health), astro-api → checker 8444/TCP (management). Each path uses separate mTLS authentication.',
       'Checker → RCON 127.0.0.1:1234/TCP in the same Pod. Never exposed through a Service or node port.',
       'Game client → approved UDP address → relay → game Service → game Pod. The default game port is 8777/UDP.',
-      'In the static example, factory-relay and second-relay forward 8777/UDP to 18777/UDP and 18778/UDP.',
+      'In the static example, factory-relay and second-relay forward 8777/UDP to internal ports 18777/UDP and 18778/UDP, respectively.',
       'Playit v2 uses the reserved UDP port along the whole path. Find the external address in the tunnel settings.',
       'With optional provisioning: relay → controller 8445/TCP, and Kubernetes API → astro-admission 443/TCP → 9443/TCP.',
       'The dynamic relay uses 8446/TCP for its internal readiness check.',
@@ -167,7 +168,7 @@ export const en = {
     ],
     steps: [
       'After creating K3s, check nodes and StorageClasses with astroctl doctor --context NAME.',
-      'You can stop the StatefulSet of a server with 0 replicas. Do not delete PVCs, because they keep worlds and checker state.',
+      'Setting the StatefulSet of a server to 0 replicas stops it. Do not delete PVCs, because they keep worlds and checker state.',
       'After deployment, check the live setup with astroctl cluster verify --context NAME and astroctl cluster ports --context NAME.',
     ],
   },
@@ -185,7 +186,7 @@ export const en = {
     storageClass: (workload: string, storageClass: string) =>
       `${workload}: StorageClass ${storageClass} was not found.`,
     service: (service: string) =>
-      `Service ${service} does not match the game workload. Check its targetPort.`,
+      `Check that Service ${service} exists and that its selector and targetPort match the game workload.`,
     noNamespace: (namespace: string) =>
       `Namespace ${namespace} does not exist. Check the deployment overlay.`,
     noGames: (namespace: string) => `${namespace} has no game StatefulSet.`,
@@ -217,7 +218,7 @@ export const en = {
     controller: 'API → controller',
     readiness: 'Relay → controller',
     other: 'Application port · ask the owner of the Service',
-    serviceRisk: (port: string) => `Risk  ${port} Check whether this internal Service port is exposed.`,
+    serviceRisk: (port: string) => `Risk  ${port} Check the exposure of this internal Service port.`,
     hostRisk: (workload: string) => `Risk  ${workload} Check the use of the host network or host ports.`,
     ingressRisk: (route: string) =>
       `Risk  ${route} Check the TLS and internal Service exposure of the Ingress.`,

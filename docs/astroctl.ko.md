@@ -22,6 +22,8 @@ Ubuntu나 WSL 2에 처음부터 설치한다면 [Ubuntu 설치 매뉴얼](https:
 
 ## 설치와 접속 대상 확인
 
+도움말과 실행 결과의 기본 언어는 영어입니다. 한국어로 보려면 `export ASTROCTL_LANG=ko`를 `~/.bashrc`에 추가하세요.
+
 Node.js 22.14 이상을 사용합니다. 0.2.0부터 배포 템플릿은 npm 패키지에 포함되며 [통합 저장소의 GitHub Actions](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/.github/workflows/release.yml)에서만 게시합니다.
 
 ```sh
