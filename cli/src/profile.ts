@@ -14,18 +14,19 @@ import {
 import { resolve, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { messages } from './messages/index.js'
 
 const profile = z.object({ url: z.string(), tokenFile: z.string().min(1), ca: z.string().min(1).optional() })
 export type Profile = z.infer<typeof profile>
 export function normalize(options: Profile): Profile {
   const parsed = profile.safeParse(options)
-  if (!parsed.success) throw Error('인증 설정을 확인하세요.')
+  if (!parsed.success) throw Error(messages.profile.settings)
   const { url, tokenFile, ca } = parsed.data
   let origin
   try {
     origin = new URL(url)
   } catch {
-    throw Error('HTTPS 주소가 필요합니다.')
+    throw Error(messages.profile.https)
   }
   if (
     !/^https:\/\/[^/?#@\\\s]+\/?$/i.test(url) ||
@@ -33,11 +34,11 @@ export function normalize(options: Profile): Profile {
     origin.password ||
     origin.protocol !== 'https:'
   )
-    throw Error('경로나 사용자 정보가 없는 HTTPS 주소를 지정하세요.')
+    throw Error(messages.profile.origin)
   return { url: origin.origin, tokenFile: resolve(tokenFile), ca: ca ? resolve(ca) : undefined }
 }
 export function privateFile(path: string, max: number) {
-  const error = Error('현재 사용자만 읽는 일반 파일의 경로, 권한 및 크기를 확인하세요.')
+  const error = Error(messages.profile.privateFile)
   let fd
   try {
     if (!lstatSync(path).isFile()) throw error
@@ -58,7 +59,7 @@ export function current(home: string): Profile {
   try {
     return normalize(stored.parse(JSON.parse(privateFile(configPath(home), 16384))))
   } catch {
-    throw Error('인증 설정이 없거나 올바르지 않습니다. astroctl auth login을 실행하세요.')
+    throw Error(messages.profile.missing)
   }
 }
 export function checkDestination(home: string) {
@@ -66,7 +67,7 @@ export function checkDestination(home: string) {
   try {
     current(home)
   } catch {
-    throw Error('기존 auth.json이 astroctl 프로필이 아닙니다. 다른 --home을 사용하세요.')
+    throw Error(messages.profile.foreign)
   }
 }
 export function save(home: string, config: Profile) {
@@ -89,19 +90,19 @@ export function logout(home: string) {
 }
 
 function httpError(code: number) {
-  const messages: Record<number, string> = {
-    401: '인증 실패. 토큰을 확인하세요.',
-    403: '요청 권한이 없습니다.',
-    404: '대상 또는 경로가 없습니다. 로그인 시 API의 /api/me 지원을 확인하세요.',
-    409: '요청이 충돌했거나 서버 준비가 끝나지 않았습니다.',
-    503: '서비스가 일시적으로 응답하지 않습니다.',
+  const reasons: Record<number, string> = {
+    401: messages.profile.http401,
+    403: messages.profile.http403,
+    404: messages.profile.http404,
+    409: messages.profile.http409,
+    503: messages.profile.http503,
   }
-  return Error(`HTTP ${code} · ${messages[code] ?? '요청이 거부되었습니다.'}`)
+  return Error(`HTTP ${code} · ${reasons[code] ?? messages.profile.http}`)
 }
 export function transport(config: Profile) {
   const token = privateFile(config.tokenFile, 258).replace(/\r?\n$/, '')
   if (token.length < 32 || token.length > 256 || !/^[a-zA-Z0-9._~+/-]+=*$/.test(token))
-    throw Error('Bearer 토큰 파일 형식이 올바르지 않습니다.')
+    throw Error(messages.profile.token)
   const ca = config.ca ? readFileSync(config.ca) : undefined
   return async function send(path: string, key?: string, body?: unknown, timeout = 10000): Promise<unknown> {
     const payload = body === undefined ? undefined : JSON.stringify(body)
@@ -131,25 +132,25 @@ export function transport(config: Profile) {
           res.on('data', (part: Buffer) => {
             size += part.length
             if (size > limit) {
-              reject(Error('API 응답 크기 제한 초과'))
+              reject(Error(messages.profile.size))
               res.destroy()
               return
             }
             parts.push(part)
           })
-          res.on('error', () => reject(Error('API 응답 전송 중단')))
+          res.on('error', () => reject(Error(messages.profile.interrupted)))
           res.on('end', () => {
             try {
               const data = JSON.parse(Buffer.concat(parts).toString('utf8'))
               if (JSON.stringify(data).includes(token)) throw Error()
               resolve(data)
             } catch {
-              reject(Error('안전한 JSON 응답을 받지 못했습니다.'))
+              reject(Error(messages.profile.json))
             }
           })
         },
       )
-      req.on('error', () => reject(Error('HTTPS 연결 실패. 인증서, 주소 및 제한 시간을 확인하세요.')))
+      req.on('error', () => reject(Error(messages.profile.connection)))
       req.end(payload)
     })
   }

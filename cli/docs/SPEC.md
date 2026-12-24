@@ -4,7 +4,11 @@
 
 Start with an existing K3s cluster and an explicit kubectl context. Deliver the TypeScript command astroctl in @mirolab/astroctl. Use --home, ASTRONEER_HOME, then ~/.astroneer. Keep local configuration, trusted deployment assets, Kubernetes access and API credentials separate. Never package a site's manifests, credentials or worlds. Provide operator documentation in Korean with working examples.
 
-Show help in English, Korean or Japanese. The first value set among ASTROCTL_LANG, LC_ALL, LC_MESSAGES and LANG selects the language, then the operating system language. Use English for C, POSIX and any other language. Command names, option names and JSON output do not depend on the language. Results and errors outside the help remain Korean.
+Show help, results and errors in English, Korean or Japanese. The first value set among ASTROCTL_LANG, LC_ALL, LC_MESSAGES and LANG selects the language, then the operating system language. Use English for C, POSIX and any other language. ASTROCTL_LANG also accepts the country codes JP and KR.
+
+Command names, option names, JSON field names, states, codes, IDs and Kubernetes values are the same in every language. Descriptive text follows the language in JSON too: description, purpose, paths, limits, steps, findings, errors, next, result and error. Automation should read exit codes, states and field values instead of sentences. An absent Kubernetes value is an empty string.
+
+Keep every sentence in the translation files, so that a missing translation fails the build. The lab exercises report results in English, while validation errors shared with other commands follow the language.
 
 ## API access
 

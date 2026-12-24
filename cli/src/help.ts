@@ -1,4 +1,5 @@
 import { Help, type Option } from 'commander'
+import { language, type Language } from './language.js'
 
 const en = {
   app: 'Manage Astroneer game servers and K3s · start with astroctl cluster explain',
@@ -220,17 +221,7 @@ const ja: Text = {
   default: '既定値',
 }
 
-const catalogs: Record<string, Text> = { en, ko, ja }
-
-/** The first setting with a value decides. C, POSIX and unsupported languages use English. */
-export function language(
-  env: Record<string, string | undefined> = process.env,
-  system = () => Intl.DateTimeFormat().resolvedOptions().locale,
-) {
-  const value = env.ASTROCTL_LANG || env.LC_ALL || env.LC_MESSAGES || env.LANG || system()
-  const code = value.toLowerCase().split(/[-_.@]/)[0]
-  return Object.hasOwn(catalogs, code) ? code : 'en'
-}
+const catalogs: Record<Language, Text> = { en, ko, ja }
 
 export const text = catalogs[language()]
 

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { language } from '../src/help.js'
+import { language } from '../src/language.js'
 
 const help = (env: Record<string, string>, ...args: string[]) => {
   const { ASTROCTL_LANG, LC_ALL, LC_MESSAGES, LANG, ...rest } = process.env
@@ -22,6 +22,11 @@ it.each([
   [{ LC_MESSAGES: 'ja_JP.UTF-8', LANG: 'ko_KR.UTF-8' }, 'ja'],
   [{ LC_ALL: '', LANG: 'ko_KR.UTF-8' }, 'ko'],
   [{ ASTROCTL_LANG: 'ko', LC_ALL: 'en_US.UTF-8' }, 'ko'],
+  [{ ASTROCTL_LANG: 'JP', LANG: 'ko_KR.UTF-8' }, 'ja'],
+  [{ ASTROCTL_LANG: 'kr' }, 'ko'],
+  [{ ASTROCTL_LANG: 'JA_jp.UTF-8' }, 'ja'],
+  [{ ASTROCTL_LANG: 'fr', LANG: 'ko_KR.UTF-8' }, 'en'],
+  [{ LANG: 'kr_NG.UTF-8' }, 'en'],
 ])('selects the help language from %j', (env, expected) => {
   expect(language(env, () => 'ja-JP')).toBe(expected)
 })

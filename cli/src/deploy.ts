@@ -16,13 +16,14 @@ import { assets } from './assets.js'
 import { prepareSite, checkSite, chooseSite, type InstallOptions } from './site.js'
 import { parseAllDocuments } from 'yaml'
 import { serverId } from './contract.js'
+import { messages } from './messages/index.js'
 import { privateFile } from './profile.js'
 
 type Run = (args: string[], input?: string) => string
 type Target = { context: string; apply?: boolean }
 export function context(name: string) {
   if (!name || !name.trim() || name.startsWith('-') || /[\x00-\x1F\x7F]/.test(name))
-    throw Error('유효한 --context를 명시하세요.')
+    throw Error(messages.deploy.context)
   return name
 }
 function command(file: string, args: string[], input?: string) {
@@ -36,9 +37,7 @@ function command(file: string, args: string[], input?: string) {
       stdio: 'pipe',
     })
   } catch {
-    throw Error(
-      `${file} 실행 실패. 도구, 경로, 컨텍스트, 권한과 현재 리소스를 확인하세요. 부분 적용 여부도 확인하세요.`,
-    )
+    throw Error(messages.deploy.command(file))
   }
 }
 const kubectl: Run = (args, input) => command('kubectl', args, input)
@@ -58,7 +57,7 @@ function checkBundle(path: string) {
     lstatSync(path).isSymbolicLink() ||
     !required.every((f) => existsSync(join(path, f)) && lstatSync(join(path, f)).isFile())
   )
-    throw Error('검토된 astroneeer-cluster 루트가 필요합니다. 기존 디렉터리를 덮어쓰지 않습니다.')
+    throw Error(messages.deploy.source)
   return path
 }
 function bundle(home: string) {
@@ -76,12 +75,11 @@ export function stage(home: string, source: string, site?: ReturnType<typeof cho
   try {
     for (const sub of ['docs', 'scripts/k3s', deployRoot]) {
       const from = join(root, sub)
-      if (realpathSync(tmp).startsWith(realpathSync(from) + sep))
-        throw Error('복사할 디렉터리 외부에 --home을 지정하세요.')
+      if (realpathSync(tmp).startsWith(realpathSync(from) + sep)) throw Error(messages.deploy.home)
       cpSync(from, join(tmp, sub), {
         recursive: true,
         filter: (file) => {
-          if (lstatSync(file).isSymbolicLink()) throw Error('설치 트리의 심볼릭 링크는 허용되지 않습니다.')
+          if (lstatSync(file).isSymbolicLink()) throw Error(messages.deploy.symlink)
           const p = relative(root, file).split(sep).join('/')
           return (
             p !== 'deploy/k3s/overlays/site' &&
@@ -108,27 +106,27 @@ export function install(home: string, opts: InstallOptions) {
 function retained(spec: any) {
   const policy = spec?.persistentVolumeClaimRetentionPolicy
   if (spec?.replicas !== 0 || policy?.whenDeleted !== 'Retain' || policy?.whenScaled !== 'Retain')
-    throw Error('게임 복제본 0과 PVC Retain 정책이 필요합니다.')
+    throw Error(messages.deploy.retained)
 }
 function resources(raw: string) {
   const objects = parseAllDocuments(raw).map((doc) => {
-    if (doc.errors.length) throw Error('Kustomize 출력 오류')
+    if (doc.errors.length) throw Error(messages.deploy.kustomize)
     const resource = doc.toJS({ maxAliasCount: 50 })
     if (
       !resource?.metadata?.name ||
       !resource.kind ||
       ['Secret', 'PersistentVolume', 'PersistentVolumeClaim', 'List'].includes(resource.kind)
     )
-      throw Error('예상하지 않은 리소스입니다. 자격 증명과 영구 볼륨은 별도로 관리하세요.')
+      throw Error(messages.deploy.resource)
     if (resource.kind === 'StatefulSet') retained(resource.spec)
     return resource
   })
-  if (!objects.length) throw Error('비어 있는 오버레이입니다.')
+  if (!objects.length) throw Error(messages.deploy.empty)
   return objects
 }
 export function deploy(home: string, opts: Target & { overlay: string }, run: Run = kubectl) {
   const k = client(opts, run)
-  if (!/^[a-z][a-z0-9-]*$/.test(opts.overlay)) throw Error('잘못된 오버레이 이름')
+  if (!/^[a-z][a-z0-9-]*$/.test(opts.overlay)) throw Error(messages.deploy.overlay)
   const root = join(bundle(home), deployRoot, 'overlays', opts.overlay)
   const objects = resources(k(['kustomize', root]))
   const names = objects.map(({ kind, metadata: m }) => [kind, m.namespace, m.name].filter(Boolean).join('/'))
@@ -137,13 +135,12 @@ export function deploy(home: string, opts: Target & { overlay: string }, run: Ru
       opts.overlay.includes('provisioning') ||
       objects.some((r) => r.kind === 'ValidatingWebhookConfiguration')
     )
-      throw Error('프로비저닝은 docs/provisioning.md의 단계별 승인 절차가 필요합니다.')
+      throw Error(messages.deploy.provisioning)
     for (const ns of ['astro-servers', 'astro-router']) {
       const existing = JSON.parse(
         k(['-n', ns, 'get', 'statefulsets,deployments,persistentvolumeclaims,pods', '-o', 'json']),
       )
-      if (!Array.isArray(existing.items) || existing.items.length)
-        throw Error(`${ns}에 기존 리소스가 있습니다. 신규 설치 전용입니다.`)
+      if (!Array.isArray(existing.items) || existing.items.length) throw Error(messages.deploy.existing(ns))
     }
     const nsList = JSON.parse(k(['get', 'namespaces', '-o', 'json'])).items
     const fresh = objects.filter(
@@ -156,8 +153,7 @@ export function deploy(home: string, opts: Target & { overlay: string }, run: Ru
 }
 export function upgrade(server: string, opts: Target & { image: string }, run: Run = kubectl) {
   const k = client(opts, run)
-  if (!/^[a-z0-9][a-z0-9./:_-]*@sha256:[0-9a-f]{64}$/.test(opts.image))
-    throw Error('다이제스트로 고정된 이미지가 필요합니다.')
+  if (!/^[a-z0-9][a-z0-9./:_-]*@sha256:[0-9a-f]{64}$/.test(opts.image)) throw Error(messages.deploy.image)
   const ns = ['-n', 'astro-servers']
   const sts = JSON.parse(k([...ns, 'get', 'statefulset', serverId(server), '-o', 'json']))
   const { metadata: m, spec } = sts
@@ -171,7 +167,7 @@ export function upgrade(server: string, opts: Target & { image: string }, run: R
     m.ownerReferences?.length ||
     Object.keys(m.labels).some((l) => l.includes('registration'))
   )
-    throw Error('정적 게임 서버의 소유권을 확인하세요.')
+    throw Error(messages.deploy.owner)
   const containers = spec.template.spec.containers
   const i = containers.findIndex((c: any) => c.name === 'game')
   const pods = JSON.parse(k([...ns, 'get', 'pods', '-o', 'json'])).items
@@ -183,7 +179,7 @@ export function upgrade(server: string, opts: Target & { image: string }, run: R
         p.spec.volumes?.some((v: any) => v.persistentVolumeClaim?.claimName === 'saved-' + server + '-0'),
     )
   )
-    throw Error('게임 컨테이너 또는 기존 Pod의 종료를 확인하세요.')
+    throw Error(messages.deploy.running)
   const patch = [
     { op: 'test', path: '/metadata/resourceVersion', value: m.resourceVersion },
     { op: 'replace', path: `/spec/template/spec/containers/${i}/image`, value: opts.image },
@@ -200,11 +196,11 @@ export function upgrade(server: string, opts: Target & { image: string }, run: R
 
 function terminalKey() {
   const input = process.stdin
-  if (!input.isTTY || !process.stderr.isTTY) throw Error('터미널 또는 --secret-file이 필요합니다.')
+  if (!input.isTTY || !process.stderr.isTTY) throw Error(messages.deploy.terminal)
   const raw = input.isRaw
   const byte = Buffer.alloc(1)
   let text = ''
-  process.stderr.write('Playit agent key: ')
+  process.stderr.write(messages.deploy.keyPrompt)
   input.setRawMode(true)
   try {
     while (text.length <= 1024 && readSync(input.fd, byte, 0, 1, null) === 1) {
@@ -213,7 +209,7 @@ function terminalKey() {
       if (byte[0] === 8 || byte[0] === 127) text = text.slice(0, -1)
       else text += String.fromCharCode(byte[0])
     }
-    throw Error('키 입력이 취소되었거나 너무 깁니다.')
+    throw Error(messages.deploy.keyCancelled)
   } finally {
     input.setRawMode(raw)
     process.stderr.write('\n')
@@ -227,10 +223,10 @@ export function playit(
   const k = client(opts, run)
   const args = ['-n', 'astro-router']
   const exists = k([...args, 'get', 'secret/playit-agent', '--ignore-not-found', '-o', 'name']).trim()
-  if (exists && exists !== 'secret/playit-agent') throw Error('Playit Secret 식별 오류')
+  if (exists && exists !== 'secret/playit-agent') throw Error(messages.deploy.secret)
   if (exists || !opts.apply) return { context: opts.context, configured: !!exists, created: false }
   const secret = (opts.secretFile ? privateFile(opts.secretFile, 1024) : prompt()).trim()
-  if (!/^(?:[\da-fA-F]{2})+$/.test(secret)) throw Error('Playit 키는 16진수여야 합니다.')
+  if (!/^(?:[\da-fA-F]{2})+$/.test(secret)) throw Error(messages.deploy.key)
   try {
     k([...args, 'create', '-f', '-'], {
       apiVersion: 'v1',
@@ -260,7 +256,7 @@ export function bootstrap(home: string, opts: Target, run: Run = kubectl) {
     const value = k([...ns, 'get', 'configmap', name, '--ignore-not-found', '-o', 'json'])
     if (value) {
       const state = JSON.parse(JSON.parse(value).data['state.json'])
-      if (state.server_id !== id) throw Error('라우터 상태의 소유자가 다릅니다.')
+      if (state.server_id !== id) throw Error(messages.deploy.state)
       return { name, action: 'preserved' }
     }
     if (opts.apply)

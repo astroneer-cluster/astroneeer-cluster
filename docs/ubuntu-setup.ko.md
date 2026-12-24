@@ -169,7 +169,7 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 
 ## 5. 운영
 
-새 터미널을 열고 실행합니다. `second`도 같은 방식입니다.
+새 터미널을 열고 실행합니다. `second`도 같은 방식입니다. 결과를 한국어로 보려면 먼저 `export ASTROCTL_LANG=ko`를 실행하세요.
 
 ```sh
 astroctl list                                     # 서버 목록

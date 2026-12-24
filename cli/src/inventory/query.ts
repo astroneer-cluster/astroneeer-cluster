@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { messages } from '../messages/index.js'
 
 const execute = promisify(execFile)
 export type Run = (args: string[]) => Promise<string>
@@ -40,25 +41,24 @@ export function id(item: Fields) {
 function failure(error: unknown) {
   const detail = object(error)
   const message = str(detail.stderr) + str(detail.message)
-  if (detail.code === 'ENOENT') return 'kubectl 실행 파일을 PATH에서 찾을 수 없습니다.'
-  if (/forbidden/i.test(message)) return 'RBAC 권한 부족. 해당 리소스의 조회 권한을 확인하세요.'
-  if (/unauthorized|must be logged in/i.test(message)) return 'Kubernetes 인증 실패. kubeconfig를 확인하세요.'
-  if (detail.killed || /timeout|timed out/i.test(message)) return '조회 시간 초과'
-  if (detail.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER')
-    return '응답 크기 초과. --namespace로 범위를 줄이세요.'
-  if (error instanceof SyntaxError) return '올바른 Kubernetes 응답이 아닙니다.'
-  return '조회 실패. kubectl 컨텍스트와 연결을 확인하세요.'
+  if (detail.code === 'ENOENT') return messages.query.missing
+  if (/forbidden/i.test(message)) return messages.query.forbidden
+  if (/unauthorized|must be logged in/i.test(message)) return messages.query.unauthorized
+  if (detail.killed || /timeout|timed out/i.test(message)) return messages.query.timeout
+  if (detail.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return messages.query.size
+  if (error instanceof SyntaxError) return messages.query.format
+  return messages.query.failed
 }
 
 export async function collect(mode: string, context: string, namespace: string | undefined, run: Run) {
   if (!context.trim() || context.startsWith('-') || str(context) !== context) {
-    throw new Error('조회할 K3s 컨텍스트를 --context NAME으로 지정하세요.')
+    throw new Error(messages.query.context)
   }
   if (
     namespace !== undefined &&
     (!/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(namespace) || namespace.length > 63)
   ) {
-    throw new Error('올바른 --namespace 이름을 지정하세요.')
+    throw new Error(messages.query.namespace)
   }
   const kinds: Kind[] =
     mode === 'namespaces'
