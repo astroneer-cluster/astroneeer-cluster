@@ -556,12 +556,12 @@ rejects two 'pvc running' '["--public-ip","192.0.2.56","--public-port","8777"]'
     case "$*" in
       *'get namespace'*) echo namespace/astro-servers ;;
       *'get statefulsets'*replicas*) printf 'second ' ;;
-      *'get statefulsets'*) printf 'factory=%s second=upgraded ' "$old" ;;
+      *'get statefulsets'*) printf 'factory=%s second=%s ' "$old" "$other" ;;
       *'get statefulset second'*) printf '%s' "$same" ;;
       'apply -f '*) cp "$3" "$WORK/applied.json" ;;
     esac
   }
-  old=ghcr.io/birdhimself/astroneer-server@sha256:1
+  old=ghcr.io/birdhimself/astroneer-server@sha256:1 other=upgraded
   deploy > "$WORK/log"
   [ "$(node -p 'JSON.parse(fs.readFileSync(process.argv[1])).items.map((o) => o.metadata.name + "=" + o.spec.template.spec.containers[0].image).join()' "$WORK/applied.json")" = "factory=$old" ] ||
     fail 'a running game is applied again or an upgraded image is lost'
@@ -569,6 +569,9 @@ rejects two 'pvc running' '["--public-ip","192.0.2.56","--public-port","8777"]'
   [ "$(grep -c "astroctl cluster upgrade factory --context $CTX --image $GAME_IMAGE@$GAME_DIGEST --apply" "$WORK/log")" = 1 ] ||
     fail 'the replacement of the earlier game image is not explained'
   ! grep -q 'upgrade second' "$WORK/log" || fail 'an image that the user chose is reported as an earlier one'
+  other=$old
+  deploy > "$WORK/log"
+  grep -q "upgrade second --context $CTX --image $GAME_IMAGE@$GAME_DIGEST --apply" "$WORK/log" || fail 'the image of a running game is not mentioned'
 )
 
 # An unreachable API must not look like an empty cluster.

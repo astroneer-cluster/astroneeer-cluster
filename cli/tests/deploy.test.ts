@@ -129,40 +129,37 @@ it('previews and applies requests to a stopped game preserving other resources',
   })
 })
 it('changes the start command of an installed game together with its image so that both launchers work', () => {
-  const start = (line: string) => [
-    'cp /config/launcher.toml /astrotux/launcher.toml\n' + line + 'exec /entrypoint.sh\n',
-  ]
+  const bash = ['/bin/bash', '-ec']
+  const legacy = 'cp /config/launcher.toml /astrotux/launcher.toml\nexec /entrypoint.sh\n'
   const own = '/usr/local/bin/astro-game-launcher'
-  const both = start('if [ -x ' + own + ' ]; then exec ' + own + ' serve; fi\n')
+  const both = legacy.replace('exec', 'if [ -x ' + own + ' ]; then exec ' + own + ' serve; fi\nexec')
   const image = 'ghcr.io/owner/app@sha256:' + 'a'.repeat(64)
-  const stopped = (args: string[], current = 'old') => [
-    JSON.stringify(resources[2]).replace(
-      '"image":"old"',
-      JSON.stringify({ image: current, args }).slice(1, -1),
-    ),
-    '{"items":[]}',
-  ]
-  replies = stopped(start(''))
-  expect(upgrade('factory', { context: ctx, image }, run).args).toEqual(both)
-  replies = stopped(start(''))
-  upgrade('factory', { context: ctx, image, apply: true }, run)
-  expect(JSON.parse(calls.at(-1)!.args.at(-1)!).at(-1)).toEqual({
-    op: 'replace',
-    path: '/spec/template/spec/containers/0/args',
-    value: both,
-  })
-  // The way back, a command of somebody else and a change of the requests alone keep the command.
-  for (const [args, current] of [
-    [both, 'old'],
-    [['serve'], 'old'],
-    [start(''), image],
-  ] as [string[], string][]) {
-    replies = stopped(args, current)
-    expect(upgrade('factory', { context: ctx, image }, run).args).toBeUndefined()
+  function change(
+    start: string,
+    { command = bash, current = 'old', more = [] as string[], apply = false } = {},
+  ) {
+    const container = JSON.stringify({ image: current, command, args: [start, ...more] }).slice(1, -1)
+    replies = [JSON.stringify(resources[2]).replace('"image":"old"', () => container), '{"items":[]}']
+    return upgrade('factory', { context: ctx, image, apply }, run).args
   }
+  expect(change(legacy)).toEqual([both])
+  // Kustomize drops the last line break of the command that the installer writes.
+  expect(change(legacy.trimEnd())).toEqual([both])
+  change(legacy, { apply: true })
+  expect(JSON.parse(calls.at(-1)!.args.at(-1)!)).toEqual([
+    { op: 'test', path: '/metadata/resourceVersion', value: '12' },
+    { op: 'replace', path: '/spec/template/spec/containers/0/image', value: image },
+    { op: 'replace', path: '/spec/template/spec/containers/0/args', value: [both] },
+  ])
+  // The way back, a change of the requests alone and every command of somebody else keep the command.
+  expect(change(both)).toBeUndefined()
+  expect(change(legacy, { current: image })).toBeUndefined()
+  expect(change(legacy, { command: ['/custom'] })).toBeUndefined()
+  expect(change(legacy, { more: ['more'] })).toBeUndefined()
+  expect(change('if false; then\nexec /entrypoint.sh\nfi\nexec /custom.sh\n')).toBeUndefined()
+  expect(change('serve')).toBeUndefined()
   // The installer writes the same command.
-  const setup = readFileSync('scripts/k3s/ubuntu-setup.sh', 'utf8').replace(/^ +/gm, '')
-  expect(setup).toContain(both[0])
+  expect(readFileSync('scripts/k3s/ubuntu-setup.sh', 'utf8').replace(/^ +/gm, '')).toContain(both)
 })
 it('upgrades one stopped static game with a version precondition and never changes replicas or PVCs', () => {
   const opts = { context: ctx, image: 'ghcr.io/owner/app@sha256:' + 'a'.repeat(64), apply: true }

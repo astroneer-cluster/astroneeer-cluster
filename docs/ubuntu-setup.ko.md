@@ -191,6 +191,8 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 
 새로 만드는 서버는 `ghcr.io/astroneer-cluster/astroneer-game-server` 이미지를 씁니다. 0.9.0 이하의 스크립트로 만든 서버는 스크립트를 다시 실행해도 이전 이미지(`ghcr.io/birdhimself/astroneer-server`)를 그대로 쓰고, 스크립트가 교체 명령을 알려 줍니다. 월드와 서버 설정은 이미지 밖에 있어서 교체해도 유지됩니다.
 
+**astroctl 0.10.0 이상이 필요합니다.** 설치 스크립트를 다시 실행하면 함께 업데이트됩니다. `astroctl --version`으로 먼저 확인하세요. 0.9.0 이하의 `cluster upgrade`는 이미지만 바꾸고 시작 명령을 고치지 않아서 게임이 켜지지 않습니다.
+
 ```sh
 ID=factory CTX=astroneer   # WSL은 CTX=astro-wsl
 astroctl --json players "$ID"
@@ -199,9 +201,9 @@ astroctl stop "$ID" --wait
 astroctl cluster upgrade "$ID" --context "$CTX" --image ghcr.io/astroneer-cluster/astroneer-game-server@sha256:6b148b5ba838d0c57c3ab7271c7a13bf2c32765582de23b67582b4abec56ed1e
 ```
 
-마지막 명령은 미리보기입니다. `previous`에 나온 이미지를 적어 두고, 같은 명령에 `--apply`를 붙여 실행한 뒤 `astroctl start "$ID" --wait`로 시작하세요. 새 Pod가 게임 파일을 다시 내려받으므로 회선에 따라 20분 넘게 걸릴 수 있습니다. 15분이 지나 `startup_timeout`이 나와도 다운로드는 계속됩니다. 게임이 켜진 뒤 시작 명령을 한 번 더 실행하면 됩니다.
+마지막 명령은 미리보기입니다. `previous`에 나온 이미지를 적어 두고, 같은 명령에 `--apply`를 붙여 실행한 뒤 `astroctl start "$ID" --wait --timeout 1500`으로 시작하세요. 새 Pod가 게임 파일을 다시 내려받으므로 회선에 따라 20분 넘게 걸릴 수 있습니다. 15분이 지나 `startup_timeout`이 나와도 다운로드는 계속됩니다. 게임이 켜진 뒤 시작 명령을 한 번 더 실행하면 됩니다.
 
-되돌리려면 서버를 중지하고 `--image`에 적어 둔 이전 이미지를 넣어 같은 방법으로 실행하세요. 0.9.0 이하의 설치 스크립트를 다시 쓰려면 먼저 이전 이미지로 되돌려야 합니다. 그 스크립트는 새 이미지를 켜지 못합니다.
+되돌리려면 서버를 중지하고 `--image`에 적어 둔 이전 이미지를 넣어 같은 방법으로 실행하세요. 0.9.0 이하의 설치 스크립트를 다시 쓰려면 먼저 이전 이미지로 되돌리세요. 그 스크립트는 중지된 서버의 시작 명령을 예전 것으로 바꾸므로 새 이미지가 켜지지 않습니다.
 
 설치와 운영에 쓰는 파일은 모두 `~/.astroneer`에 있습니다.
 
