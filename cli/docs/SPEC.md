@@ -2,7 +2,7 @@
 
 ## Scope and ownership
 
-Start with an existing K3s cluster and an explicit kubectl context. Deliver the TypeScript command astroctl in @mirolab/astroctl. Use --home, ASTRONEER_HOME, then ~/.astroneer. Keep local configuration, trusted deployment assets, Kubernetes access and API credentials separate. Never package a site's manifests, credentials or worlds. Provide operator documentation in Korean with working examples.
+Start with an existing K3s cluster and an explicit kubectl context. Deliver the TypeScript command astroctl in @mirolab/astroctl. Use --home, ASTRONEER_HOME, then ~/.astroneer. Keep local configuration, trusted deployment assets, Kubernetes access and API credentials separate. The Ubuntu installer keeps its files in the setup, pki and site folders of ~/.astroneer. A rerun moves folders that earlier installers created in the user home, updates the paths in the stored profile and never replaces an existing folder. Never package a site's manifests, credentials or worlds. Provide operator documentation in Korean with working examples.
 
 Show help, results and errors in English, Korean or Japanese. The first value set among ASTROCTL_LANG, LC_ALL, LC_MESSAGES and LANG selects the language, then the operating system language. Use English for C, POSIX and any other language. ASTROCTL_LANG also accepts the country codes JP and KR. The Ubuntu installer follows the same rules without the operating system language and passes its choice to astroctl.
 

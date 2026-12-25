@@ -119,6 +119,45 @@ for run in "bash $script --yes" "cat $script | bash -s -- --yes"; do
   [[ $failure == *"Error: The command on line $line failed."* ]] || fail "wrong message for a failed command: $failure"
 done
 
+# Everything lives in ~/.astroneer. Earlier installers kept three folders directly in the home folder,
+# which a run moves together with the paths in the profile of astroctl.
+old_home=$tmp/user new_home=$tmp/user/.astroneer
+main_at() (  # user-id
+  uid=$1 HOME=$old_home
+  # shellcheck source=scripts/k3s/ubuntu-setup.sh
+  source "$script"
+  id() { echo "$uid"; }
+  preflight() { :; }
+  collect() { echo "count=$(saved SERVER_COUNT) $WORK $PKI $SITE_HOME"; exit; }
+  main
+)
+mkdir "$old_home"
+rejects main_at 0
+[ ! -e "$new_home" ] || fail 'a run as root creates folders'
+[ "$(main_at 1000)" = "count= $new_home/setup $new_home/pki $new_home/site" ] || fail 'a new installation uses other folders'
+[ "$(ls -A "$old_home")" = .astroneer ] || fail 'a new installation leaves files in the home folder'
+[ "$(stat -c %a "$new_home")" = 700 ] || fail 'other users can read ~/.astroneer'
+rm -r "$new_home"
+
+mkdir -p "$old_home"/{astro-setup,astro-pki,astro-site/cluster}
+echo SERVER_COUNT=3 > "$old_home/astro-setup/servers.env"
+echo old > "$old_home/astro-pki/operator.token"
+(umask 077; mkdir "$new_home")
+profile() { printf '{"format":"astroctl/v1","url":"https://astro.example.test","tokenFile":"%s/operator.token","ca":"%s/ingress-ca.crt"}\n' "$1" "$1"; }
+(umask 077; profile "$old_home/astro-pki" > "$new_home/auth.json")
+out=$(main_at 1000)
+[[ $out == *"Moved $old_home/astro-pki to $new_home/pki"* && $out == *'count=3 '* ]] || fail "the old folders are not used: $out"
+[ "$(ls -A "$old_home")" = .astroneer ] || fail 'an old folder is left'
+[ "$(cat "$new_home/pki/operator.token")" = old ] && [ -d "$new_home/site/cluster" ] || fail 'a moved folder is incomplete'
+[ "$(cat "$new_home/auth.json")" = "$(profile "$new_home/pki")" ] || fail 'astroctl looks for its token in the old folder'
+[ "$(stat -c %a "$new_home/auth.json")" = 600 ] || fail 'other users can read the profile'
+[[ $(main_at 1000) == 'count=3 '* ]] || fail 'a rerun moves the folders again'
+# An older script run later creates its folder again. The certificates in use stay.
+mkdir "$old_home/astro-pki"; echo other > "$old_home/astro-pki/operator.token"
+main_at 1000 >/dev/null
+[ "$(cat "$new_home/pki/operator.token" "$old_home/astro-pki/operator.token" | xargs)" = 'old other' ] && [ ! -e "$new_home/pki/astro-pki" ] ||
+  fail 'the certificates in use were replaced'
+
 # Stage the site the way astroctl cluster install does.
 SITE_HOME=$tmp/home WORK=$tmp/work
 mkdir -p "$SITE_HOME/cluster" "$WORK"
