@@ -32,6 +32,12 @@ jobs:
         run: |
           shellcheck -S warning scripts/k3s/ubuntu-uninstall.sh scripts/k3s/tests/test-ubuntu-uninstall.sh scripts/k3s/tests/test-ubuntu-cycle.sh scripts/k3s/tests/test-world-backup.sh
           bash scripts/k3s/tests/test-ubuntu-uninstall.sh
+      - name: Read the sudo password for coding agents
+        run: |
+          shellcheck cli/agent/askpass.sh scripts/k3s/tests/test-agent-sudo.sh
+          for ubuntu in 24.04 26.04; do
+            docker run --rm -v "$PWD:/repo:ro" "ubuntu:$ubuntu" bash /repo/scripts/k3s/tests/test-agent-sudo.sh
+          done
       - name: Test the game-only shutdown hook with real Linux process descriptors
         run: |
           set -euo pipefail

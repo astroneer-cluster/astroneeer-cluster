@@ -43,24 +43,32 @@ echo '== Install'
   # shellcheck disable=SC2034
   PLAYIT_IMAGE=registry.invalid/playit-agent:none
   k() { [[ $* == *'rollout status deploy/playit-agent '* ]] || kubectl --context "$CTX" "$@"; }
-  # The version of a release PR is not on npm yet. Then the package of this checkout takes its place.
-  versions=$(curl -fsS https://registry.npmjs.org/@mirolab%2fastroctl | jq -r '.versions | keys[]')
-  if ! grep -qxF "$ASTROCTL_VERSION" <<< "$versions"; then
-    install_astroctl() {
-      echo "astroctl $ASTROCTL_VERSION is not on npm. Installing the package of this checkout."
-      export npm_config_cache="$tmp/npm"
-      npm ci --ignore-scripts --no-fund --no-audit --loglevel=error
-      npm run build
-      npm pack --ignore-scripts --pack-destination "$tmp"
-      unset npm_config_cache
-      sudo env PATH="$PATH" npm install -g "$tmp/mirolab-astroctl-$ASTROCTL_VERSION.tgz" --no-fund --no-audit --loglevel=error
-    }
-  fi
+  # The package on npm is tested when it has the content of this checkout. Before a release the checkout takes its place.
+  eval "published_$(declare -f install_astroctl)"
+  install_astroctl() {
+    local package=$tmp/mirolab-astroctl-$ASTROCTL_VERSION.tgz
+    export npm_config_cache="$tmp/npm"
+    npm ci --ignore-scripts --no-fund --no-audit --loglevel=error
+    npm run build
+    npm pack --ignore-scripts --pack-destination "$tmp"
+    unset npm_config_cache
+    if curl -fsS -o "$tmp/npm.tgz" "https://registry.npmjs.org/@mirolab/astroctl/-/astroctl-$ASTROCTL_VERSION.tgz" &&
+      [ "$(tar -xzOf "$tmp/npm.tgz" | sha256sum)" = "$(tar -xzOf "$package" | sha256sum)" ]; then
+      echo "Installing astroctl $ASTROCTL_VERSION from npm."
+      published_install_astroctl
+    else
+      echo 'npm does not have this astroctl. Installing the package of this checkout.'
+      sudo env PATH="$PATH" npm install -g "$package" --no-fund --no-audit --loglevel=error
+    fi
+  }
   main --yes --no-start
 )
 [ -d "$HOME/.astroneer/pki" ] && [ -x /usr/local/bin/astroctl ] && grep -q 'astro.cycle.test' /etc/hosts || fail 'the installation is incomplete'
 [ "$(k -n astro-servers get pvc -o name | wc -l)" = 2 ] || fail 'the worlds are missing'
 [ "$(ls "$HOME/.astroneer/storage" | sed 's/.*_saved-//' | sort | xargs)" = 'base-0 moon-0' ] || fail 'the worlds are not in ~/.astroneer/storage'
+
+(cd "$HOME/.astroneer" && sha256sum --check --quiet .agents/astroctl.sha256 && [ -s .claude/skills/astroneer-monitor/SKILL.md ] && [ -s .agents/skills/astroneer-manage/SKILL.md ]) ||
+  fail 'the files for coding agents are missing'
 
 echo '== A running game that saves when it stops'
 image=$(sed -n 's/^NODE_IMAGE=//p' scripts/k3s/ubuntu-setup.sh)

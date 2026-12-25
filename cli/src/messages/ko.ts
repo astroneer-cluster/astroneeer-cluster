@@ -7,6 +7,9 @@ export const ko: Messages = {
     initPath: (path) => `설치 경로  ${path}`,
     initCluster: '클러스터 관리자는 먼저 구성과 권한을 확인하세요.',
     initApi: '기존 게임 서버를 관리하려면 API에 로그인하세요.',
+    initAgents: 'Claude Code, Codex, Antigravity로도 서버를 관리할 수 있습니다. 이 디렉터리에서 실행하세요.',
+    initKept: (files) =>
+      `직접 수정한 파일은 그대로 둡니다  ${files}  (새 버전을 받으려면 파일을 옮긴 뒤 astroctl init을 다시 실행하세요)`,
     loggedOut: '연결 정보를 삭제했습니다. 토큰은 서버에서 별도로 폐기하세요.',
     list: '서버 ID  권한 (실제 등록 여부는 별도로 확인)',
     onOff: 'on 또는 off를 입력하세요.',

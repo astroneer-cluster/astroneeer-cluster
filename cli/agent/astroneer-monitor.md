@@ -1,0 +1,66 @@
+---
+name: astroneer-monitor
+description: Check the health of the Astroneer dedicated servers on this computer with astroctl and kubectl, without changing anything. Use for server status, players online, saves, backups, logs, resource use, connection problems and regular checks, and for requests such as 서버 상태, 접속자, 모니터링, 로그 or 접속이 안 돼요.
+---
+
+# Monitor Astroneer servers
+
+Only read here. Use the skill `astroneer-manage` for a change. `SERVER` is an ID from `astroctl list` and `CONTEXT` a name from `kubectl config get-contexts -o name`.
+
+## Quick check
+
+```sh
+astroctl list
+astroctl --json status SERVER
+astroctl --json players SERVER
+astroctl --json saves SERVER
+astroctl doctor --context CONTEXT
+kubectl --context CONTEXT get pods -A
+```
+
+Read the exit code, states and fields, because sentences change with the language.
+
+| Field of `status` | Meaning |
+| --- | --- |
+| `local.state` | `ready` is good. `starting` is normal for several minutes after a start. `degraded` means repeated failures, see `local.reason`. |
+| `local.checked_at` | Time of the last check in UTC. An old time means that the checker is stuck. |
+| `external.state` | Always `unknown`. Nothing tests the connection from outside. |
+| `world.online_players`, `world.max_players` | Players now and the limit. |
+| `average_fps` | Low without players, which is normal. It matters only while somebody plays. |
+
+`date` in `saves` is in UTC. The game saves every 15 minutes by default, so an older date on a running server deserves a look.
+
+## When the status cannot be read
+
+| Error | Next check |
+| --- | --- |
+| HTTP 503 | `kubectl --context CONTEXT -n astro-servers get statefulset,pod`. `0/0` is a stopped server, `0/1` one that starts or fails. |
+| HTTP 401 or 403 | `astroctl auth status` shows the permissions of the token. |
+| HTTP 404 | Compare the ID with `astroctl list`. |
+| Connection failed | `kubectl --context CONTEXT -n astro-router get pods`, then the service of K3s. |
+
+## Details
+
+```sh
+kubectl --context CONTEXT -n astro-servers logs SERVER-0 -c game --tail=50
+kubectl --context CONTEXT -n astro-servers logs SERVER-0 -c checker --tail=50
+kubectl --context CONTEXT -n astro-servers describe pod SERVER-0
+kubectl --context CONTEXT get events -A --field-selector type=Warning
+kubectl --context CONTEXT top pods -A
+astroctl cluster ports --context CONTEXT --namespace astro-servers
+df -h ~/.astroneer
+ls -l ~/.astroneer/backup
+```
+
+The log and the state of K3s itself need `sudo`, see `AGENTS.md`: `journalctl -u k3s -n 50 --no-pager` and `systemctl status k3s --no-pager`.
+
+## A player cannot connect
+
+1. `status` must be `ready`, the world must have a free place, and `access.whitelist_only` must allow the player.
+2. `astroctl playit status --context CONTEXT` shows whether the key of the tunnel is there. `kubectl --context CONTEXT -n astro-router logs deploy/playit-agent --tail=20` should have `playit connected` and a `tunnel_count` above 0. A warning `SessionNotSetup` together with it is harmless.
+3. The firewall of the Playit account may block the public IP of the player. Only the user can look there.
+4. Only a real connection with Steam proves that the server can be reached.
+
+## Report
+
+Start with one line per server: state, players, world and time of the last save. Then add only what needs attention, the evidence and one proposal. For regular checks, wait at least a few minutes between them and report changes only.

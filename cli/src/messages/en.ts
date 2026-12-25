@@ -5,6 +5,9 @@ export const en = {
     initPath: (path: string) => `Installation directory  ${path}`,
     initCluster: 'If you administer the cluster, check the layout and your permissions first.',
     initApi: 'To manage an existing game server, sign in to the API.',
+    initAgents: 'Claude Code, Codex and Antigravity can manage the servers. Start them in this directory.',
+    initKept: (files: string) =>
+      `Your own version stays  ${files}  (move it away and run astroctl init again to get the new one)`,
     loggedOut: 'Connection settings deleted. Revoke the token separately on the server.',
     list: 'Server ID  Access (check registration separately)',
     onOff: 'Enter on or off.',

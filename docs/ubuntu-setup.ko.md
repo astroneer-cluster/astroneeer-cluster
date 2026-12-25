@@ -223,6 +223,33 @@ astroctl start factory --wait --timeout 1500      # 시작
 
 `~/.astroneer/pki`에는 관리 토큰과 인증서 키가 있으니 따로 백업하고 공유하지 마세요.
 
+### Claude Code, Codex, agy로 관리하기
+
+astroctl 0.8.0부터 사용할 수 있습니다. 설치 스크립트가 `~/.astroneer`에 에이전트용 규칙(`AGENTS.md`)과 모니터링, 관리 스킬을 함께 넣습니다. 이 폴더에서 실행하고 평소처럼 말하면 됩니다.
+
+```sh
+cd ~/.astroneer
+claude        # 또는 codex, agy
+```
+
+> 서버 상태와 접속자를 알려줘 · 월드를 백업해줘 · 접속이 안 되는 원인을 찾아줘
+
+에이전트는 `astroctl --help`로 명령을 익히고, 서버를 중지하거나 월드를 바꾸기 전에 물어보도록 안내받습니다. 승인하기 전에 에이전트가 실행하려는 명령을 확인하세요.
+
+이미 설치한 서버에서는 다음 명령으로 추가합니다.
+
+```sh
+sudo env PATH="$PATH" npm install -g @mirolab/astroctl@latest && astroctl init
+```
+
+K3s 서비스의 상태와 로그를 볼 때는 `sudo`가 필요합니다. 이것까지 맡기려면 sudo 암호를 `~/.astroneer/.env`에 저장하세요. 다음 명령은 암호를 화면이나 셸 기록에 남기지 않습니다.
+
+```sh
+bash -c 'umask 077; read -rsp "sudo 암호: " p; echo; printf "SUDO_PASSWORD=%s\n" "$p" > ~/.astroneer/.env'
+```
+
+> 암호가 그대로 저장되며, 에이전트가 관리자 권한으로 명령을 실행할 수 있게 됩니다. 필요할 때만 만들고 다른 곳에 복사하지 마세요. 필요 없으면 `rm ~/.astroneer/.env`로 지웁니다.
+
 ### 월드 백업과 복원
 
 astroctl 0.7.0부터 사용할 수 있습니다.
@@ -312,7 +339,7 @@ curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/late
 | 삭제하는 것 | 남기는 것 |
 | --- | --- |
 | K3s와 게임 서버, Playit 에이전트, 월드 | `~/.astroneer/backup`의 백업 |
-| `~/.astroneer`의 나머지 설치 파일, 인증서, 토큰 | `~/.astroneer`에 직접 넣은 다른 파일 |
+| `~/.astroneer`의 나머지 설치 파일, 인증서, 토큰, 에이전트용 파일 | `~/.astroneer`에 직접 넣거나 고친 파일. sudo 암호를 저장한 `.env`도 남으니 직접 지우세요. |
 | kubeconfig의 이 클러스터 설정과 bash, zsh, fish의 `KUBECONFIG` 설정 | kubeconfig의 다른 클러스터 설정과 `.bak` 파일. 다른 클러스터 설정이 있으면 `KUBECONFIG` 설정도 남깁니다. |
 | `/etc/hosts`의 관리 API 호스트 이름 | `/etc/wsl.conf`의 `generateHosts=false` |
 | `astroctl` | `curl`, `openssl` 같은 Ubuntu 패키지와 직접 추가한 `ufw` 규칙 |

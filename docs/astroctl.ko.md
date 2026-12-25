@@ -153,6 +153,10 @@ astroctl admin factory https://steamcommunity.com/profiles/<번호> --context "$
 
 Steam 프로필의 URL이나 17자리 번호로 게임의 관리자를 등록합니다. 서버를 다시 시작하므로 접속자가 없을 때 실행하세요. 등록한 사람이 접속한 뒤 게임 메뉴에 **Server Admin**이 보이는지 확인하세요. 해제하려면 `--remove --apply`를 추가합니다. 게임의 관리자가 되어도 API 토큰의 권한은 바뀌지 않습니다. [관리자 등록의 자세한 동작](../cli/docs/guide.ko.md#서버-관리자-등록)
 
+## 코딩 에이전트로 관리
+
+`astroctl init`은 설치 경로에 Claude Code, Codex, Antigravity(`agy`)용 `AGENTS.md`와 스킬을 만듭니다. 그 폴더에서 에이전트를 실행하면 서버를 모니터링하고 관리할 수 있습니다. astroctl 0.8.0부터 사용할 수 있습니다. [만드는 파일과 sudo 설정](../cli/docs/guide.ko.md#코딩-에이전트로-관리)
+
 ## 포트와 네트워크 경로
 
 `astroctl cluster ports --context "$CTX"`에서 먼저 네임스페이스와 Service 이름을 확인합니다. `port`는 Service가 받는 포트이고 `targetPort`는 대상 Pod의 번호 또는 포트 이름입니다. 예를 들어 `factory-relay`의 `8777/UDP`는 `factory`라는 포트를 거쳐 릴레이 Pod의 `18777/UDP`에 도착합니다.

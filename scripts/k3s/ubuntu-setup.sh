@@ -211,6 +211,7 @@ messages_en() {
     [not_started]='game not started'
     [manage]='Manage: astroctl status {1} (in a new terminal)'
     [pki_note]='Certificates and tokens: {1} (back them up and never share them)'
+    [agents_note]='Claude Code, Codex and agy can manage the servers. Start them in {1}'
     [wsl_closes]='The servers stop when you close every WSL window. To start them automatically, run this again and answer yes to the question about automatic start.'
   )
 }
@@ -369,6 +370,7 @@ messages_ko() {
     [not_started]='게임 시작 안 함'
     [manage]='관리: astroctl status {1} (새 터미널에서 실행)'
     [pki_note]='인증서와 토큰: {1} (백업하고 공유하지 마세요)'
+    [agents_note]='Claude Code, Codex, agy로도 서버를 관리할 수 있습니다. {1} 폴더에서 실행하세요'
     [wsl_closes]='WSL 창을 모두 닫으면 서버가 꺼집니다. 자동으로 켜려면 다시 실행해 자동 시작 질문에 yes로 답하세요.'
   )
 }
@@ -527,6 +529,7 @@ messages_ja() {
     [not_started]='ゲームは起動していません'
     [manage]='管理: astroctl status {1} (新しいターミナルで実行)'
     [pki_note]='証明書とトークン: {1} (バックアップし、共有しないでください)'
+    [agents_note]='Claude Code、Codex、agy でもサーバーを管理できます。{1} で起動してください'
     [wsl_closes]='WSL のウィンドウをすべて閉じるとサーバーが停止します。自動で起動するには、もう一度実行して自動起動の質問に yes と答えてください。'
   )
 }
@@ -1592,6 +1595,9 @@ login() {
   sign_in 2>/dev/null || { sleep 5; sign_in; }
 }
 
+# Instructions and skills for coding agents. The servers run without them, so a problem here does not stop the installation.
+write_agent_files() { astroctl --home "${WORK%/*}" init >/dev/null || true; }
+
 # Runs in the settings Pod. A game started before the settings were written leaves a
 # file without them, so entered values replace what is there and other lines stay.
 settings_script() {
@@ -1753,6 +1759,7 @@ summary() {
   done
   note manage "${SERVERS[0]}"
   note pki_note "$PKI"
+  if [ -e "${WORK%/*}/AGENTS.md" ]; then note agents_note "${WORK%/*}"; fi
   if [ "$WSL" = yes ] && [ "$AUTOSTART" != yes ]; then note wsl_closes; fi
 }
 
@@ -1818,6 +1825,7 @@ main() {
   join_node2
   deploy
   login
+  write_agent_files
   for ((n = 1; n <= SERVER_COUNT; n++)); do configure_game "${SERVERS[n - 1]}" "$n"; done
   if [ "$START" = yes ]; then start_games "${SERVERS[@]}"; fi
   autostart
