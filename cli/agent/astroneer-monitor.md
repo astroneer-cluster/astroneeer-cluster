@@ -72,7 +72,7 @@ On the computer that runs the game, run `astroctl doctor --context CONTEXT --per
 
 Read `tick` for the game, `path` for the internal network, `external` for delay outside the server and `thermal` for heat. Each is `ok`, `warning`, `partial` or `unknown`. On WSL, expect `external` to be `partial` when Windows does not answer the ping but a target beyond it does.
 
-기본 설치에서 `tick`이 `warning`이면 `--json`으로 `thread_percent`, `throttled`, `oom_kill`도 확인하고, `qos`가 `BestEffort`인 것만으로는 랙의 원인으로 보고하지 마세요.
+A default installation sets no resource requests, so `tick` is always `warning` there. Read `qos`, `thread_percent`, `throttled` and `oom_kill` with `--json`, and do not report `BestEffort` alone as the cause of lag.
 
 ## Report
 
