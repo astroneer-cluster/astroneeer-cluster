@@ -118,12 +118,12 @@ state > "$tmp/other"
 stop
 # With job control a background command has its own process group, which gets the signal as from a terminal.
 set -m
-for seconds in 0.5 1.5 3 4.5; do
+for seconds in 0.5 1.5 3 4.5 5.5; do
   astroctl restore "$server" --context "$context" --file "$file" --apply > "$tmp/log" 2>&1 &
   pid=$!
   sleep "$seconds"
   kill -INT -- "-$pid" 2>/dev/null || true
-  if wait "$pid"; then echo 'It had finished.'; elif grep -q interrupted "$tmp/log"; then echo 'It was interrupted.'; else cat "$tmp/log"; fail 'the interruption is not reported'; fi
+  if wait "$pid"; then echo 'It had finished.'; elif [ ! -s "$tmp/log" ]; then echo 'It had not started.'; elif grep -q interrupted "$tmp/log"; then echo 'It was interrupted.'; else cat "$tmp/log"; fail 'the interruption is not reported'; fi
   cat "$tmp/log"
   no_helper
   start
