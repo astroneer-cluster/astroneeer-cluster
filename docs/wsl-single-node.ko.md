@@ -113,7 +113,7 @@ f=$(awk '/linux-x64\.tar\.xz$/{print $2}' SHASUMS256.txt)
 curl -fsS "$base/$f" -o "$f"
 grep " $f\$" SHASUMS256.txt | sha256sum -c -
 sudo tar -xJf "$f" -C /usr/local --strip-components=1 --no-same-owner
-sudo npm install -g @mirolab/astroctl@0.9.0
+sudo npm install -g @mirolab/astroctl@0.10.0
 echo "export ASTROCTL_LANG=ko" >> ~/.bashrc   # 한국어로 표시
 export ASTROCTL_LANG=ko
 astroctl --version
