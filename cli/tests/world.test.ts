@@ -554,7 +554,7 @@ describe('restoring a world', () => {
     write(join(root, 'saved-factory-0/world/SaveGames', old), 'older world')
     write(join(root, 'saved-factory-0/world', settings), encode(text + ini('SAVE_1')))
     writeFileSync(join(root, 'w.tar.gz'), execFileSync('tar', ['-cz', 'saved-factory-0'], { cwd: root }))
-    expect((await restore(lab(), join(root, 'w.tar.gz'))).data.active).toBe('SAVE_1')
+    expect((await restore(lab(), join(root, 'w.tar.gz'), { apply: false })).data.active).toBe('SAVE_1')
   })
 
   it('changes nothing on a server that has no settings yet', async () => {
