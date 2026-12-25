@@ -2,6 +2,9 @@ import type { Messages } from './en.js'
 
 export const ja: Messages = {
   performance: {
+    profile: '同じサイトであることを確認してから現在の API プロファイルの FPS も取得',
+    unavailable: 'コンテキストと Pod 読み取り権限、ゲームコンテナの起動を確認してください。',
+    not_local: 'ゲームノードでプロセスの cgroup を読めるアカウントを使用してください。',
     cpu: 'ゲームの CPU 要求を整数コアまたはミリコアで指定してください（例 500m）',
     memory: 'ゲームのメモリー要求を Mi または Gi で指定してください（例 1Gi）',
     restart: '次回の起動時に Pod を再作成します。稼働中のテンプレート変更は接続を切断します。',

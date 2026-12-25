@@ -206,16 +206,16 @@ kubectl --context "$CTX" -n astro-servers get pvc
 ```sh
 astroctl --json status factory
 astroctl doctor --context "$CTX" --performance factory
-astroctl --json doctor --context "$CTX" --performance factory --tunnel "$TUNNEL_IP"
+astroctl --json doctor --context "$CTX" --performance factory --profile-fps --tunnel "$TUNNEL_IP"
 ```
 
 접속자가 있을 때 `average_fps`가 30 근처면 외부 지연과 저장 시각을 함께 확인하세요. 빈 서버는 약 3 FPS가 정상입니다. 새 checker와 API는 최근 한 시간 동안 접속자가 있는 표본만 모아 `fps_history`에 최저값·평균·표본 수와 최근 최대 12개를 보냅니다. 재시작하면 이력이 초기화됩니다. `last_saved_at`은 신뢰할 수 있는 저장 로그가 있을 때 표시합니다.
 
-진단은 10초 간격으로 Linux cgroup v2와 /proc을 읽고 네 항목을 출력합니다. 같은 노드의 containerd 프로세스와 Pod ID가 일치해야 합니다. API 로그인, Pod 읽기 권한, 로컬 카운터, 센서 또는 ICMP 응답이 없으면 관련 항목에 측정 불가 또는 일부만 측정으로 표시합니다.
+진단은 10초 간격으로 Linux cgroup v2와 /proc을 읽고 네 항목을 출력합니다. 선택한 파드의 게임 컨테이너 ID와 로컬 cgroup이 일치할 때만 호스트와 외부 경로를 측정합니다. API 프로필이 같은 사이트를 가리키는지 확인한 뒤 `--profile-fps`를 추가하면 해당 프로필의 FPS와 접속자 수를 함께 표시합니다. API 로그인, Pod 읽기 권한, 로컬 카운터, 센서 또는 ICMP 응답이 없으면 관련 항목에 측정 불가 또는 일부만 측정으로 표시합니다.
 
 - 서버 틱은 접속 중 FPS 25 미만, 가장 바쁜 게임 스레드 80% 이상, CPU 스로틀·OOM 종료 증가, BestEffort를 경고합니다. BestEffort는 자원 경쟁 시 위험 신호입니다. `memory_psi_avg10`은 호스트 메모리 대기 시간 비율입니다.
 - 서버 내부 경로의 `udp_errors`는 게임·릴레이·에이전트 네트워크별 InErrors, RcvbufErrors, SndbufErrors 증가량입니다. 각 값이 0이어도 패킷별 지연은 별도로 측정해야 합니다.
-- 외부 지연은 게이트웨이와 1.1.1.1, 선택한 터널 IPv4에 각각 10회 ping을 보냅니다. 최대 왕복 시간이 게이트웨이 20ms, 외부 100ms를 넘으면 경고합니다. ICMP와 실제 게임 UDP의 경로는 다를 수 있습니다.
+- 외부 지연은 게이트웨이와 1.1.1.1, 선택한 터널 IPv4에 각각 10회 ping을 보냅니다. ICMP 응답이 일부 유실되거나 최대 왕복 시간이 게이트웨이 20ms, 외부 100ms를 넘으면 경고합니다. ICMP와 실제 게임 UDP의 경로는 다를 수 있습니다.
 - 호스트 발열은 열 스로틀 누적 시간 증가 또는 x86 패키지 온도가 임계값의 90%에 도달하면 경고합니다.
 
 ## 게임 자원 요청량

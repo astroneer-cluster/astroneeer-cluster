@@ -1,5 +1,41 @@
 import { it, expect } from 'vitest'
-import { udpErrors, thread, summarize, pingMax } from '../src/performance.js'
+import { udpErrors, thread, summarize, pingMax, diagnose, discover, pingStats } from '../src/performance.js'
+
+it('keeps a slot for pending agents and a missing relay, with no agent slot on Direct', () => {
+  const game =
+    'factory-0\tastroneer-game\tBurstable\tgame=containerd://' + 'a'.repeat(64) + '=2026-12-25T00:00:00Z \n'
+  const pending = 'agent-1\tplayit-agent\tBestEffort\t\n'
+  expect(discover(game, pending).slots).toEqual(['game', 'agent-0', 'relay'])
+  expect(discover(game, '').slots).toEqual(['game', 'relay'])
+  expect(discover(game, undefined).slots).toContain('agent')
+  expect(discover(game, pending).ids.get('a'.repeat(64))).toBe('game')
+})
+it('does not sample the CLI host or use a profile when Pod discovery fails', async () => {
+  const calls: string[] = []
+  const result = await diagnose(
+    '/absent',
+    { context: 'absent', performance: 'factory', profileFps: true },
+    async (file) => {
+      calls.push(file)
+      return undefined
+    },
+  )
+  expect(calls).toEqual(['kubectl', 'kubectl'])
+  expect(result.data.discovery).toBe('unavailable')
+  expect(result.data.tick.state).toBe('unknown')
+  expect(result.data.external.state).toBe('unknown')
+  expect(result.text.split('\n')).toHaveLength(4)
+})
+it('keeps latency and warns on partial ICMP replies', () => {
+  const ping = pingStats(
+    '10 packets transmitted, 8 received, 20% packet loss\nrtt min/avg/max/mdev = 2/8/16/1 ms',
+  )
+  expect(ping).toEqual({ max: 16, loss: 20 })
+  expect(
+    summarize({ udp: {} }, { udp: {} }, 10, {}, { gateway: 2, dns: ping.max, loss: { dns: ping.loss } })
+      .external.state,
+  ).toBe('warning')
+})
 
 it('reads named UDP columns and Linux thread CPU times with parentheses in the name', () => {
   expect(udpErrors('Udp: RcvbufErrors InErrors SndbufErrors NoPorts\nUdp: 3 5 1 999')).toEqual([5, 3, 1])

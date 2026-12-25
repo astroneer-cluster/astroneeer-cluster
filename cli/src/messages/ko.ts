@@ -2,6 +2,9 @@ import type { Messages } from './en.js'
 
 export const ko: Messages = {
   performance: {
+    profile: '같은 사이트인지 확인 후 활성 API 프로필의 FPS도 조회',
+    unavailable: '컨텍스트와 파드 읽기 권한, 게임 컨테이너 실행 여부를 확인하세요.',
+    not_local: '게임 노드에서 프로세스 cgroup을 읽을 수 있는 계정으로 실행하세요.',
     cpu: '게임 CPU 요청량을 정수 코어나 밀리코어로 지정하세요 (예시 500m)',
     memory: '게임 메모리 요청량을 Mi 또는 Gi 단위로 지정하세요 (예시 1Gi)',
     restart: '다음 시작 시 파드를 다시 만듭니다. 실행 중 템플릿을 바꾸면 접속이 끊깁니다.',

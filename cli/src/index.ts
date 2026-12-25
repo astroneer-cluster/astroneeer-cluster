@@ -186,13 +186,14 @@ for (const [mode, label] of Object.entries({
   if (mode === 'doctor')
     cmd
       .option('--performance <server>', messages.performance.help)
+      .option('--profile-fps', messages.performance.profile)
       .option('--tunnel <ipv4>', messages.performance.ping)
   cmd.action(async (opts) => {
     if (opts.performance !== undefined) {
       const report = await diagnose(home(), opts)
       return print(report.data, report.text)
     }
-    if (opts.tunnel !== undefined) throw Error(messages.performance.target)
+    if (opts.tunnel !== undefined || opts.profileFps) throw Error(messages.performance.target)
     const report = await inventory(mode, opts)
     if (!report.ok) process.exitCode = 1
     print(report.data, report.text)

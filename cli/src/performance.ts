@@ -12,6 +12,7 @@ const command = promisify(execFile)
 const labels = messages.performance
 type Counters = Record<string, number>
 type Sample = {
+  localGame?: boolean
   udp: Record<string, number[] | undefined>
   throttled?: number
   oom?: number
@@ -23,7 +24,7 @@ type Sample = {
   threads?: Counters
 }
 type Tick = { fps?: number; players?: number; qos?: string }
-type Latency = { gateway?: number; dns?: number; tunnel?: number }
+type Latency = { gateway?: number; dns?: number; tunnel?: number; loss?: Record<string, number | undefined> }
 function read(path: string) {
   try {
     return readFileSync(path, 'utf8').trim()
@@ -47,8 +48,10 @@ async function output(file: string, args: string[]) {
         env: { ...process.env, LC_ALL: 'C' },
       })
     ).stdout
-  } catch {
-    return ''
+  } catch (error) {
+    const failed = error as { code?: number; stdout?: string }
+    if (file === 'ping' && failed.code === 1) return failed.stdout
+    return undefined
   }
 }
 export function udpErrors(raw: string) {
@@ -69,6 +72,9 @@ export function thread(raw: string) {
 export function pingMax(raw: string) {
   const value = raw.match(/min\/avg\/max\/[a-z]+ = [\d.]+\/[\d.]+\/([\d.]+)\//)
   if (value && Number.isFinite(Number(value[1]))) return Number(value[1])
+}
+export function pingStats(raw: string) {
+  return { max: pingMax(raw), loss: number(raw.match(/([\d.]+)% packet loss/)?.[1]) }
 }
 function number(value: string | undefined) {
   if (value && Number.isFinite(Number(value))) return Number(value)
@@ -100,9 +106,9 @@ function sampleHost(sample: Sample) {
   }
   sample.memory_psi = number(read('/proc/pressure/memory').match(/^some avg10=([\d.]+)/)?.[1])
 }
-function collect(ids: Map<string, string>, hz?: number) {
-  const sample: Sample = { udp: { game: undefined, relay: undefined }, hz, threads: {} }
-  for (const role of ids.values()) sample.udp[role] = undefined
+function collect({ ids, slots }: ReturnType<typeof discover>, hz?: number) {
+  const sample: Sample = { udp: {}, hz, threads: {} }
+  for (const role of slots) sample.udp[role] = undefined
   for (const pid of names('/proc', /^\d+$/)) {
     const root = '/proc/' + pid
     const group = read(root + '/cgroup').match(/^0::(\/[^\n]*)$/m)?.[1]
@@ -111,6 +117,7 @@ function collect(ids: Map<string, string>, hz?: number) {
     if (!role || !group || group.includes('..')) continue
     sample.udp[role] ??= udpErrors(read(root + '/net/snmp'))
     if (role !== 'game') continue
+    sample.localGame = true
     const path = '/sys/fs/cgroup' + group
     sample.throttled ??= number(read(path + '/cpu.stat').match(/^nr_throttled (\d+)$/m)?.[1])
     sample.oom ??= number(read(path + '/memory.events').match(/^oom_kill (\d+)$/m)?.[1])
@@ -120,9 +127,7 @@ function collect(ids: Map<string, string>, hz?: number) {
       if (info) sample.threads![tid + '-' + info.start] = info.ticks
     }
   }
-  if (Object.keys(sample.udp).some((role) => role.startsWith('relay-'))) delete sample.udp.relay
-  if (sample.throttled !== undefined || sample.udp.game || Object.keys(sample.threads!).length)
-    sampleHost(sample)
+  if (sample.localGame) sampleHost(sample)
   return sample
 }
 function delta(a?: number, b?: number) {
@@ -159,10 +164,10 @@ export function summarize(a: Sample, b: Sample, seconds: number, tick: Tick, lat
     tick: {
       state: state(
         (fps ?? 30) < 25 || (percent ?? 0) >= 80 || !!throttled || !!oom || tick.qos === 'BestEffort',
-        [fps, percent, throttled, oom],
+        [percent, throttled, oom],
       ),
-      fps,
-      players: tick.players,
+      profile_fps: fps,
+      profile_players: tick.players,
       qos: tick.qos,
       thread_percent: percent,
       throttled,
@@ -177,8 +182,14 @@ export function summarize(a: Sample, b: Sample, seconds: number, tick: Tick, lat
       udp_errors: udp,
     },
     external: {
-      state: state(pings.some((v) => (v ?? 0) > 100) || (latency.gateway ?? 0) > 20, pings),
-      max_ms: latency,
+      state: state(
+        pings.some((v) => (v ?? 0) > 100) ||
+          (latency.gateway ?? 0) > 20 ||
+          Object.values(latency.loss ?? {}).some((v) => (v ?? 0) > 0),
+        pings,
+      ),
+      max_ms: { gateway: latency.gateway, dns: latency.dns, tunnel: latency.tunnel },
+      loss_percent: latency.loss,
     },
     thermal: {
       state: state(!!heat || (b.temperature ?? 0) >= (b.critical ?? Infinity) * 0.9, [heat, b.temperature]),
@@ -189,9 +200,43 @@ export function summarize(a: Sample, b: Sample, seconds: number, tick: Tick, lat
   }
 }
 
+const projection = String.raw`jsonpath={range .items[*]}{.metadata.name}{"\t"}{.metadata.labels.app\.kubernetes\.io/name}{"\t"}{.status.qosClass}{"\t"}{range .status.containerStatuses[*]}{.name}{"="}{.containerID}{"="}{.state.running.startedAt}{" "}{end}{"\n"}{end}`
+
+export function discover(game: string | undefined, router: string | undefined) {
+  const ids = new Map<string, string>()
+  const slots = ['game']
+  let qos: string | undefined
+  function record(role: string, slot: string, containers: string) {
+    const item = containers.split(' ').find((entry) => entry.startsWith(role + '='))
+    const id = item?.match(/=containerd:\/\/([a-f0-9]{64})=.+$/)?.[1]
+    if (id) ids.set(id, slot)
+  }
+  if (game) {
+    const [, app, quality, containers = ''] = game.split('\t')
+    if (app === 'astroneer-game') {
+      record('game', 'game', containers)
+      if (['BestEffort', 'Burstable', 'Guaranteed'].includes(quality)) qos = quality
+    }
+  }
+  if (router === undefined) slots.push('agent')
+  const next = { relay: 0, agent: 0 }
+  for (const line of router?.split('\n') ?? []) {
+    const [, app, , containers = ''] = line.split('\t')
+    const role =
+      app === 'astro-router-relay' ? 'relay' : /^playit-agent(?:-\d+)?$/.test(app) ? 'agent' : undefined
+    if (!role) continue
+    const slot = role + '-' + next[role]++
+    slots.push(slot)
+    record(role, slot, containers)
+  }
+  if (!next.relay) slots.push('relay')
+  return { ids, slots, qos }
+}
+
 export async function diagnose(
   home: string,
-  opts: { context: string; performance: string; tunnel?: string },
+  opts: { context: string; performance: string; tunnel?: string; profileFps?: boolean },
+  run: typeof output = output,
 ) {
   const server = serverId(opts.performance)
   const tunnel = opts.tunnel
@@ -201,56 +246,56 @@ export async function diagnose(
   )
     throw Error(labels.target)
   const base = ['--context', context(opts.context), '--request-timeout=10s']
-  const ids = new Map<string, string>()
-  const tick: Tick = {}
-  const pods = async (ns: string) => {
-    const raw = await output('kubectl', [...base, '-n', ns, 'get', 'pods', '-o', 'json'])
-    if (!raw) return
-    for (const pod of JSON.parse(raw).items) {
-      const game = ns === 'astro-servers'
-      if (game && pod.metadata.name !== server + '-0') continue
-      const app = pod.metadata.labels?.['app.kubernetes.io/name']
-      const role = game
-        ? 'game'
-        : app === 'astro-router-relay'
-          ? 'relay'
-          : /^playit-agent(?:-\d+)?$/.test(app)
-            ? 'agent'
-            : undefined
-      if (!role) continue
-      if (game) tick.qos = pod.status?.qosClass
-      const container = pod.status?.containerStatuses?.find((item: { name: string }) => item.name === role)
-      const id = container?.containerID?.match(/^containerd:\/\/([a-f0-9]{64})$/)?.[1]
-      if (id && container.state?.running) ids.set(id, game ? role : role + '-' + ids.size)
+  const pods = (ns: string, filter: string[] = []) =>
+    run('kubectl', [...base, '-n', ns, 'get', 'pods', ...filter, '-o', projection])
+  const [game, router] = await Promise.all([
+    pods('astro-servers', ['--field-selector', 'metadata.name=' + server + '-0']),
+    pods('astro-router'),
+  ])
+  const target = discover(game, router)
+  function report(
+    discovery: 'unavailable' | 'not_local' | 'verified',
+    seconds = 0,
+    groups = summarize({ udp: {} }, { udp: {} }, 0, {}, {}),
+  ) {
+    const text = Object.entries(groups)
+      .map(([key, group]) => {
+        const { state, ...values } = group
+        const detail = discovery === 'verified' ? JSON.stringify(values) : labels[discovery]
+        return [labels[key as keyof typeof groups], labels[state], detail].join('  ')
+      })
+      .join('\n')
+    return { data: { server, context: opts.context, discovery, seconds, ...groups }, text }
+  }
+  if (!Array.from(target.ids.values()).includes('game')) return report('unavailable')
+  const hz = number((await run('getconf', ['CLK_TCK']))?.trim())
+  const before = collect(target, hz)
+  if (!before.localGame) return report('not_local')
+  const start = performance.now()
+  const gateway = (await run('ip', ['-4', 'route', 'show', 'default']))?.match(/via ([0-9.]+)/)?.[1]
+  const ping = async (host?: string) =>
+    pingStats(host && isIPv4(host) ? ((await run('ping', ['-n', '-c', '10', '-w', '11', host])) ?? '') : '')
+  const [local, dns, remote] = await Promise.all([ping(gateway), ping('1.1.1.1'), ping(tunnel), delay(10000)])
+  const after = collect(target, hz)
+  if (!after.localGame) return report('not_local')
+  const elapsed = (performance.now() - start) / 1000
+  const tick: Tick = { qos: target.qos }
+  if (opts.profileFps) {
+    try {
+      const status = await connect(home).read(server, 'status')
+      tick.fps = status.average_fps ?? undefined
+      tick.players = status.world?.online_players ?? undefined
+    } catch {
+      /* The API profile is independent of the Kubernetes context. */
     }
   }
-  await Promise.all([pods('astro-servers'), pods('astro-router')])
-  const hz = number((await output('getconf', ['CLK_TCK'])).trim())
-  const before = collect(ids, hz)
-  const start = performance.now()
-  const gateway = (await output('ip', ['-4', 'route', 'show', 'default'])).match(/via ([0-9.]+)/)?.[1]
-  const ping = async (host?: string) =>
-    host && isIPv4(host) ? pingMax(await output('ping', ['-n', '-c', '10', '-w', '11', host])) : undefined
-  const [local, dns, remote] = await Promise.all([ping(gateway), ping('1.1.1.1'), ping(tunnel), delay(10000)])
-  const after = collect(ids, hz)
-  const elapsed = (performance.now() - start) / 1000
-  try {
-    const status = await connect(home).read(server, 'status')
-    tick.fps = status.average_fps ?? undefined
-    tick.players = status.world?.online_players ?? undefined
-  } catch {
-    /* A missing API profile still allows host diagnostics. */
-  }
   const groups = summarize(before, after, elapsed, tick, {
-    gateway: local,
-    dns,
-    ...(tunnel && { tunnel: remote }),
+    gateway: local.max,
+    dns: dns.max,
+    ...(tunnel && { tunnel: remote.max }),
+    loss: { gateway: local.loss, dns: dns.loss, ...(tunnel && { tunnel: remote.loss }) },
   })
-  const text = Object.entries(groups)
-    .map(([key, group]) => {
-      const { state, ...values } = group
-      return [labels[key as keyof typeof groups], labels[state], JSON.stringify(values)].join('  ')
-    })
-    .join('\n')
-  return { data: { server, context: opts.context, seconds: elapsed, ...groups }, text }
+  if (opts.profileFps && groups.tick.profile_fps === undefined && groups.tick.state === 'ok')
+    groups.tick.state = 'partial'
+  return report('verified', elapsed, groups)
 }

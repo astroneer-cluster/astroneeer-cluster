@@ -1,5 +1,8 @@
 export const en = {
   performance: {
+    profile: 'Include FPS from the active API profile after confirming it belongs to this site',
+    unavailable: 'Check the context, Pod read permissions and running game container.',
+    not_local: 'Run on the game node with access to its process cgroups.',
     cpu: 'Game CPU request in whole cores or millicores, e.g. 500m',
     memory: 'Game memory request in Mi or Gi, e.g. 1Gi',
     restart: 'The next start recreates the Pod. A live template change disconnects players.',
