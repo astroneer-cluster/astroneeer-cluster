@@ -490,6 +490,10 @@ out=$(HOME=$tmp/shells; set_kubeconfig 2>&1) || fail "a file that cannot be writ
 [[ $out == *"Could not write $tmp/shells/.zshrc."*"$line"*"Could not write $fish/conf.d/astroctl.fish."* ]] || fail "a missing setting is not named: $out"
 chmod 700 "$fish/conf.d"
 (HOME=$tmp/shells XDG_CONFIG_HOME=$tmp/xdg; mkdir -p "$tmp/xdg/fish"; set_kubeconfig >/dev/null; [ -s "$tmp/xdg/fish/conf.d/astroctl.fish" ]) || fail 'XDG_CONFIG_HOME is ignored'
+(HOME=$tmp/linked; mkdir -p "$HOME/.config/fish" "$tmp/dotfiles"
+  echo 'export KUBECONFIG=/mine' > "$HOME/.profile"
+  echo 'set -gx KUBECONFIG /mine' > "$tmp/dotfiles/config.fish"; ln -s "$tmp/dotfiles/config.fish" "$HOME/.config/fish/config.fish"
+  set_kubeconfig; [ ! -e "$HOME/.bashrc" ] && [ ! -e "$HOME/.config/fish/conf.d" ]) || fail 'a setting in .profile or behind a link is overridden'
 
 # Names must be accepted in locales where letters do not sort between space and tilde.
 if locale -a | grep -qi '^en_US\.utf-\?8$'; then

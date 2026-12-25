@@ -973,11 +973,11 @@ install_k3s() {
 # Without this variable the kubectl of K3s reads only the file of root. A setting of the user stays.
 set_kubeconfig() {
   local line='export KUBECONFIG=~/.kube/config' fish=${XDG_CONFIG_HOME:-$HOME/.config}/fish
-  if ! grep -qs 'KUBECONFIG=' "$HOME/.bashrc"; then add_line "$HOME/.bashrc" "$line"; fi
+  if ! grep -qs 'KUBECONFIG=' "$HOME"/.{bashrc,bash_aliases,bash_profile,bash_login,profile}; then add_line "$HOME/.bashrc" "$line"; fi
   if [ -e "$HOME/.zshrc" ] && ! grep -qs 'KUBECONFIG=' "$HOME/.zshenv" "$HOME/.zprofile" "$HOME/.zshrc"; then
     add_line "$HOME/.zshrc" "$line"
   fi
-  if [ -d "$fish" ] && ! grep -rqs KUBECONFIG "$fish"; then
+  if [ -d "$fish" ] && ! grep -Rqs KUBECONFIG "$fish"; then
     add_line "$fish/conf.d/astroctl.fish" 'set -q KUBECONFIG; or set -gx KUBECONFIG ~/.kube/config'
   fi
 }
