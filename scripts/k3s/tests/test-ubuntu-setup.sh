@@ -593,6 +593,18 @@ login_test() (  # number of failing requests
 login_test 0 && login_test 1 || fail 'one failed request stops the installation'
 rejects login_test 2
 
+# The installation goes on without the files for coding agents, and the summary names the folder only when they are there.
+agents_test() (  # what astroctl does
+  WORK=$tmp/agents/setup PKI=$tmp SERVER_COUNT=0 SERVERS=(base) START=no WSL=no
+  eval "astroctl() { [ \"\$*\" = '--home $tmp/agents init' ] || fail \"wrong call: \$*\"; $1; }"
+  write_agent_files; summary
+)
+mkdir "$tmp/agents"
+out=$(agents_test 'echo "no space left" >&2; return 1' 2>&1) || fail 'missing agent files stop the installation'
+[[ $out == *'no space left'* && $out != *Codex* ]] || fail "wrong summary without agent files: $out"
+out=$(agents_test 'echo steps; echo rules > "$2/AGENTS.md"' 2>&1)
+[[ $out == *"Start them in $tmp/agents"* && $out != *steps* ]] || fail "the agent files are not named: $out"
+
 # The final check reports every address, also when one of them is silent.
 node -e 'const s = require("dgram").createSocket("udp4"); s.on("message", (m, r) => s.send(m, r.port, r.address)); s.bind(0, "127.0.0.1", () => console.log(s.address().port)); setTimeout(() => process.exit(), 15000)' > "$tmp/echo" &
 until [ -s "$tmp/echo" ]; do sleep 0.1; done

@@ -13,7 +13,10 @@ try {
   const plan = JSON.parse(npm('pack', archive, '--dry-run', '--json', '--ignore-scripts'))[0]
   assert.equal(plan.name, '@mirolab/astroctl')
   assert.equal(plan.version, pkg.version)
-  for (const required of ['LICENSE', 'README.md', 'cli/docs/guide.ko.md', 'dist/index.js'])
+  const agent = ['instructions.md', 'astroneer-monitor.md', 'astroneer-manage.md', 'askpass.sh'].map(
+    (f) => 'cli/agent/' + f,
+  )
+  for (const required of ['LICENSE', 'README.md', 'cli/docs/guide.ko.md', 'dist/index.js', ...agent])
     assert.ok(plan.files.some((item) => item.path === required))
   const assets = JSON.parse(readFileSync('cli/assets.json', 'utf8')).map((name) => 'bundle/' + name)
   assert.deepEqual(
@@ -24,7 +27,7 @@ try {
     assets.sort(),
   )
   for (const { path } of plan.files) {
-    if (assets.includes(path)) continue
+    if (assets.includes(path) || agent.includes(path)) continue
     assert.match(
       path,
       /^(dist\/[a-z0-9_/-]+\.js|README\.md|LICENSE|package\.json|cli\/docs\/guide\.ko\.md)$/i,
@@ -44,6 +47,10 @@ try {
   assert.equal(run('--version'), pkg.version)
   assert.equal(JSON.parse(run('cluster', 'explain', '--json')).source, 'guide')
   assert.equal(JSON.parse(run('init', '--json')).home, join(tmp, 'home'))
+  assert.match(
+    readFileSync(join(tmp, 'home/.claude/skills/astroneer-monitor/SKILL.md'), 'utf8'),
+    /^---\nname: /,
+  )
   assert.equal(JSON.parse(run('cluster', 'install', '--json')).created, true)
   assert.equal(JSON.parse(run('cluster', 'install', '--json')).created, false)
   assert.match(run('lab', 'verify-management', '--help'), /--operator/)

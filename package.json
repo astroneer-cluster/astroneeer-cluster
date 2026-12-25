@@ -9,6 +9,10 @@
   "files": [
     "dist",
     "bundle",
+    "cli/agent/instructions.md",
+    "cli/agent/astroneer-monitor.md",
+    "cli/agent/astroneer-manage.md",
+    "cli/agent/askpass.sh",
     "cli/docs/guide.ko.md"
   ],
   "engines": {

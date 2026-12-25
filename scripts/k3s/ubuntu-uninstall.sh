@@ -367,6 +367,18 @@ other_kubernetes() {
   return 1
 }
 
+# astroctl lists the instructions for coding agents that it wrote. A changed one belongs to the user.
+agent_files() {
+  local sum file have list=$ROOT/.agents/astroctl.sha256
+  if [ ! -f "$list" ]; then return; fi
+  while read -r sum file; do
+    [[ $file =~ ^(AGENTS\.md|CLAUDE\.md|\.agents/askpass|\.(agents|claude)/skills/astroneer-[a-z]+/SKILL\.md)$ ]] || continue
+    have=$(sha256sum "$ROOT/$file" 2>/dev/null) || continue
+    if [ "${have%% *}" = "$sum" ]; then echo "$ROOT/$file"; fi
+  done < "$list"
+  echo "$list"
+}
+
 inspect_files() {
   local path host
   PATHS=(/etc/rancher/k3s /var/lib/rancher/k3s /root/k3s-install.sh /mnt/wsl/astro-join-token
@@ -379,6 +391,7 @@ inspect_files() {
   for path in "$ROOT"/{setup,pki,pki.tmp,site,cluster,auth.json,README.txt} "$HOME"/astro-{setup,pki,pki.tmp,site}; do
     if [ -e "$path" ] || [ -L "$path" ]; then FILES+=("$path"); fi
   done
+  while read -r path; do FILES+=("$path"); done < <(agent_files)
   if [ -z "${API_HOST:-}" ] && [ -f "$ROOT/auth.json" ]; then
     API_HOST=$(sed -n 's#.*"url":"https://\([^":/]*\).*#\1#p' "$ROOT/auth.json")
   fi
@@ -662,8 +675,18 @@ remove_context() {
 }
 
 remove_files() {
-  local path
-  for path in "${FILES[@]}"; do rm -rf -- "${path:?}"; done
+  local path files=("${FILES[@]}") agents
+  # Somebody may have changed an agent file since the plan was shown.
+  agents=$(agent_files)
+  FILES=()
+  for path in "${files[@]}"; do
+    if [[ $path != "$ROOT"/@(.*|*.md) ]] || grep -qxF -- "$path" <<< "$agents"; then FILES+=("$path"); fi
+  done
+  for path in "${FILES[@]}"; do
+    rm -rf -- "${path:?}"
+    # Folders of the agent files go when they are empty.
+    if [[ $path == "$ROOT"/.* ]]; then (cd "$ROOT" && path=${path#"$ROOT/"} && rmdir -p --ignore-fail-on-non-empty -- "${path%/*}") 2>/dev/null || true; fi
+  done
   # Backups always stay.
   if [ -d "$ROOT" ] && ! rmdir "$ROOT" 2>/dev/null && [ "$(ls -A "$ROOT")" != backup ]; then note folder_left "$ROOT"; fi
   while read -r path; do sed -i --follow-symlinks "\\|^$KUBE_LINE\$|d" "$path"; done < <(kube_lines)

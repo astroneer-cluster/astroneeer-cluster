@@ -7,6 +7,10 @@ export const ja: Messages = {
     initPath: (path) => `インストール先  ${path}`,
     initCluster: 'クラスター管理者は、まず構成と権限を確認してください。',
     initApi: '既存のゲームサーバーを管理するには、API にログインしてください。',
+    initAgents:
+      'Claude Code、Codex、Antigravity でもサーバーを管理できます。このディレクトリで起動してください。',
+    initKept: (files) =>
+      `変更済みのファイルはそのまま残します  ${files}  (新しい版を受け取るには、ファイルを移動してから astroctl init をもう一度実行してください)`,
     loggedOut: '接続情報を削除しました。トークンはサーバー側で別途失効させてください。',
     list: 'サーバー ID  権限 (実際の登録状況は別途確認)',
     onOff: 'on または off を入力してください。',

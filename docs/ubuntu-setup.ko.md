@@ -223,6 +223,35 @@ astroctl start factory --wait --timeout 1500      # 시작
 
 `~/.astroneer/pki`에는 관리 토큰과 인증서 키가 있으니 따로 백업하고 공유하지 마세요.
 
+### Claude Code, Codex, agy로 관리하기
+
+astroctl 0.8.0부터 사용할 수 있습니다. 설치 스크립트가 `~/.astroneer`에 에이전트용 규칙(`AGENTS.md`)과 모니터링, 관리 스킬을 함께 넣습니다. 이 폴더에서 실행하고 평소처럼 말하면 됩니다. Claude Code, Codex, agy는 서버가 있는 컴퓨터에 따로 설치하세요. WSL에서는 Windows가 아니라 Ubuntu 안에 설치합니다. agy는 공식 문서의 경로에 맞췄지만 아직 직접 시험하지 않았습니다.
+
+```sh
+cd ~/.astroneer
+claude        # 또는 codex, agy
+```
+
+> 서버 상태와 접속자를 알려줘 · 월드를 백업해줘 · 접속이 안 되는 원인을 찾아줘
+
+에이전트는 `astroctl --help`로 명령을 익히고, 서버를 중지하거나 월드를 바꾸기 전에 물어보도록 안내받습니다. 승인하기 전에 에이전트가 실행하려는 명령을 확인하세요.
+
+이미 설치한 서버에서는 다음 명령으로 추가합니다.
+
+```sh
+sudo env PATH="$PATH" npm install -g @mirolab/astroctl@latest && astroctl init
+```
+
+서버 조회와 관리에는 보통 `sudo`가 필요 없습니다. K3s 재시작처럼 `sudo`가 필요한 작업까지 맡길 때만 sudo 암호를 `~/.astroneer/.env`에 저장하세요. 다음 명령은 암호를 화면이나 셸 기록에 남기지 않습니다. 암호가 바뀌면 다시 실행하세요.
+
+```sh
+bash -c 'umask 077; IFS= read -rsp "sudo 암호: " p; echo; printf "\nSUDO_PASSWORD=%s\n" "$p" >> ~/.astroneer/.env; chmod 600 ~/.astroneer/.env'
+```
+
+파일을 직접 만든다면 `SUDO_PASSWORD=암호`를 따옴표와 빈칸 없이 한 줄로 쓰고 `chmod 600 ~/.astroneer/.env`를 실행합니다.
+
+> 암호가 그대로 저장되며, 에이전트가 관리자 권한으로 명령을 실행할 수 있게 됩니다. 필요할 때만 만들고 다른 곳에 복사하지 마세요. 필요 없으면 `rm ~/.astroneer/.env`로 지웁니다.
+
 ### 월드 백업과 복원
 
 astroctl 0.7.0부터 사용할 수 있습니다.
@@ -283,7 +312,7 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 | `노드 2가 연결된 클러스터입니다` | `NODE2_DISTRO`와 `PLAYIT_KEY_2`를 입력합니다. |
 | `실행 중인 ... 서버의 주소가 터널과 다릅니다` | 저장하고 `astroctl stop <ID> --wait`로 중지한 뒤 다시 실행합니다. |
 | `두 배포판의 호스트 이름이 같습니다` | 1단계의 `hostname`을 서로 다르게 지정합니다. |
-| `Unable to read /etc/rancher/k3s/k3s.yaml`, `Could not read ... Check the context and its permissions` 또는 `... 조회 실패. 컨텍스트와 권한을 확인하세요` | `KUBECONFIG`가 없는 셸입니다. 지금 터미널에서는 `export KUBECONFIG=$HOME/.kube/config`를 실행합니다. 0.7.1 이상의 설치 스크립트를 다시 실행하면 bash, zsh, fish에 계속 적용되며, astroctl 0.7.1부터 astroctl 명령은 이 설정 없이도 됩니다. 그래도 나오면 `astroctl list`에서 서버 ID를 확인합니다. |
+| `Unable to read /etc/rancher/k3s/k3s.yaml`, `Could not read ... Check the context and its permissions` 또는 `... 조회 실패. 컨텍스트와 권한을 확인하세요` | `KUBECONFIG`가 없는 셸입니다. 지금 터미널에서는 `export KUBECONFIG=$HOME/.kube/config`를 실행합니다. 0.8.0 이상의 설치 스크립트를 다시 실행하면 bash, zsh, fish에 계속 적용되며, astroctl 0.8.0부터 astroctl 명령은 이 설정 없이도 됩니다. 그래도 나오면 `astroctl list`에서 서버 ID를 확인합니다. |
 | WSL 창을 닫은 뒤 서버가 꺼짐 | 스크립트를 다시 실행하고 자동 시작 질문에 `yes`로 답합니다. 설정 파일을 쓴다면 `AUTOSTART=yes`를 넣습니다. |
 | `cp: cannot create regular file '/hook/deno'` | 이 스크립트를 쓰지 않고 astroctl 0.2.0 이하로 배포한 클러스터에서 나옵니다. [싱글 노드 매뉴얼의 문제 해결](wsl-single-node.ko.md#wsl-재시작-후-게임-pod가-error일-때)대로 고칩니다. |
 
@@ -312,7 +341,7 @@ curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/late
 | 삭제하는 것 | 남기는 것 |
 | --- | --- |
 | K3s와 게임 서버, Playit 에이전트, 월드 | `~/.astroneer/backup`의 백업 |
-| `~/.astroneer`의 나머지 설치 파일, 인증서, 토큰 | `~/.astroneer`에 직접 넣은 다른 파일 |
+| `~/.astroneer`의 나머지 설치 파일, 인증서, 토큰, 에이전트용 파일 | `~/.astroneer`에 직접 넣거나 고친 파일. sudo 암호를 저장한 `.env`도 남으니 직접 지우세요. |
 | kubeconfig의 이 클러스터 설정과 bash, zsh, fish의 `KUBECONFIG` 설정 | kubeconfig의 다른 클러스터 설정과 `.bak` 파일. 다른 클러스터 설정이 있으면 `KUBECONFIG` 설정도 남깁니다. |
 | `/etc/hosts`의 관리 API 호스트 이름 | `/etc/wsl.conf`의 `generateHosts=false` |
 | `astroctl` | `curl`, `openssl` 같은 Ubuntu 패키지와 직접 추가한 `ufw` 규칙 |

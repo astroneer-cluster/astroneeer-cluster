@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { connect, login, logout, type Options } from './api.js'
 import { failed } from './contract.js'
 import { setAdmin } from './admin.js'
+import { agentFiles } from './agent-files.js'
 import { bootstrap, deploy, install, playit, upgrade } from './deploy.js'
 import { layout, text } from './help.js'
 import { inventory } from './inventory/index.js'
@@ -77,14 +78,17 @@ cli
     ]
     const guide = join(path, 'README.txt')
     if (!existsSync(guide)) writeFileSync(guide, steps.join('\n') + '\n', { mode: 0o600, flag: 'wx' })
+    const agents = agentFiles(path)
     print(
-      { home: path, steps },
+      { home: path, steps, agents },
       [
         messages.cli.initPath(path),
         messages.cli.initCluster,
         ...steps.slice(0, 3),
         messages.cli.initApi,
         steps[3],
+        messages.cli.initAgents,
+        ...(agents.kept.length ? [messages.cli.initKept(agents.kept.join(', '))] : []),
       ].join('\n'),
     )
   })

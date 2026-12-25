@@ -39,6 +39,10 @@ new_home() {
   mkdir -p "$tmp/home/.config/fish/conf.d"
   echo 'set -q KUBECONFIG; or set -gx KUBECONFIG ~/.kube/config' > "$tmp/home/.config/fish/conf.d/astroctl.fish"
   printf 'apiVersion: v1\ncontexts:\n- context:\n    cluster: default\n    user: default\n  name: astroneer\n' > "$tmp/home/.kube/config"
+  # astroctl init writes these and lists them.
+  local file agents=(AGENTS.md CLAUDE.md .agents/askpass .{agents,claude}/skills/astroneer-{monitor,manage}/SKILL.md)
+  (cd "$tmp/home/.astroneer"; mkdir -p .{agents,claude}/skills/astroneer-{monitor,manage}
+    for file in "${agents[@]}"; do echo "$file" > "$file"; done; sha256sum "${agents[@]}" > .agents/astroctl.sha256)
   : > "$tmp/log"
 }
 on_test_files() { [[ ${!#} == "$tmp"/* ]] && "$@"; }
@@ -190,6 +194,16 @@ succeeds 'active=inactive' --yes
 new_home; echo mine > "$tmp/home/.astroneer/notes"
 BACKUP=no succeeds '' --yes
 [[ $out == *"$tmp/home/.astroneer has other files"* && $(ls -A "$tmp/home/.astroneer") = notes ]] || fail 'a file of the user is gone'
+new_home; echo 'my rule' >> "$tmp/home/.astroneer/.claude/skills/astroneer-manage/SKILL.md"
+mkdir "$tmp/home/.astroneer/.agents/skills/mine"; echo mine | tee "$tmp/home/.astroneer/.agents/skills/mine/SKILL.md" "$tmp/home/.astroneer/.env" > "$tmp/outside"
+(cd "$tmp/home/.astroneer"; sha256sum .env .agents/skills/mine/SKILL.md ../../outside .agents/skills/../../../../outside >> .agents/astroctl.sha256)
+BACKUP=no succeeds '' --yes
+[ "$(cd "$tmp/home/.astroneer" && find . -type f | LC_ALL=C sort | xargs)" = './.agents/skills/mine/SKILL.md ./.claude/skills/astroneer-manage/SKILL.md ./.env' ] && [ -e "$tmp/outside" ] ||
+  fail "wrong agent files are left: $(find "$tmp/home/.astroneer" -type f)"
+# The backup takes time, and somebody may change a file meanwhile.
+new_home
+succeeds 'clean_up() { echo late >> "$ROOT/AGENTS.md"; if [ "$1" = sudo ]; then rm -r "$tmp/home/.astroneer/storage"; fi; }' --yes
+grep -qx late "$tmp/home/.astroneer/AGENTS.md" && [ ! -e "$tmp/home/.astroneer/CLAUDE.md" ] || fail 'a file changed after the plan is gone'
 new_home; echo 'set -gx EDITOR vi' >> "$tmp/home/.config/fish/conf.d/astroctl.fish"
 BACKUP=no succeeds '' --yes
 grep -q EDITOR "$tmp/home/.config/fish/conf.d/astroctl.fish" || fail 'a changed file for fish was removed'

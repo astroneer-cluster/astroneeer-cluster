@@ -20,7 +20,7 @@ export ASTROCTL_LANG=ko      # en, ko, ja
 astroctl --help
 ```
 
-설치 경로는 `--home`, `ASTRONEER_HOME`, `~/.astroneer` 순으로 선택합니다. `init`은 안내 파일을 준비하고 이전 설정을 유지합니다. `--help`는 하위 명령에서도 사용할 수 있습니다. 자동화에는 `--json`과 종료 코드를 함께 사용하세요. JSON의 필드 이름과 상태 값은 언어와 관계없이 같지만 `findings`, `error` 같은 설명 문장은 언어에 따라 바뀌므로 문장 내용으로 판단하지 마세요. 실패 시에는 원인을 확인하고 특히 쓰기 요청의 중복 실행을 피하세요.
+설치 경로는 `--home`, `ASTRONEER_HOME`, `~/.astroneer` 순으로 선택합니다. `init`은 안내 파일과 [코딩 에이전트용 파일](#코딩-에이전트로-관리)을 준비하고 이전 설정을 유지합니다. `--help`는 하위 명령에서도 사용할 수 있습니다. 자동화에는 `--json`과 종료 코드를 함께 사용하세요. JSON의 필드 이름과 상태 값은 언어와 관계없이 같지만 `findings`, `error` 같은 설명 문장은 언어에 따라 바뀌므로 문장 내용으로 판단하지 마세요. 실패 시에는 원인을 확인하고 특히 쓰기 요청의 중복 실행을 피하세요.
 
 ## K3s를 만든 직후
 
@@ -161,6 +161,26 @@ astroctl restore factory --context "$CTX" --snapshot factory-before-update --cla
 ```
 
 `--snapshot`을 지정하면 파일 대신 CSI 스냅샷을 사용합니다. CSI 스냅샷 API와 호환 드라이버가 필요합니다. 기본 local-path에는 이 기능이 없습니다. 스냅샷은 같은 스토리지에 있으므로 파일 백업도 유지하세요. 점검 시간 동안 기존 작성자를 차단하고 게임과 제어기의 재시작을 막으세요. 조회 검사는 잠금을 제공하지 않습니다. 각 명령은 먼저 계획을 보여줍니다. 검토 후 `--apply`를 추가하고 생성된 스냅샷의 readyToUse, 새 PVC의 바인딩과 내용을 별도로 확인합니다. 원본 PVC의 UID와 스냅샷이 일치해야 하며 기존 월드 연결을 바꾸지 않습니다. 원본을 삭제하지 마세요.
+
+## 코딩 에이전트로 관리
+
+Claude Code, Codex, Antigravity(`agy`)로 서버를 모니터링하고 관리할 수 있습니다. 이 프로그램들은 따로 설치하세요. `agy`는 공식 문서의 경로에 맞췄지만 아직 직접 시험하지 않았습니다. `astroctl init`이 설치 경로에 다음 파일을 만듭니다.
+
+| 파일 | 내용 |
+| --- | --- |
+| `AGENTS.md`, `CLAUDE.md` | 에이전트가 지킬 규칙. 명령은 `astroctl --help`로 익히고, 변경 전에는 승인을 받습니다. |
+| `.agents/skills`, `.claude/skills` | 조회만 하는 `astroneer-monitor`와 변경을 맡는 `astroneer-manage` 스킬 |
+| `.agents/askpass` | `sudo -A`에 암호를 전달하는 프로그램. `.env`의 `SUDO_PASSWORD`를 읽습니다. |
+
+```sh
+astroctl init
+cd ~/.astroneer
+claude        # 또는 codex, agy
+```
+
+astroctl을 업데이트한 뒤 `astroctl init`을 다시 실행하면 새 버전으로 바뀝니다. 직접 고친 파일은 그대로 두고 이름을 알려 줍니다. 지운 파일은 다시 만듭니다.
+
+`.env`는 자동으로 만들지 않습니다. K3s 재시작처럼 `sudo`가 필요한 작업까지 맡길 때만 `SUDO_PASSWORD=암호` 한 줄로 직접 만들고 권한을 600으로 제한하세요. 암호를 따옴표로 감싸지 마세요. 이 파일이 있으면 에이전트가 관리자 권한으로 명령을 실행할 수 있습니다.
 
 ## 참고 자료
 
