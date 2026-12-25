@@ -42,7 +42,7 @@ Read the options of a command with `astroctl <command> --help` before the first 
 - With `--wait` the command ends with the final state. `succeeded` and exit code 0 mean success.
 - `save` can end with `unknown`, the reason `save_could_be_automatic` and exit code 1. Compare the `date` in `astroctl saves SERVER`, which is in UTC, with the time of the command. A newer save is a success.
 - When the time limit is over or the answer is lost, look the operation up first: `astroctl operation SERVER ID --wait`. Never send the same change again with a new key.
-- HTTP 409 means that another operation still runs or the server is not ready. A stop is refused while a start still waits for the game. Look the operation up and wait. Never get around it with `kubectl`.
+- HTTP 409 means that another operation still runs, the server is not ready, or a key was used for a different request. A stop is refused while a start still waits for the game, which takes 15 minutes at most. `astroctl start SERVER --wait --timeout 1500` joins a running start and shows how it ends. Never get around a 409 with `kubectl`.
 - After a start or restart, `local.state` must be `ready` and the name of the world must be the expected one.
 - When a restore fails, its message says whether the world changed and where the backup of the previous world is. Pass that on word for word.
 
