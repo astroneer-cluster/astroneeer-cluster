@@ -123,6 +123,81 @@ export const en = {
     restoreNext:
       'Check the binding of the restored PVC and the contents of the world. The game still uses its original PVC.',
   },
+  world: {
+    read: (target: string) => `Could not read ${target}. Check the context and its permissions.`,
+    unexpected: (target: string) => `${target} is not in the expected state.`,
+    server: (server: string) => `${server} is not a game server with its own world volume.`,
+    changing: (server: string) => `${server} is starting or stopping. Try again when it has finished.`,
+    mounted: (names: string) => `Other Pods use this world: ${names}`,
+    busy: (name: string) =>
+      `Another backup or restore uses this world (Pod ${name}). If it was interrupted, the Pod ends by itself within an hour.`,
+    create: (name: string) => `Could not create the helper Pod ${name}. Check the permissions.`,
+    wait: (name: string) =>
+      `The helper Pod ${name} did not start. Check the node and its internet connection.`,
+    left: (name: string) => `The helper Pod ${name} could not be removed. It ends by itself within an hour.`,
+    save: (reason: string) =>
+      `The game did not confirm the save (${reason}). No backup was written. Use --no-save to back up the last save.`,
+    saving: (server: string) => `Saving the world of ${server}`,
+    copying: 'Copying the world',
+    stopping: (server: string) => `Stopping ${server}`,
+    starting: (server: string) => `Starting ${server}`,
+    replacing: 'Replacing the saved games',
+    interrupting: 'Interrupted. Cleaning up.',
+    interrupted: 'The command was interrupted.',
+    pack: (reason: string) => `Could not archive the world (${reason}).`,
+    transfer: (reason: string) => `The transfer failed three times (${reason}).`,
+    write: (file: string) => `Could not write ${file}. Check the folder and the free space.`,
+    exists: (file: string) => `${file} already exists. Choose another file.`,
+    unreadable: (file: string) => `Could not read ${file}.`,
+    damaged: (file: string) => `${file} is damaged or not a tar.gz archive.`,
+    noWorld: 'The archive has no world of a game server.',
+    otherServer: (server: string, others: string) =>
+      `The archive has no world of ${server}. Choose another one with --from: ${others}`,
+    twice: (server: string, folders: string) =>
+      `The archive has several worlds of ${server}. Choose the folder with --from: ${folders}`,
+    noSave: (server: string) => `The world of ${server} has no saved game yet.`,
+    written: (file: string, size: string) => `Backup written: ${file} (${size})`,
+    savedGames: 'Saved games in the file (UTC):',
+    keep: 'It contains the server password. Keep it private and copy it to another computer.',
+    contains: (file: string, server: string) => `${file} has this world of ${server} (UTC):`,
+    loads: (name: string, date: string) => `The game will load ${name} of ${date}.`,
+    planRunning: (server: string) =>
+      `${server} is running. It will be stopped, its current world backed up and the server started again.`,
+    planStopped: (server: string) =>
+      `${server} is stopped. Its current world will be backed up first, and the server stays stopped.`,
+    players: (count: string) => `Players online: ${count}. Restore after they have left.`,
+    preview: 'This is a preview. Add --apply to restore.',
+    kept: (file: string) => `The current world is in ${file}`,
+    already: 'The server already has these saved games.',
+    started: (server: string) => `${server} was started in the meantime.`,
+    prepare: 'Could not prepare the world for the replacement.',
+    replace: (reason: string) => `Could not replace the saved games (${reason}).`,
+    uncertain:
+      'The connection was lost during the replacement. Keep the server stopped and run the same command again.',
+    unchanged: 'The world was not changed.',
+    restarting: (server: string) => `${server} is starting again.`,
+    isStopped: (server: string) => `${server} is stopped. Start it with astroctl start ${server} --wait`,
+    isRunning: (server: string) => `${server} is running.`,
+    look: (context: string) => `Check the server with astroctl cluster status --context ${context}`,
+    waiting: (server: string) => `Waiting until ${server} has stopped, to start it again`,
+    notStopped: (server: string, reason: string) => `${server} did not stop (${reason}).`,
+    notStarted: (server: string, reason: string) => `${server} did not start (${reason}).`,
+    abandoned: (context: string) =>
+      `Left without cleaning up. The helper Pod ends by itself within an hour. Check the server with astroctl cluster status --context ${context}`,
+    startedLate: (server: string) =>
+      `${server} was started during the replacement and can still use the old world. Stop it and run the command again.`,
+    playersUnknown: (reason: string, server: string) =>
+      `Could not check who is online (${reason}). If the game does not respond, stop it first with astroctl stop ${server} --wait`,
+    notLoaded: (name: string) => `The server does not report ${name} as its active save.`,
+    restoredOnly: 'The saved games are restored.',
+    restored: (server: string, name: string, date: string) => `Restored ${name} of ${date} on ${server}.`,
+    reports: (name: string, date: string) =>
+      `The server is running and reports ${name} of ${date} as its active save.`,
+    startNext: (server: string) => `Start the server with astroctl start ${server} --wait`,
+    back: (command: string) => `To go back to the world before the restore: ${command}`,
+    snapshotOnly: '--snapshot cannot be combined with --file, --from or --no-save.',
+    choose: 'Choose the backup to restore with --file PATH.',
+  },
   provisioning: {
     command: (file: string) => `${file} failed. Check permissions, settings and resource state.`,
     binding: 'Invalid or conflicting resource binding.',

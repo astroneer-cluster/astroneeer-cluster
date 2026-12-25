@@ -67,6 +67,7 @@ Help, results and error messages follow your language in English, Korean or Japa
 | Sign in to the management API | `astroctl auth login --url https://HOST --token-file FILE --ca FILE` |
 | List servers and check one (`factory` is the default ID) | `astroctl list`, `astroctl status factory` |
 | Start, save and stop a game | `astroctl start factory --wait`, `astroctl save factory --wait`, `astroctl stop factory --wait` |
+| Back up a world to a `tar.gz` file and restore it | `astroctl backup factory --context NAME`, `astroctl restore factory --context NAME --file FILE` |
 | Inspect a cluster | `astroctl cluster status --context NAME` |
 | Prepare deployment files | `astroctl cluster install` |
 

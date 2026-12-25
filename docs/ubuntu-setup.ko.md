@@ -221,7 +221,26 @@ astroctl stop factory --wait                      # 중지
 astroctl start factory --wait --timeout 1500      # 시작
 ```
 
-백업과 저장 시각 확인은 [싱글 노드 매뉴얼 13단계](wsl-single-node.ko.md#13-저장-백업-재시작)를 따르세요. `~/.astroneer/pki`에는 관리 토큰과 인증서 키가 있으니 함께 백업하고 공유하지 마세요.
+`~/.astroneer/pki`에는 관리 토큰과 인증서 키가 있으니 따로 백업하고 공유하지 마세요.
+
+### 월드 백업과 복원
+
+astroctl 0.7.0부터 사용할 수 있습니다.
+
+```sh
+ctx=astro-wsl      # 직접 설치한 Ubuntu에서는 astroneer
+astroctl backup factory --context $ctx
+ls ~/.astroneer/backup
+astroctl restore factory --context $ctx --file ~/.astroneer/backup/<파일 이름>            # 복원할 내용 확인
+astroctl restore factory --context $ctx --file ~/.astroneer/backup/<파일 이름> --apply    # 복원
+```
+
+- 백업은 `factory-20261225-150405.tar.gz` 같은 파일 하나로 생깁니다. 게임을 멈추지 않으며 접속자가 있어도 됩니다.
+- 복원은 서버를 중지했다가 다시 시작하므로 접속자가 모두 나간 뒤 실행하세요. 현재 월드는 `factory-before-restore-...tar.gz`로 먼저 백업합니다.
+- 서버 이름과 비밀번호 같은 설정은 복원하지 않고 현재 값을 유지합니다.
+- 파일에 서버 비밀번호가 들어 있으니 공유하지 마세요. PC 고장에 대비해 다른 컴퓨터에도 복사해 두세요.
+
+자세한 동작은 [CLI 안내서](../cli/docs/guide.ko.md#백업과-복원)에 있습니다.
 
 ### 게임 설정 바꾸기
 
@@ -289,4 +308,4 @@ curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/late
 - 이 스크립트로 설치하지 않은 프로그램이 K3s에 있으면 아무것도 바꾸지 않고 멈춥니다.
 - `k3s-uninstall.sh`를 이미 실행했거나 삭제가 중간에 끊겼다면 스크립트를 다시 실행하세요. 남은 항목만 정리합니다.
 - 게임 서버 하나나 노드 2만 삭제하는 기능은 없습니다. WSL 배포판은 네트워크를 함께 쓰므로 노드 2만 지워도 노드 1의 Pod 네트워크가 끊깁니다.
-- 백업에서 월드를 되돌리는 절차는 아직 검증하지 않았습니다.
+- 다시 설치한 뒤 `worlds-*.tar.gz`에서 월드를 되돌리려면 [월드 백업과 복원](#월드-백업과-복원)을 따르세요. 서버의 관리용 ID가 달라졌다면 `--from <이전 ID>`를 추가합니다.

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
+import type { z } from 'zod'
 import { current, normalize, save, transport, checkDestination, type Profile } from './profile.js'
 import {
   action,
@@ -24,6 +25,7 @@ export async function login(home: string, options: Profile) {
 export function connect(home: string) {
   return new Management(current(home))
 }
+const answers: { [K in keyof typeof reads]: z.ZodType<z.infer<(typeof reads)[K]>> } = reads
 type Write = 'start' | 'stop' | 'create' | 'actions'
 export type Options = { key?: string; wait?: boolean; timeout?: number }
 function checkReceipt(value: unknown, server: string, ref?: string, expected?: Write) {
@@ -47,12 +49,10 @@ class Management {
   async me() {
     return checked(identity, await this.send('/api/me'))
   }
-  async read(server: string, what: keyof typeof reads) {
+  async read<K extends keyof typeof reads>(server: string, what: K) {
     const raw = await this.send('/api/' + serverId(server) + '/' + what)
-    if (what === 'players') return checked(reads.players, raw)
-    if (what === 'saves') return checked(reads.saves, raw)
-    const result = checked(reads.status, raw)
-    if (result.server_id !== server) throw Error(messages.api.otherServer)
+    const result = checked(answers[what], raw)
+    if ('server_id' in result && result.server_id !== server) throw Error(messages.api.otherServer)
     return result
   }
   async operation(server: string, ref: string, timeout = 10000) {

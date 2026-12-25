@@ -13,6 +13,7 @@ import { messages } from './messages/index.js'
 import { issue, reservations } from './provisioning.js'
 import { storage } from './storage.js'
 import { usageError } from './usage.js'
+import { backupWorld, restoreWorld } from './world.js'
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 const cli = new Command()
@@ -36,6 +37,8 @@ function print(data: unknown, message?: string) {
   if (cli.opts().json) console.log(JSON.stringify(data))
   else console.log(message ?? JSON.stringify(data, null, 2))
 }
+// Results go to the standard output, so that scripts can read them.
+const progress = (message: string) => console.error(message)
 function result(data: { state: string }) {
   if (failed(data.state)) process.exitCode = 1
   print(data)
@@ -214,14 +217,33 @@ apply(tunnel.command('setup'))
   .action((o) => print(playit(o)))
 apply(cli.command('backup <server>'))
   .description(text.backup)
-  .requiredOption('--snapshot <name>')
-  .requiredOption('--snapshot-class <name>')
-  .action(async (s, o) => print(await storage('backup', s, o)))
+  .option('--file <path>', text.backupFile)
+  .option('--no-save', text.noSave)
+  .option('--snapshot <name>', text.snapshot)
+  .option('--snapshot-class <name>', text.snapshotClass)
+  .action(async (server, o) => {
+    if (o.snapshot || o.snapshotClass) {
+      if (o.file || !o.save) throw Error(messages.world.snapshotOnly)
+      return print(await storage('backup', server, o))
+    }
+    const result = await backupWorld(home(), server, o, { api: client, note: progress })
+    print(result.data, result.text)
+  })
 apply(cli.command('restore <server>'))
   .description(text.restore)
-  .requiredOption('--snapshot <name>')
-  .requiredOption('--claim <name>')
-  .action(async (s, o) => print(await storage('restore', s, o)))
+  .option('--file <path>', text.restoreFile)
+  .option('--from <server>', text.from)
+  .option('--snapshot <name>', text.snapshot)
+  .option('--claim <name>', text.claim)
+  .action(async (server, o) => {
+    if (o.snapshot || o.claim) {
+      if (o.file || o.from) throw Error(messages.world.snapshotOnly)
+      return print(await storage('restore', server, o))
+    }
+    if (!o.file) throw Error(messages.world.choose)
+    const result = await restoreWorld(home(), server, o, { api: client, note: progress })
+    print(result.data, result.text)
+  })
 
 cli
   .command('lab')

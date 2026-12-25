@@ -117,14 +117,36 @@ create는 동적 생성이 활성화된 사이트의 새 ID에만 사용합니�
 
 `restart`는 중지 성공 후 시작합니다. 키를 지정한다면 원래 키를 동일하게 유지하세요. `shutdown`은 게임 프로세스 종료 명령이라 다시 기동될 수 있습니다. 접속자 관리에는 `kick factory <player-id>`, `category factory <player-name> whitelisted`, `whitelist factory on`을 씁니다. `world create factory MyWorld`와 `world load factory MyWorld`는 실행 전 저장 상태를 확인하세요.
 
-## 스냅샷과 복구
+## 백업과 복원
+
+```sh
+astroctl backup factory --context "$CTX"
+astroctl restore factory --context "$CTX" --file ~/.astroneer/backup/factory-20261225-150405.tar.gz
+astroctl restore factory --context "$CTX" --file ~/.astroneer/backup/factory-20261225-150405.tar.gz --apply
+```
+
+`backup`은 월드를 `~/.astroneer/backup/서버ID-날짜-시각.tar.gz` 파일 하나로 저장합니다. 실행 중인 서버는 먼저 저장하고, 게임을 멈추지 않습니다. 저장을 확인하지 못하면 백업을 만들지 않습니다. 마지막 저장을 그대로 백업하려면 `--no-save`, 다른 곳에 저장하려면 `--file`을 지정하세요. 서버 비밀번호가 들어 있으니 공유하지 말고 다른 컴퓨터에도 복사해 두세요.
+
+`restore`는 먼저 백업에 든 저장 목록과 진행 순서만 보여 줍니다. `--apply`를 추가하면 다음 순서로 복원합니다.
+
+1. 접속자가 있거나 접속자를 확인할 수 없으면 멈춥니다. 게임이 응답하지 않으면 먼저 `astroctl stop factory --wait`로 중지하세요.
+2. 실행 중인 서버를 중지합니다.
+3. 현재 월드를 `서버ID-before-restore-날짜-시각.tar.gz`로 백업합니다.
+4. 저장된 게임을 백업의 것으로 교체합니다. 서버 이름, 비밀번호 같은 설정은 현재 값을 유지합니다.
+5. 실행 중이던 서버를 다시 시작하고, 복원한 저장의 이름이 활성 저장인지 확인합니다.
+
+교체하기 전에 실패하거나 Ctrl+C를 누르면 월드는 그대로이고 서버를 다시 시작합니다. 오류에는 월드가 바뀌었는지와 서버의 현재 상태가 나옵니다. 잘못 복원했다면 3번에서 만든 파일로 다시 복원하세요. 중지된 서버는 복원한 뒤에도 중지된 상태로 둡니다. 삭제 스크립트가 만든 `worlds-*.tar.gz`도 사용할 수 있습니다. 다른 서버의 월드를 가져오려면 `--from`에 백업에 든 서버 ID를 지정합니다.
+
+두 명령은 클러스터에 `서버ID-world-copy` Pod를 잠시 만들고 끝나면 지웁니다. 실행 중인 서버에는 API 로그인도 필요합니다.
+
+## CSI 스냅샷
 
 ```sh
 astroctl backup factory --context "$CTX" --snapshot factory-before-update --snapshot-class "$SNAPSHOT_CLASS"
 astroctl restore factory --context "$CTX" --snapshot factory-before-update --claim recovered-factory
 ```
 
-CSI 스냅샷 API와 호환 드라이버가 필요합니다. 기본 local-path에는 이 기능이 없습니다. 별도 외부 백업을 유지하세요. 점검 시간 동안 기존 작성자를 차단하고 게임과 제어기의 재시작을 막으세요. 조회 검사는 잠금을 제공하지 않습니다. 각 명령은 먼저 계획을 보여줍니다. 검토 후 `--apply`를 추가하고 생성된 스냅샷의 readyToUse, 새 PVC의 바인딩과 내용을 별도로 확인합니다. 원본 PVC의 UID와 스냅샷이 일치해야 하며 기존 월드 연결을 바꾸지 않습니다. 원본을 삭제하지 마세요.
+`--snapshot`을 지정하면 파일 대신 CSI 스냅샷을 사용합니다. CSI 스냅샷 API와 호환 드라이버가 필요합니다. 기본 local-path에는 이 기능이 없습니다. 스냅샷은 같은 스토리지에 있으므로 파일 백업도 유지하세요. 점검 시간 동안 기존 작성자를 차단하고 게임과 제어기의 재시작을 막으세요. 조회 검사는 잠금을 제공하지 않습니다. 각 명령은 먼저 계획을 보여줍니다. 검토 후 `--apply`를 추가하고 생성된 스냅샷의 readyToUse, 새 PVC의 바인딩과 내용을 별도로 확인합니다. 원본 PVC의 UID와 스냅샷이 일치해야 하며 기존 월드 연결을 바꾸지 않습니다. 원본을 삭제하지 마세요.
 
 ## 참고 자료
 

@@ -29,7 +29,7 @@ jobs:
           bash scripts/k3s/tests/test-ubuntu-setup.sh
       - name: Verify the Ubuntu uninstaller
         run: |
-          shellcheck -S warning scripts/k3s/ubuntu-uninstall.sh scripts/k3s/tests/test-ubuntu-uninstall.sh scripts/k3s/tests/test-ubuntu-cycle.sh
+          shellcheck -S warning scripts/k3s/ubuntu-uninstall.sh scripts/k3s/tests/test-ubuntu-uninstall.sh scripts/k3s/tests/test-ubuntu-cycle.sh scripts/k3s/tests/test-world-backup.sh
           bash scripts/k3s/tests/test-ubuntu-uninstall.sh
       - name: Test the game-only shutdown hook with real Linux process descriptors
         run: |
