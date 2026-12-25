@@ -115,7 +115,21 @@ astroctl stop factory --wait
 
 create는 동적 생성이 활성화된 사이트의 새 ID에만 사용합니다. 기존 서버는 start부터 실행하세요. 상태 변경 시 키를 생략하면 자동으로 생성됩니다. 같은 요청의 재시도에는 처음 쓴 키를 유지합니다. `--wait`의 기본 제한은 600초이며 `--timeout`으로 조정합니다. 접수와 완료를 구분하고, 응답이 불확실하면 먼저 작업 ID를 조회하세요.
 
-`restart`는 중지 성공 후 시작합니다. 키를 지정한다면 원래 키를 동일하게 유지하세요. `shutdown`은 게임 프로세스 종료 명령이라 다시 기동될 수 있습니다. 접속자 관리에는 `kick factory <player-id>`, `category factory <player-name> whitelisted`, `whitelist factory on`을 씁니다. `world create factory MyWorld`와 `world load factory MyWorld`는 실행 전 저장 상태를 확인하세요.
+`restart`는 중지 성공 후 시작합니다. 키를 지정한다면 원래 키를 동일하게 유지하세요. `shutdown`은 게임 프로세스 종료 명령이라 다시 기동될 수 있습니다. 접속자 관리에는 `kick factory <player-id>`, `category factory <player-name> whitelisted`, `whitelist factory on`을 씁니다. `category`에는 영문, 숫자, ASCII 기호로 된 이름만 쓸 수 있습니다. 게임 콘솔이 한글 이름을 `???`로 읽기 때문입니다. `world create factory MyWorld`와 `world load factory MyWorld`는 실행 전 저장 상태를 확인하세요.
+
+## 서버 관리자 등록
+
+```sh
+astroctl admin factory https://steamcommunity.com/profiles/<번호> --context "$CTX"
+astroctl admin factory https://steamcommunity.com/profiles/<번호> --context "$CTX" --apply
+astroctl admin factory <번호> --context "$CTX" --remove --apply
+```
+
+Steam 프로필의 17자리 번호나 URL로 관리자를 등록합니다. `https://steamcommunity.com/id/<이름>` 형식의 URL도 사용할 수 있으며, 이때만 Steam에서 번호를 조회합니다. 표시 이름은 다른 사람과 겹칠 수 있어 받지 않습니다. 한 번도 접속하지 않은 사람도 미리 등록할 수 있습니다.
+
+첫 번째 명령은 등록할 계정과 진행 순서만 보여 줍니다. `--apply`를 추가하면 서버를 중지하고 설정 파일에 등록한 뒤 다시 시작합니다. 몇 분 동안 접속할 수 없으며, 접속자가 있으면 실행하지 않습니다. 중지된 서버는 등록한 뒤에도 중지된 상태로 둡니다.
+
+등록한 사람이 다음에 접속하면 게임 메뉴에 **Server Admin**이 나타납니다. `--remove`는 관리자의 등급을 `Unlisted`로 바꿉니다. 화이트리스트를 켠 서버에서는 접속도 할 수 없게 됩니다. 소유자이거나 차단된 사람처럼 등급이 관리자가 아니면 바꾸지 않습니다.
 
 ## 백업과 복원
 

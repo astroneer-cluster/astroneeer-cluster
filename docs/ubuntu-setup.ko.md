@@ -242,6 +242,18 @@ astroctl restore factory --context $ctx --file ~/.astroneer/backup/<파일 이�
 
 자세한 동작은 [CLI 안내서](../cli/docs/guide.ko.md#백업과-복원)에 있습니다.
 
+### 관리자 등록
+
+astroctl 0.7.0부터 사용할 수 있습니다. Steam 프로필의 URL이나 17자리 번호를 넣습니다.
+
+```sh
+ctx=astro-wsl      # 직접 설치한 Ubuntu에서는 astroneer
+astroctl admin factory https://steamcommunity.com/profiles/<번호> --context $ctx            # 진행 순서 확인
+astroctl admin factory https://steamcommunity.com/profiles/<번호> --context $ctx --apply    # 등록
+```
+
+서버를 중지했다가 다시 시작하므로 접속자가 모두 나간 뒤 실행하세요. 등록한 사람이 다음에 접속하면 **Server Admin** 메뉴가 나타납니다. 해제하려면 `--remove --apply`를 추가합니다.
+
 ### 게임 설정 바꾸기
 
 스크립트는 새 월드를 만들 때만 게임 설정을 기록합니다. 이후에는 게임의 **Server Admin** 메뉴에서 바꾸거나, 서버를 중지하고 PVC의 `world/Config/WindowsServer/AstroServerSettings.ini`를 고칩니다. 항목은 [서버 설정 문서](server-properties.md)에 있습니다.

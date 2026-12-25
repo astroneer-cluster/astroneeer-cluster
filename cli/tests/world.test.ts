@@ -16,9 +16,11 @@ import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { readWorlds } from '../src/world-archive.js'
+import { setAdmin } from '../src/admin.js'
 import { image, kubectl, type Kubectl } from '../src/world-pod.js'
 import { commitScript, packScript, prepareScript, stageScript } from '../src/world-scripts.js'
-import { backupWorld, restoreWorld, type Ports } from '../src/world.js'
+import type { Ports } from '../src/world-server.js'
+import { backupWorld, restoreWorld } from '../src/world.js'
 
 const settings = 'Config/WindowsServer/AstroServerSettings.ini'
 const old = 'SAVE_1$2026.12.24-10.00.00.savegame'
@@ -155,6 +157,7 @@ function lab(replicas: 0 | 1 = 0) {
     const text = args.join(' ')
     if (text.includes("finish('staged')")) return 'stage'
     if (text.includes("finish('restored')")) return 'commit'
+    if (text.includes("finish('owner')")) return 'category'
     if (text.includes('.astroctl-restore')) return 'prepare'
     return text.includes('cat /work')
       ? 'download'
@@ -537,6 +540,22 @@ describe('restoring a world', () => {
       await restore(lab(), file)
       expect(readFileSync(world(settings)).equals(Buffer.from(after as string))).toBe(true)
     }
+  })
+
+  it('starts a line of the settings only where the game does', async () => {
+    const text =
+      'PlayerProperties=(PlayerFirstJoinName="\u2028ActiveSaveFileDescriptiveName=x",PlayerCategory=Blacklisted)\r\n'
+    const encode = (value: string) => Buffer.from('\ufeff' + value, 'utf16le')
+    write(world(settings), encode(text + ini('OTHER')))
+    await restore(lab(), archive())
+    expect(readFileSync(world(settings))).toEqual(encode(text + ini('SAVE_1')))
+    // The same goes for the settings in an archive.
+    const root = mkdtempSync(join(dir, 'old-'))
+    write(join(root, 'saved-factory-0/world/SaveGames', old), 'older world')
+    write(join(root, 'saved-factory-0/world/SaveGames/x$2026.12.26-00.00.00.savegame'), 'another world')
+    write(join(root, 'saved-factory-0/world', settings), encode(text + ini('SAVE_1')))
+    writeFileSync(join(root, 'w.tar.gz'), execFileSync('tar', ['-cz', 'saved-factory-0'], { cwd: root }))
+    expect((await restore(lab(), join(root, 'w.tar.gz'), { apply: false })).data.active).toBe('SAVE_1')
   })
 
   it('changes nothing on a server that has no settings yet', async () => {
@@ -942,6 +961,200 @@ describe('restoring a world', () => {
     expect(process.listenerCount('SIGINT')).toBe(listeners)
     expect(saves()).toEqual({ [current]: 'current world' })
     unusedPod(l)
+  })
+})
+
+describe('making a player an admin', () => {
+  const steam = '76561198000000001'
+  const id = '18285086660854428731'
+  const url = 'https://steamcommunity.com/profiles/' + steam
+  const entry = (category: string, player = id, name = '', recent = name) =>
+    `PlayerProperties=(PlayerFirstJoinName="${name}",PlayerCategory=${category},PlayerGuid="${player}",PlayerRecentJoinName="${recent}")`
+  const admin = (l: ReturnType<typeof lab>, options = {}, profile = url) =>
+    setAdmin('factory', profile, { context, apply: true, ...options }, l.ports)
+  const now = () => readFileSync(world(settings), 'utf8')
+  const withPlayers = (...lines: string[]) => ini('SAVE_1') + lines.map((line) => line + '\r\n').join('')
+
+  it('only shows the plan without --apply', async () => {
+    const l = lab(1)
+    const { data, text } = await admin(l, { apply: false })
+    expect(data).toMatchObject({ steam_id: steam, player_id: id, running: true, players: 0, applied: false })
+    expect(text).toMatch(/76561198000000001 becomes an admin of factory.*\n.*stopped and started again/)
+    expect(l.events).not.toContain('create')
+    expect(l.events).not.toContain('stop')
+    expect(now()).toBe(ini('SAVE_1'))
+  })
+
+  it('stops the server, adds one entry, keeps every other byte and starts the server', async () => {
+    const l = lab(1)
+    const { data, text } = await admin(l)
+    expect(data).toMatchObject({ applied: true })
+    expect(text).toMatch(/is an admin of factory from the next join on.*\nfactory is running/)
+    expect(now().replace(entry('Admin') + '\r\n', '')).toBe(ini('SAVE_1'))
+    const order = l.events.filter((event) =>
+      ['stop', 'create', 'category', 'delete', 'start'].includes(event),
+    )
+    expect(order).toEqual(['stop', 'create', 'category', 'delete', 'start'])
+    expect(l.replicas).toBe(1)
+    unusedPod(l)
+    expect(readdirSync(join(storage, 'saved-factory-0')).sort()).toEqual(['checker', 'world'])
+  })
+
+  it('leaves a stopped server stopped and does not need the API', async () => {
+    const l = lab()
+    expect((await admin(l, {}, steam)).text).toMatch(/astroctl start factory/)
+    expect(l.connect).not.toHaveBeenCalled()
+    expect(l.replicas).toBe(0)
+  })
+
+  it('changes the category of a known player only and can be repeated and taken back', async () => {
+    const other = entry('Whitelisted', '447752407934587527', 'Other')
+    write(world(settings), withPlayers(other, entry('Pending', id, '나')))
+    await admin(lab())
+    expect(now()).toBe(withPlayers(other, entry('Admin', id, '나')))
+    await admin(lab())
+    expect(now()).toBe(withPlayers(other, entry('Admin', id, '나')))
+    const { text } = await admin(lab(), { remove: true })
+    expect(text).toMatch(/is no admin of factory any more/)
+    expect(now()).toBe(withPlayers(other, entry('Unlisted', id, '나')))
+  })
+
+  it('writes nothing when it takes the rights of an unknown player', async () => {
+    await admin(lab(), { remove: true })
+    expect(now()).toBe(ini('SAVE_1'))
+  })
+
+  it.each(['Blacklisted', 'Whitelisted', 'Pending'])(
+    'takes admin rights only and leaves %s',
+    async (category) => {
+      write(world(settings), withPlayers(entry(category)))
+      await admin(lab(), { remove: true })
+      expect(now()).toBe(withPlayers(entry(category)))
+    },
+  )
+
+  it('is not misled by the name of a player', async () => {
+    const trick = `PlayerCategory=Owner,PlayerGuid=\\"${id}\\",(x)`
+    const other = entry('Whitelisted', '447752407934587527', trick)
+    write(world(settings), withPlayers(other, entry('Pending', id, trick)))
+    await admin(lab())
+    expect(now()).toBe(withPlayers(other, entry('Admin', id, trick)))
+  })
+
+  it('keeps an owner', async () => {
+    write(world(settings), withPlayers(entry('Owner')))
+    const { text } = await admin(lab())
+    expect(text).toMatch(/is the owner of factory/)
+    await expect(admin(lab(), { remove: true })).rejects.toThrow(/is the owner of factory.*not changed/)
+    expect(now()).toBe(withPlayers(entry('Owner')))
+  })
+
+  it.each(['fffe', 'feff'])('keeps the encoding of a UTF-16 file with the mark %s', async (mark) => {
+    const encode = (text: string) => {
+      const data = Buffer.from('\ufeff' + text, 'utf16le')
+      return mark === 'feff' ? data.swap16() : data
+    }
+    write(world(settings), encode(withPlayers(entry('Pending', id, '나'))))
+    await admin(lab())
+    expect(readFileSync(world(settings))).toEqual(encode(withPlayers(entry('Admin', id, '나'))))
+  })
+
+  it('refuses while players are online, when nobody knows, and for a wrong profile', async () => {
+    const busy = lab(1)
+    busy.players = 2
+    await expect(admin(busy)).rejects.toThrow(/Players online: 2/)
+    const silent = lab(1)
+    silent.broken = { players: 1 }
+    await expect(admin(silent)).rejects.toThrow(/Could not check who is online/)
+    const wrong = lab(1)
+    await expect(admin(wrong, {}, '나')).rejects.toThrow(/17-digit number/)
+    for (const l of [busy, silent, wrong]) {
+      expect(l.events).not.toContain('stop')
+      expect(l.events).not.toContain('create')
+    }
+    expect(now()).toBe(ini('SAVE_1'))
+  })
+
+  it('starts the server again and tells what is known about the settings after a failure', async () => {
+    const missing = lab(1)
+    rmSync(world(settings))
+    await expect(admin(missing)).rejects.toThrow(/settings_missing.*not changed.*is starting again/)
+    write(world(settings), ini('SAVE_1'))
+    const lost = lab(1)
+    lost.intercept = (step) => (step === 'category' ? { code: 1, stdout: '' } : undefined)
+    await expect(admin(lost)).rejects.toThrow(/not known whether.*same command again.*is starting again/)
+    expect(lost.events.filter((event) => event === 'category')).toHaveLength(3)
+    const pressed = lab(1)
+    pressed.intercept = (step, run) => {
+      if (step === 'category') process.emit('SIGINT', 'SIGINT')
+      return run()
+    }
+    await expect(admin(pressed)).rejects.toThrow(/interrupted.*not known whether.*is starting again/)
+    for (const l of [missing, lost, pressed]) {
+      expect(l.replicas).toBe(1)
+      unusedPod(l)
+    }
+  })
+
+  it('repeats a change whose answer got lost', async () => {
+    const l = lab()
+    let lost = true
+    l.intercept = (step, run) => {
+      if (step !== 'category' || !lost) return undefined
+      lost = false
+      run()
+      return { code: 1, stdout: '' }
+    }
+    await admin(l)
+    expect(now().split(id)).toHaveLength(2)
+  })
+
+  it('does not call the settings unchanged after a lost answer', async () => {
+    const lose = (l: ReturnType<typeof lab>, second?: string) => {
+      let run = 0
+      l.intercept = (step, work) => {
+        if (step !== 'category') return undefined
+        if (run++) return second ? { code: 3, stdout: second } : undefined
+        work()
+        return { code: 1, stdout: '' }
+      }
+    }
+    const l = lab(1)
+    lose(l)
+    l.broken = { start: 99 }
+    await expect(admin(l)).rejects.toThrow(/HTTP 503.*already have this.*factory is stopped/)
+    write(world(settings), ini('SAVE_1'))
+    const failing = lab(1)
+    lose(failing, '{"state":"unchanged","reason":"ENOENT"}')
+    await expect(admin(failing)).rejects.toThrow(
+      /Could not change.*ENOENT.*not known whether.*is starting again/,
+    )
+  })
+
+  it('warns when someone starts the server during the change', async () => {
+    const l = lab()
+    l.intercept = (step, run) => {
+      const result = run()
+      if (step === 'category') l.replicas = 1
+      return result
+    }
+    await expect(admin(l)).rejects.toThrow(/started during the change.*Stop it and run the command again/)
+  })
+
+  it('does not write while someone starts the server', async () => {
+    const l = lab()
+    l.intercept = (step) => {
+      if (step === 'create') l.replicas = 1
+      return undefined
+    }
+    await expect(admin(l)).rejects.toThrow(/was started in the meantime.*not changed/)
+    expect(l.events).not.toContain('category')
+  })
+
+  it.skipIf(process.platform === 'win32')('keeps the mode of the settings', async () => {
+    chmodSync(world(settings), 0o640)
+    await admin(lab())
+    expect(statSync(world(settings)).mode & 0o777).toBe(0o640)
   })
 })
 

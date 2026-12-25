@@ -48,6 +48,16 @@ Both commands use a helper Pod with the fixed name `SERVER-world-copy`, which al
 
 With `--snapshot` the commands use CSI instead: for a stopped, retained CSI world with no active mounts, support a VolumeSnapshot and restoration to a separate new claim. Never replace the original claim, start a world automatically, or describe a snapshot as an off-cluster backup.
 
+## Server admins
+
+`astroctl admin SERVER PROFILE --context NAME` makes a Steam account an admin. PROFILE is the SteamID64 or the URL of the profile, with the number or with a custom name. Only a custom name needs a request to Steam, for the public XML of the profile. Refuse everything else before touching the server, also display names: they are not unique, and the console of the game turns other characters than ASCII into question marks. For the same reason `astroctl category` refuses such names.
+
+The game identifies a player by `PlayerGuid`. For a Steam account this is the first half of MurmurHash3 x64 128 with seed 0 over the SteamID64 as decimal text in UTF-16LE with a closing NUL, written as an unsigned decimal number. This was found by comparison with a real server and is not documented by the developer.
+
+The console commands of version 1.47.12.0 that take a player ID have no effect. So write the category to the `PlayerProperties` entry of the ID in `AstroServerSettings.ini` while the server is stopped, or add an entry with empty names. Keep every other byte, the encoding, the owner and the mode of the file, and replace it with one rename. Read the fields outside of quotes only, because the names come from players. `--remove` changes `Admin` to `Unlisted` and leaves every other category, so that it never lifts a ban. Never change an owner.
+
+Without `--apply` show the account and the steps. With it, refuse while players are online or nobody can tell, stop a running server, write the entry in the helper Pod of the world backups and start the server again. A stopped server stays stopped and needs no API access. Every failure says whether the settings changed and what the server does.
+
 ## Release acceptance
 
 The release skill supports a notes-only draft, a stable version release and recovery after a partial publication. Track reviewed notes in cli/releases and preserve the publication SHA across verification retries. A complete release includes the verified npm package and a matching astroctl-vX.Y.Z GitHub Release. Keep deployment separate.

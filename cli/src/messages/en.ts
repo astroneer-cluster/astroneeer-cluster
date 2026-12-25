@@ -130,7 +130,7 @@ export const en = {
     changing: (server: string) => `${server} is starting or stopping. Try again when it has finished.`,
     mounted: (names: string) => `Other Pods use this world: ${names}`,
     busy: (name: string) =>
-      `Another backup or restore uses this world (Pod ${name}). If it was interrupted, the Pod ends by itself within an hour.`,
+      `Another command uses this world (Pod ${name}). If it was interrupted, the Pod ends by itself within an hour.`,
     create: (name: string) => `Could not create the helper Pod ${name}. Check the permissions.`,
     wait: (name: string) =>
       `The helper Pod ${name} did not start. Check the node and its internet connection.`,
@@ -198,6 +198,33 @@ export const en = {
     back: (command: string) => `To go back to the world before the restore: ${command}`,
     snapshotOnly: '--snapshot cannot be combined with --file, --from or --no-save.',
     choose: 'Choose the backup to restore with --file PATH.',
+  },
+  admin: {
+    profile:
+      'Use the 17-digit number or the URL of the Steam profile, for example https://steamcommunity.com/profiles/NUMBER. Display names are not unique, so they do not work here.',
+    lookup: (url: string) =>
+      `Could not find the number of ${url}. Check the address and the internet connection, or use the number of the profile.`,
+    ascii:
+      'The game console reads ASCII names only. To make this player an admin, use astroctl admin with the number or URL of the Steam profile.',
+    planAdd: (server: string, url: string) => `${url} becomes an admin of ${server}.`,
+    planRemove: (server: string, url: string) => `${url} loses the admin rights on ${server}.`,
+    planRunning: (server: string) =>
+      `${server} is running. It will be stopped and started again, which takes a few minutes.`,
+    planStopped: (server: string) => `${server} is stopped and stays stopped.`,
+    preview: 'This is a preview. Add --apply to change the server.',
+    players: (count: string) => `Players online: ${count}. Run the command after they have left.`,
+    writing: 'Changing the server settings',
+    failed: (reason: string) => `Could not change the server settings (${reason}).`,
+    uncertain: 'It is not known whether the settings changed. Run the same command again.',
+    unchanged: 'The settings were not changed.',
+    changed: 'The settings are changed.',
+    already: 'The settings already have this.',
+    late: (server: string) =>
+      `${server} was started during the change and can write its old settings over it. Stop it and run the command again.`,
+    owner: (server: string) =>
+      `This account is the owner of ${server}, who has every right of an admin. Change OwnerName and OwnerGuid in the server settings to replace the owner.`,
+    added: (server: string, url: string) => `${url} is an admin of ${server} from the next join on.`,
+    removed: (server: string, url: string) => `${url} is no admin of ${server} any more.`,
   },
   provisioning: {
     command: (file: string) => `${file} failed. Check permissions, settings and resource state.`,

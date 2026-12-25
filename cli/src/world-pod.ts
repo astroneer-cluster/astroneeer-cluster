@@ -7,7 +7,14 @@ import { pipeline } from 'node:stream/promises'
 import { z } from 'zod'
 import { messages } from './messages/index.js'
 import { readWorlds, type Save } from './world-archive.js'
-import { commitScript, packScript, prepareScript, receiveScript, stageScript } from './world-scripts.js'
+import {
+  categoryScript,
+  commitScript,
+  packScript,
+  prepareScript,
+  receiveScript,
+  stageScript,
+} from './world-scripts.js'
 
 type Call = { input?: Buffer[]; output?: string; timeout?: number; signal?: AbortSignal }
 export type Kubectl = (args: string[], call?: Call) => Promise<{ code: number | null; stdout: string }>
@@ -321,13 +328,23 @@ export function cluster(context: string, run: Kubectl) {
         const { stdout } = await run([...base, ...words], { timeout: transfer }).catch(() => ({ stdout: '' }))
         return answer(stdout)
       },
+
+      /** Gives a player a category. Repeating it does no harm. After a lost answer a failure proves nothing. */
+      async category(player: string, category: 'Admin' | 'Unlisted') {
+        for (let attempt = 1; ; attempt++) {
+          const result = answer((await exec(['node', '-e', categoryScript, root, player, category])).stdout)
+          if (attempt > 1 && result.state === 'unchanged') return { ...result, state: 'unknown' as const }
+          if (result.state !== 'unknown' || attempt === 3) return result
+        }
+      },
     }
   }
   return { target, open }
 }
 
-const outcome = z.object({ state: z.enum(['staged', 'restored', 'unchanged']), reason: z.string() })
-function answer(stdout: string): { state: 'staged' | 'restored' | 'unchanged' | 'unknown'; reason: string } {
+const states = ['staged', 'restored', 'unchanged', 'changed', 'same', 'owner'] as const
+const outcome = z.object({ state: z.enum(states), reason: z.string() })
+function answer(stdout: string): { state: (typeof states)[number] | 'unknown'; reason: string } {
   try {
     return outcome.parse(JSON.parse(stdout))
   } catch {

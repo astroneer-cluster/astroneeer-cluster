@@ -130,7 +130,7 @@ export const ja: Messages = {
     changing: (server) => `${server} は起動中または停止中です。完了してから再実行してください。`,
     mounted: (names) => `他の Pod がこのワールドを使用しています: ${names}`,
     busy: (name) =>
-      `別のバックアップまたは復元がこのワールドを使用しています (Pod ${name})。中断された処理の場合、Pod は 1 時間以内に自動で終了します。`,
+      `別のコマンドがこのワールドを使用しています (Pod ${name})。中断された処理の場合、Pod は 1 時間以内に自動で終了します。`,
     create: (name) => `補助 Pod ${name} を作成できません。権限を確認してください。`,
     wait: (name) => `補助 Pod ${name} が起動しませんでした。ノードとインターネット接続を確認してください。`,
     left: (name) => `補助 Pod ${name} を削除できませんでした。1 時間以内に自動で終了します。`,
@@ -195,6 +195,32 @@ export const ja: Messages = {
     back: (command) => `復元前のワールドに戻すには ${command}`,
     snapshotOnly: '--snapshot は --file、--from、--no-save と併用できません。',
     choose: '復元するバックアップを --file で指定してください。',
+  },
+  admin: {
+    profile:
+      'Steam プロフィールの 17 桁の番号または URL を指定してください。例: https://steamcommunity.com/profiles/番号。表示名は重複するため使用できません。',
+    lookup: (url) =>
+      `${url} の番号を取得できません。アドレスとインターネット接続を確認するか、プロフィールの番号を指定してください。`,
+    ascii:
+      'ゲームのコンソールは ASCII 文字の名前のみ認識します。管理者に登録するには、astroctl admin に Steam プロフィールの番号または URL を指定してください。',
+    planAdd: (server, url) => `${url} を ${server} の管理者に登録します。`,
+    planRemove: (server, url) => `${url} の ${server} での管理者権限を解除します。`,
+    planRunning: (server) => `${server} は実行中です。停止して再び起動します。数分かかります。`,
+    planStopped: (server) => `${server} は停止中です。停止したままにします。`,
+    preview: 'これはプレビューです。適用するには --apply を指定してください。',
+    players: (count) => `接続中のプレイヤー: ${count} 人。全員が退出してから実行してください。`,
+    writing: 'サーバーの設定を変更中',
+    failed: (reason) => `サーバーの設定を変更できません (${reason})。`,
+    uncertain: '設定が変更されたか確認できません。同じコマンドを再実行してください。',
+    unchanged: '設定は変更されていません。',
+    changed: '設定は変更されました。',
+    already: '設定にはすでに反映されています。',
+    late: (server) =>
+      `設定の変更中に ${server} が起動したため、以前の設定で上書きされる可能性があります。サーバーを停止してからコマンドを再実行してください。`,
+    owner: (server) =>
+      `このアカウントは ${server} の所有者で、管理者の権限をすべて持っています。所有者を変更するには、サーバー設定の OwnerName と OwnerGuid を変更してください。`,
+    added: (server, url) => `${url} を ${server} の管理者に登録しました。次回の接続から有効です。`,
+    removed: (server, url) => `${url} の ${server} での管理者権限を解除しました。`,
   },
   provisioning: {
     command: (file) => `${file} の実行に失敗しました。権限、設定、リソースの状態を確認してください。`,

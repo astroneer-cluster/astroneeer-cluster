@@ -149,7 +149,7 @@ export async function readWorlds(file: string, keep?: string): Promise<World[]> 
       if (inside.join('/') === 'Config/WindowsServer/AstroServerSettings.ini' && entry.size <= small) {
         const data: Buffer[] = []
         await entry.read((part) => data.push(part))
-        const value = /^[ \t]*ActiveSaveFileDescriptiveName[ \t]*=[ \t]*"?([^\r\n"]*)/im.exec(
+        const value = /(?<![^\r\n])[ \t]*ActiveSaveFileDescriptiveName[ \t]*=[ \t]*"?([^\r\n"]*)/i.exec(
           settingsText(Buffer.concat(data)),
         )
         world.active = value?.[1].trim() || undefined
