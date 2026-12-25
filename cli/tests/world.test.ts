@@ -415,6 +415,13 @@ describe('backing up a world', () => {
     await expect(backup(l)).rejects.toThrow(/HTTP 503.*--no-save/)
     rmSync(join(storage, 'saved-factory-0/world'), { recursive: true })
     await expect(backup(lab())).rejects.toThrow(/no world/)
+    // The first line has the cause.
+    const full = lab()
+    full.intercept = (step) =>
+      step === 'pack'
+        ? { code: 1, stdout: '\ngzip: stdout: No space left on device\ntar: exiting now\n' }
+        : undefined
+    await expect(backup(full)).rejects.toThrow(/No space left on device/)
   })
 
   it('does not count an empty file as a saved game', async () => {
@@ -712,9 +719,9 @@ describe('restoring a world', () => {
     l.intercept = undefined
     ;(l.ports as { now: () => Date }).now = () => new Date(2026, 11, 25, 16)
     const { data } = await restore(l, file)
-    expect(data).toMatchObject({ applied: true, previous: '', next: '' })
+    expect(data).toMatchObject({ applied: true, next: '' })
     expect(l.notes.join()).toMatch(/already has these saved games/)
-    expect(backups()).toEqual([first])
+    expect(backups()).toEqual([first, 'factory-before-restore-20261225-160000.tar.gz'])
   })
 
   it('reports the way back when the game loads another save', async () => {
@@ -726,9 +733,72 @@ describe('restoring a world', () => {
 
   it('says that the server is running when it refused to stop', async () => {
     const l = lab(1)
-    l.broken = { stop: 1, start: 99 }
-    await expect(restore(l, archive())).rejects.toThrow(/HTTP 503 stop.*not changed\. factory is running\.$/)
-    expect(l.events).toEqual(['stop'])
+    l.broken = { stop: 99, start: 99 }
+    await expect(restore(l, archive())).rejects.toThrow(
+      /HTTP 503 stop.*not changed\. factory is running\. Check the server with astroctl cluster status --context lab$/,
+    )
+    expect(l.replicas).toBe(1)
+  })
+
+  it('finds out about a stop whose answer got lost', async () => {
+    const l = lab(1)
+    const submit = l.api.submit.getMockImplementation()!
+    let lost = 1
+    l.api.submit.mockImplementation(async (...args) => {
+      const receipt = await submit(...args)
+      if (args[1] === 'stop' && lost--) throw Error('connection lost')
+      return receipt
+    })
+    expect((await restore(l, archive())).data.applied).toBe(true)
+    const keys = l.api.submit.mock.calls
+      .filter((call) => call[1] === 'stop')
+      .map((call) => (call[2] as { key: string }).key)
+    expect(keys).toHaveLength(2)
+    expect(keys[0]).toBe(keys[1])
+  })
+
+  it('does not call a server running that failed to start', async () => {
+    const l = lab(1)
+    const operation = l.api.operation
+    l.api.operation = async () => {
+      const result = await operation()
+      return l.events.at(-1) === 'start' ? { ...result, state: 'failed', reason: 'startup_timeout' } : result
+    }
+    await expect(restore(l, archive())).rejects.toThrow(
+      /did not start \(startup_timeout\)\. The saved games are restored\. Check the server.*before-restore/,
+    )
+  })
+
+  it('cleans up when the terminal closes and sends several signals', async () => {
+    const l = lab(1)
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => {
+      throw Error('exit')
+    })
+    l.intercept = (step) => {
+      if (step !== 'pack') return undefined
+      for (const name of ['SIGHUP', 'SIGHUP', 'SIGTERM'] as const) process.emit(name, name)
+      return { code: null, stdout: '' }
+    }
+    await expect(restore(l, archive())).rejects.toThrow(/interrupted.*not changed.*starting again/)
+    expect(exit).not.toHaveBeenCalled()
+    exit.mockRestore()
+    unusedPod(l)
+    expect(l.replicas).toBe(1)
+  })
+
+  it('starts the server when only the look after the replacement fails', async () => {
+    const l = lab(1)
+    let replaced = false
+    l.intercept = (step) => {
+      if (step === 'commit') replaced = true
+      else if (step === 'get' && replaced) {
+        replaced = false
+        return { code: 1, stdout: '' }
+      }
+      return undefined
+    }
+    expect((await restore(l, archive())).data.applied).toBe(true)
+    expect(l.replicas).toBe(1)
   })
 
   it('says that the server is stopped when it does not start again', async () => {
@@ -759,10 +829,12 @@ describe('restoring a world', () => {
       if (what !== when) return
       l.during = undefined
       l.broken = { operation: 1 }
-      process.emit('SIGINT')
+      process.emit('SIGINT', 'SIGINT')
     }
     const text =
-      when === 'stop' ? /interrupted.*not changed.*starting again/ : /interrupted.*are restored.*is running/
+      when === 'stop'
+        ? /interrupted.*not changed.*starting again/
+        : /interrupted.*are restored.*is starting again/
     // The lookup that was running fails, so that the next one sees the signal.
     const operation = l.api.operation
     l.api.operation = async () => {
@@ -778,7 +850,7 @@ describe('restoring a world', () => {
     l.intercept = (step, run) => {
       const result = run()
       if (step === 'pack') {
-        process.emit('SIGINT')
+        process.emit('SIGINT', 'SIGINT')
         return { code: null, stdout: '' }
       }
       return result

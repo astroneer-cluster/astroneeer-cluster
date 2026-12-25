@@ -163,7 +163,7 @@ export const ko: Messages = {
     players: (count) => `접속 중인 플레이어: ${count}명. 모두 나간 뒤 복원하세요.`,
     preview: '미리보기입니다. 복원하려면 --apply를 지정하세요.',
     kept: (file) => `현재 월드를 백업했습니다: ${file}`,
-    already: '서버에 이미 같은 저장 파일이 있어 새로 백업하지 않습니다.',
+    already: '서버에 이미 같은 저장 파일이 있습니다.',
     started: (server) => `그 사이에 ${server} 서버가 시작되었습니다.`,
     prepare: '월드 교체를 준비하지 못했습니다.',
     replace: (reason) => `저장된 게임을 교체하지 못했습니다 (${reason}).`,
@@ -172,11 +172,12 @@ export const ko: Messages = {
     restarting: (server) => `${server} 서버를 다시 시작합니다.`,
     isStopped: (server) => `${server} 서버는 중지되어 있습니다. 시작하려면 astroctl start ${server} --wait`,
     isRunning: (server) => `${server} 서버는 실행 중입니다.`,
-    look: (server) => `서버 상태를 확인하려면 astroctl status ${server}`,
+    look: (context) => `서버 상태를 확인하려면 astroctl cluster status --context ${context}`,
+    waiting: (server) => `${server} 서버가 완전히 중지되면 다시 시작합니다`,
     notStopped: (server, reason) => `${server} 서버를 중지하지 못했습니다 (${reason}).`,
     notStarted: (server, reason) => `${server} 서버를 시작하지 못했습니다 (${reason}).`,
-    abandoned: (server) =>
-      `정리하지 않고 끝냅니다. 도우미 Pod는 한 시간 안에 스스로 끝납니다. 서버 상태를 확인하려면 astroctl status ${server}`,
+    abandoned: (context) =>
+      `정리하지 않고 끝냅니다. 도우미 Pod는 한 시간 안에 스스로 끝납니다. 서버 상태를 확인하려면 astroctl cluster status --context ${context}`,
     startedLate: (server) =>
       `교체하는 도중 ${server} 서버가 시작되어 이전 월드를 쓰고 있을 수 있습니다. 서버를 중지하고 명령을 다시 실행하세요.`,
     playersUnknown: (reason, server) =>

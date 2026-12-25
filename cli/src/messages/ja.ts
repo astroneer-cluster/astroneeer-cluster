@@ -167,7 +167,7 @@ export const ja: Messages = {
     players: (count) => `接続中のプレイヤー: ${count} 人。全員が退出してから復元してください。`,
     preview: 'プレビューです。復元するには --apply を指定してください。',
     kept: (file) => `現在のワールドをバックアップしました: ${file}`,
-    already: 'サーバーにはすでに同じセーブデータがあるため、新しいバックアップは作成しません。',
+    already: 'サーバーにはすでに同じセーブデータがあります。',
     started: (server) => `処理中に ${server} が起動されました。`,
     prepare: 'ワールドの置き換えを準備できませんでした。',
     replace: (reason) => `セーブデータを置き換えられませんでした (${reason})。`,
@@ -176,11 +176,12 @@ export const ja: Messages = {
     restarting: (server) => `${server} を再び起動します。`,
     isStopped: (server) => `${server} は停止しています。起動するには astroctl start ${server} --wait`,
     isRunning: (server) => `${server} は実行中です。`,
-    look: (server) => `サーバーの状態を確認するには astroctl status ${server}`,
+    look: (context) => `サーバーの状態を確認するには astroctl cluster status --context ${context}`,
+    waiting: (server) => `${server} が停止し終わるのを待って再び起動します`,
     notStopped: (server, reason) => `${server} を停止できませんでした (${reason})。`,
     notStarted: (server, reason) => `${server} を起動できませんでした (${reason})。`,
-    abandoned: (server) =>
-      `後片付けをせずに終了します。補助 Pod は 1 時間以内に自動で終了します。サーバーの状態を確認するには astroctl status ${server}`,
+    abandoned: (context) =>
+      `後片付けをせずに終了します。補助 Pod は 1 時間以内に自動で終了します。サーバーの状態を確認するには astroctl cluster status --context ${context}`,
     startedLate: (server) =>
       `置き換え中に ${server} が起動されたため、以前のワールドを使っている可能性があります。サーバーを停止してからコマンドを再実行してください。`,
     playersUnknown: (reason, server) =>

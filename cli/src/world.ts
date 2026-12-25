@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { connect } from './api.js'
@@ -46,12 +46,16 @@ function usable(target: Target, server: string) {
 }
 
 type Guard = Tools & { end: () => void }
-/** After the first Ctrl+C the running step fails, and the command cleans up. A second one leaves at once. */
-function guard(server: string, note: Ports['note']): Guard {
+/**
+ * After the first signal the running step fails, and the command cleans up. A second Ctrl+C leaves at once. A terminal
+ * that closes can send several SIGHUP, so they do not count.
+ */
+function guard(context: string, note: Ports['note']): Guard {
   const abort = new AbortController()
-  const stop = () => {
+  const stop = (name: NodeJS.Signals) => {
     if (abort.signal.aborted) {
-      note(messages.world.abandoned(server))
+      if (name !== 'SIGINT') return
+      note(messages.world.abandoned(quoted(context)))
       process.exit(130)
     }
     note(messages.world.interrupting)
@@ -103,10 +107,13 @@ function lifecycle(
   kube: ReturnType<typeof cluster>,
   api: Ports['api'],
   server: string,
-  signal: AbortSignal,
+  options: { context: string },
+  { note, signal }: Tools,
   pause: Pause,
 ) {
   let stopping: 'no' | 'requested' | 'accepted' = 'no'
+  let starting: 'no' | 'accepted' | 'failed' | 'done' = 'no'
+  const look = messages.world.look(quoted(options.context))
   const state = () =>
     kube.target(server).then(
       (target) => target.state,
@@ -114,19 +121,25 @@ function lifecycle(
     )
 
   async function standing() {
+    // A Pod that runs says nothing about a game that failed to start.
+    if (starting === 'failed') return look
+    if (starting === 'accepted') return messages.world.restarting(server)
     const found = await state()
     if (found === 'stopped') return messages.world.isStopped(server)
-    return found === 'running' ? messages.world.isRunning(server) : messages.world.look(server)
+    return found === 'running' ? messages.world.isRunning(server) : look
   }
 
-  /** The router refuses a start while a stop is going on, so ask again every two seconds. */
-  async function requestStart(attempts: number) {
+  /** Asks every two seconds. The key makes sure that a request whose answer got lost counts once. */
+  async function request(what: 'start' | 'stop', attempts: number) {
     const key = randomUUID()
     for (let left = attempts; ; left--)
       try {
-        return await api().submit(server, 'start', { key }, undefined, `astroctl start ${server} --wait`)
+        const hint = `astroctl ${what} ${server} --wait`
+        const receipt = await api().submit(server, what, { key }, undefined, hint)
+        if (what === 'start') starting = 'accepted'
+        return receipt
       } catch (error) {
-        if (left <= 1) throw error
+        if (left <= 1 || (what === 'stop' && signal.aborted)) throw error
         await pause(2000)
       }
   }
@@ -136,7 +149,7 @@ function lifecycle(
 
     async stop() {
       stopping = 'requested'
-      const receipt = await api().submit(server, 'stop', {}, undefined, `astroctl status ${server}`)
+      const receipt = await request('stop', 5)
       stopping = 'accepted'
       const last = await ended(api(), server, receipt, 600, signal, pause)
       if (last.state !== 'succeeded') throw Error(messages.world.notStopped(server, last.reason))
@@ -148,22 +161,22 @@ function lifecycle(
     },
 
     async start() {
-      const last = await ended(api(), server, await requestStart(5), startLimit, signal, pause)
-      if (last.state !== 'succeeded') throw Error(messages.world.notStarted(server, last.reason))
+      const last = await ended(api(), server, await request('start', 5), startLimit, signal, pause)
+      starting = last.state === 'succeeded' ? 'done' : 'failed'
+      if (starting === 'failed') throw Error(messages.world.notStarted(server, last.reason))
     },
 
     /** Brings a server back that this command stopped, and says what became of it. */
     async startAgain() {
       if (stopping === 'no') return ''
-      if (stopping === 'requested') {
-        // The answer was an error or got lost. A stop that was accepted shows within seconds.
-        await pause(5000)
-        if ((await state()) === 'running') return messages.world.isRunning(server)
+      // The router refuses a start while the stop is going on. A stop without an answer may still have been accepted.
+      if (stopping === 'accepted') note(messages.world.waiting(server))
+      try {
+        await request('start', stopping === 'accepted' ? 90 : 5)
+      } catch {
+        return stopping === 'accepted' ? standing() : [...new Set([await standing(), look])].join(' ')
       }
-      return requestStart(90).then(
-        () => messages.world.restarting(server),
-        () => standing(),
-      )
+      return standing()
     },
 
     /** Waits until the server reports this save as the active one. */
@@ -192,7 +205,7 @@ export async function backupWorld(home: string, server: string, options: BackupO
   const target = await kube.target(server)
   const running = usable(target, server)
   const saved = running && options.save !== false
-  const life = guard(server, note)
+  const life = guard(options.context, note)
   let result: Awaited<ReturnType<Pod['archive']>>
   try {
     if (saved) {
@@ -284,12 +297,12 @@ export async function restoreWorld(home: string, server: string, options: Restor
     }
   if (online) throw Error(online)
 
-  const life = guard(server, note)
+  const life = guard(options.context, note)
   let kept = ''
   let back = ''
   let state = 'unchanged'
 
-  const game = lifecycle(kube, ports.api, server, life.signal, pause)
+  const game = lifecycle(kube, ports.api, server, options, life, pause)
 
   try {
     try {
@@ -301,18 +314,14 @@ export async function restoreWorld(home: string, server: string, options: Restor
       await withPod(kube.open(server, true, undefined, life), async (pod) => {
         await pod.prepare()
         const previous = await pod.archive(backupPath(home, server + '-before-restore', now()), false)
-        if (same(previous.saves, world.saves)) {
-          // An earlier run got this far. The world before the restore is in the file of that run.
-          rmSync(previous.file)
-          note(messages.world.already)
-        } else {
-          kept = previous.file
-          note(messages.world.kept(kept))
-          if (previous.saves.length)
-            back = messages.world.back(
-              `astroctl restore ${server} --context ${quoted(options.context)} --file ${quoted(kept)} --apply`,
-            )
-        }
+        kept = previous.file
+        note(messages.world.kept(kept))
+        // After an earlier run got this far, the world before the restore is in the file of that run.
+        if (same(previous.saves, world.saves)) note(messages.world.already)
+        else if (previous.saves.length)
+          back = messages.world.back(
+            `astroctl restore ${server} --context ${quoted(options.context)} --file ${quoted(kept)} --apply`,
+          )
         await pod.stage(await pod.upload(world.saves, active.name))
         // Nothing can lock the server, so look again right before and after the replacement.
         const latest = await kube.target(server)
@@ -323,7 +332,8 @@ export async function restoreWorld(home: string, server: string, options: Restor
         state = result.state
         if (state === 'unchanged') throw Error(messages.world.replace(result.reason))
         if (state !== 'restored') throw Error(messages.world.uncertain)
-        if ((await kube.target(server)).state !== 'stopped') throw Error(messages.world.startedLate(server))
+        const after = await kube.target(server).catch(() => undefined)
+        if (after && after.state !== 'stopped') throw Error(messages.world.startedLate(server))
       })
     } catch (error) {
       const text = [(error as Error).message]

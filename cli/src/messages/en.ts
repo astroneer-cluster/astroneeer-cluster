@@ -168,7 +168,7 @@ export const en = {
     players: (count: string) => `Players online: ${count}. Restore after they have left.`,
     preview: 'This is a preview. Add --apply to restore.',
     kept: (file: string) => `The current world is in ${file}`,
-    already: 'The server already has these saved games, so there is no new backup of them.',
+    already: 'The server already has these saved games.',
     started: (server: string) => `${server} was started in the meantime.`,
     prepare: 'Could not prepare the world for the replacement.',
     replace: (reason: string) => `Could not replace the saved games (${reason}).`,
@@ -178,11 +178,12 @@ export const en = {
     restarting: (server: string) => `${server} is starting again.`,
     isStopped: (server: string) => `${server} is stopped. Start it with astroctl start ${server} --wait`,
     isRunning: (server: string) => `${server} is running.`,
-    look: (server: string) => `Check the server with astroctl status ${server}`,
+    look: (context: string) => `Check the server with astroctl cluster status --context ${context}`,
+    waiting: (server: string) => `Waiting until ${server} has stopped, to start it again`,
     notStopped: (server: string, reason: string) => `${server} did not stop (${reason}).`,
     notStarted: (server: string, reason: string) => `${server} did not start (${reason}).`,
-    abandoned: (server: string) =>
-      `Left without cleaning up. The helper Pod ends by itself within an hour. Check the server with astroctl status ${server}`,
+    abandoned: (context: string) =>
+      `Left without cleaning up. The helper Pod ends by itself within an hour. Check the server with astroctl cluster status --context ${context}`,
     startedLate: (server: string) =>
       `${server} was started during the replacement and can still use the old world. Stop it and run the command again.`,
     playersUnknown: (reason: string, server: string) =>

@@ -334,9 +334,9 @@ function answer(stdout: string): { state: 'staged' | 'restored' | 'unchanged' | 
     return { state: 'unknown', reason: 'connection' }
   }
 }
-/** The last line that a command printed, without characters that a terminal would obey. */
+/** The first line that a command printed, without characters that a terminal would obey. */
 const reason = (stdout: string) =>
-  (stdout.trim().split('\n').at(-1) || 'connection').replace(/[^\x20-\x7e]/g, '?').slice(0, 200)
+  (stdout.trim().split('\n')[0] || 'connection').replace(/[^\x20-\x7e]/g, '?').slice(0, 200)
 
 async function digest(file: string) {
   const hash = createHash('sha256')
