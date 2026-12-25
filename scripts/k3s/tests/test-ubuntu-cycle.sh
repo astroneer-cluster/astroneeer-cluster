@@ -43,6 +43,19 @@ echo '== Install'
   # shellcheck disable=SC2034
   PLAYIT_IMAGE=registry.invalid/playit-agent:none
   k() { [[ $* == *'rollout status deploy/playit-agent '* ]] || kubectl --context "$CTX" "$@"; }
+  # The version of a release PR is not on npm yet. Then the package of this checkout takes its place.
+  versions=$(curl -fsS https://registry.npmjs.org/@mirolab%2fastroctl | jq -r '.versions | keys[]')
+  if ! grep -qxF "$ASTROCTL_VERSION" <<< "$versions"; then
+    install_astroctl() {
+      echo "astroctl $ASTROCTL_VERSION is not on npm. Installing the package of this checkout."
+      export npm_config_cache="$tmp/npm"
+      npm ci --ignore-scripts --no-fund --no-audit --loglevel=error
+      npm run build
+      npm pack --ignore-scripts --pack-destination "$tmp"
+      unset npm_config_cache
+      sudo env PATH="$PATH" npm install -g "$tmp/mirolab-astroctl-$ASTROCTL_VERSION.tgz" --no-fund --no-audit --loglevel=error
+    }
+  fi
   main --yes --no-start
 )
 [ -d "$HOME/.astroneer/pki" ] && [ -x /usr/local/bin/astroctl ] && grep -q 'astro.cycle.test' /etc/hosts || fail 'the installation is incomplete'
