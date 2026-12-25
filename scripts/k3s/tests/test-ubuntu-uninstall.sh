@@ -192,6 +192,16 @@ BACKUP=no succeeds '' --yes
 [ "$(kubectl --kubeconfig "$tmp/home/.kube/config" config get-contexts -o name)" = work ] || fail 'the wrong context was removed'
 ! grep -qE 'default|current-context: astro' "$tmp/home/.kube/config" || fail 'settings of the cluster are left'
 grep -q KUBECONFIG "$tmp/home/.bashrc" || fail 'the kubeconfig in use is no longer set'
+# Here another context also uses the cluster, but not the user.
+new_home
+export KUBECONFIG=$tmp/home/.kube/config
+kubectl config set-cluster default --server=https://127.0.0.1:6443 >/dev/null
+kubectl config set-credentials default --token=old >/dev/null
+kubectl config set-context lab --cluster=default --user=me >/dev/null
+unset KUBECONFIG
+BACKUP=no succeeds '' --yes
+grep -q 'server: https://127.0.0.1:6443' "$tmp/home/.kube/config" || fail 'the cluster of another context was removed'
+if grep -q 'token: old' "$tmp/home/.kube/config"; then fail 'the user of the cluster is left'; fi
 [ "$(HOME=$tmp/home API_HOST=localhost; source scripts/k3s/ubuntu-uninstall.sh; inspect_files; echo "$API_HOST")" = '' ] || fail 'the entry of localhost would be removed'
 
 # WSL: the second distribution goes first, and both automatic starts end.

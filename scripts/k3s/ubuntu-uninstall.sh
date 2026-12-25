@@ -599,7 +599,7 @@ clean_up() {  # command that runs a root shell...
 }
 
 remove_context() {
-  local file=$HOME/.kube/config cluster user
+  local file=$HOME/.kube/config kind name cluster user
   has_context || return 0
   if [ "$(grep -c '^- context:' "$file")" = 1 ]; then
     rm "$file"
@@ -612,8 +612,14 @@ remove_context() {
       kubectl --kubeconfig "$file" config unset current-context >/dev/null
     fi
     kubectl --kubeconfig "$file" config delete-context "$CTX" >/dev/null
-    kubectl --kubeconfig "$file" config delete-cluster "$cluster" >/dev/null
-    kubectl --kubeconfig "$file" config delete-user "$user" >/dev/null
+    # Another context may use the same cluster or user.
+    for kind in cluster user; do
+      name=${!kind}
+      if ! kubectl --kubeconfig "$file" config view -o jsonpath="{range .contexts[*]}{.context.$kind}{'\\n'}{end}" | grep -qxF -- "$name" &&
+        kubectl --kubeconfig "$file" config "get-${kind}s" | grep -qxF -- "$name"; then
+        kubectl --kubeconfig "$file" config "delete-$kind" "$name" >/dev/null
+      fi
+    done
   else note context_left "$file" "$CTX"; fi
 }
 
