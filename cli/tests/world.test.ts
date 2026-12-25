@@ -542,6 +542,21 @@ describe('restoring a world', () => {
     }
   })
 
+  it('starts a line of the settings only where the game does', async () => {
+    const text =
+      'PlayerProperties=(PlayerFirstJoinName="\u2028ActiveSaveFileDescriptiveName=x",PlayerCategory=Blacklisted)\r\n'
+    const encode = (value: string) => Buffer.from('\ufeff' + value, 'utf16le')
+    write(world(settings), encode(text + ini('OTHER')))
+    await restore(lab(), archive())
+    expect(readFileSync(world(settings))).toEqual(encode(text + ini('SAVE_1')))
+    // The same goes for the settings in an archive.
+    const root = mkdtempSync(join(dir, 'old-'))
+    write(join(root, 'saved-factory-0/world/SaveGames', old), 'older world')
+    write(join(root, 'saved-factory-0/world', settings), encode(text + ini('SAVE_1')))
+    writeFileSync(join(root, 'w.tar.gz'), execFileSync('tar', ['-cz', 'saved-factory-0'], { cwd: root }))
+    expect((await restore(lab(), join(root, 'w.tar.gz'))).data.active).toBe('SAVE_1')
+  })
+
   it('changes nothing on a server that has no settings yet', async () => {
     rmSync(world(settings))
     await expect(restore(lab(), archive())).rejects.toThrow(/settings_missing.*not changed/)
@@ -948,7 +963,6 @@ describe('restoring a world', () => {
   })
 })
 
-// Windows cannot run a script under the name of a program.
 describe('making a player an admin', () => {
   const steam = '76561198000000001'
   const id = '18285086660854428731'
@@ -973,7 +987,7 @@ describe('making a player an admin', () => {
   it('stops the server, adds one entry, keeps every other byte and starts the server', async () => {
     const l = lab(1)
     const { data, text } = await admin(l)
-    expect(data).toMatchObject({ applied: true, changed: true })
+    expect(data).toMatchObject({ applied: true })
     expect(text).toMatch(/is an admin of factory from the next join on.*\nfactory is running/)
     expect(now().replace(entry('Admin') + '\r\n', '')).toBe(ini('SAVE_1'))
     const order = l.events.filter((event) =>
@@ -995,18 +1009,28 @@ describe('making a player an admin', () => {
   it('changes the category of a known player only and can be repeated and taken back', async () => {
     const other = entry('Whitelisted', '447752407934587527', 'Other')
     write(world(settings), withPlayers(other, entry('Pending', id, '나')))
-    expect((await admin(lab())).data).toMatchObject({ changed: true })
+    await admin(lab())
     expect(now()).toBe(withPlayers(other, entry('Admin', id, '나')))
-    expect((await admin(lab())).data).toMatchObject({ changed: false })
+    await admin(lab())
+    expect(now()).toBe(withPlayers(other, entry('Admin', id, '나')))
     const { text } = await admin(lab(), { remove: true })
     expect(text).toMatch(/is no admin of factory any more/)
     expect(now()).toBe(withPlayers(other, entry('Unlisted', id, '나')))
   })
 
   it('writes nothing when it takes the rights of an unknown player', async () => {
-    expect((await admin(lab(), { remove: true })).data).toMatchObject({ changed: false })
+    await admin(lab(), { remove: true })
     expect(now()).toBe(ini('SAVE_1'))
   })
+
+  it.each(['Blacklisted', 'Whitelisted', 'Pending'])(
+    'takes admin rights only and leaves %s',
+    async (category) => {
+      write(world(settings), withPlayers(entry(category)))
+      await admin(lab(), { remove: true })
+      expect(now()).toBe(withPlayers(entry(category)))
+    },
+  )
 
   it('is not misled by the name of a player', async () => {
     const trick = `PlayerCategory=Owner,PlayerGuid=\\"${id}\\",(x)`
@@ -1018,8 +1042,7 @@ describe('making a player an admin', () => {
 
   it('keeps an owner', async () => {
     write(world(settings), withPlayers(entry('Owner')))
-    const { data, text } = await admin(lab())
-    expect(data).toMatchObject({ changed: false })
+    const { text } = await admin(lab())
     expect(text).toMatch(/is the owner of factory/)
     await expect(admin(lab(), { remove: true })).rejects.toThrow(/is the owner of factory.*not changed/)
     expect(now()).toBe(withPlayers(entry('Owner')))
@@ -1085,6 +1108,36 @@ describe('making a player an admin', () => {
     expect(now().split(id)).toHaveLength(2)
   })
 
+  it('does not call the settings unchanged after a lost answer', async () => {
+    const lose = (l: ReturnType<typeof lab>, second?: string) => {
+      let run = 0
+      l.intercept = (step, work) => {
+        if (step !== 'category') return undefined
+        if (run++) return second ? { code: 3, stdout: second } : undefined
+        work()
+        return { code: 1, stdout: '' }
+      }
+    }
+    const l = lab(1)
+    lose(l)
+    l.broken = { start: 99 }
+    await expect(admin(l)).rejects.toThrow(/HTTP 503.*already have this.*factory is stopped/)
+    write(world(settings), ini('SAVE_1'))
+    const failing = lab(1)
+    lose(failing, '{"state":"unchanged","reason":"ENOENT"}')
+    await expect(admin(failing)).rejects.toThrow(/not known whether.*is starting again/)
+  })
+
+  it('warns when someone starts the server during the change', async () => {
+    const l = lab()
+    l.intercept = (step, run) => {
+      const result = run()
+      if (step === 'category') l.replicas = 1
+      return result
+    }
+    await expect(admin(l)).rejects.toThrow(/started during the change.*Stop it and run the command again/)
+  })
+
   it('does not write while someone starts the server', async () => {
     const l = lab()
     l.intercept = (step) => {
@@ -1102,6 +1155,7 @@ describe('making a player an admin', () => {
   })
 })
 
+// Windows cannot run a script under the name of a program.
 describe.skipIf(process.platform === 'win32')('running kubectl', () => {
   const path = process.env.PATH
   afterEach(() => {

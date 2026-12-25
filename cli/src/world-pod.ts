@@ -329,10 +329,11 @@ export function cluster(context: string, run: Kubectl) {
         return answer(stdout)
       },
 
-      /** Gives a player a category. Repeating it does no harm, so a lost answer is no problem at first. */
+      /** Gives a player a category. Repeating it does no harm. After a lost answer a failure proves nothing. */
       async category(player: string, category: 'Admin' | 'Unlisted') {
         for (let attempt = 1; ; attempt++) {
           const result = answer((await exec(['node', '-e', categoryScript, root, player, category])).stdout)
+          if (attempt > 1 && result.state === 'unchanged') return { ...result, state: 'unknown' as const }
           if (result.state !== 'unknown' || attempt === 3) return result
         }
       },

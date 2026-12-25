@@ -218,6 +218,9 @@ export const en = {
     uncertain: 'It is not known whether the settings changed. Run the same command again.',
     unchanged: 'The settings were not changed.',
     changed: 'The settings are changed.',
+    already: 'The settings already have this.',
+    late: (server: string) =>
+      `${server} was started during the change and can write its old settings over it. Stop it and run the command again.`,
     owner: (server: string) =>
       `This account is the owner of ${server}, who has every right of an admin. Change OwnerName and OwnerGuid in the server settings to replace the owner.`,
     added: (server: string, url: string) => `${url} is an admin of ${server} from the next join on.`,

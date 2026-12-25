@@ -50,7 +50,7 @@ astroctl backup factory --context my-k3s
 astroctl restore factory --context my-k3s --file ~/.astroneer/backup/factory-20261225-150405.tar.gz
 ```
 
-`admin` makes a Steam account an admin of the server, by the number or the URL of its profile. With `--apply` it stops the server, changes the settings and starts the server again. `--remove` takes the rights away.
+`admin` makes a Steam account an admin of the server, by the number or the URL of its profile. With `--apply` it stops the server, changes the settings and starts the server again. `--remove` takes the rights away. On a server with the whitelist on, that player can then no longer join.
 
 `backup` saves a running server first and writes its world to a private `tar.gz` file in `~/.astroneer/backup`. `restore` shows its plan. With `--apply` it stops the server, backs up the current world, replaces the saved games and starts the server again. With `--snapshot` both commands use CSI snapshots, which require a compatible driver and a maintenance window, and the restore targets a new recovery claim.
 

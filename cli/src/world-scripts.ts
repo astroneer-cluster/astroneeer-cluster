@@ -32,7 +32,10 @@ error=$(head -c "$1" 2>&1 > "$2") || { echo "$error"; exit 1; }
 sha256sum < "$2" | cut -d ' ' -f 1
 `
 
-/** Changes the settings of the game as text and keeps their encoding and every other byte. */
+/**
+ * Changes the settings of the game as text and keeps their encoding and every other byte. A line starts after a
+ * carriage return or a line feed only, not after the other line ends of JavaScript, which a name can have.
+ */
 const settingsTools = `
 function edit(raw, change) {
   const mark = raw.subarray(0, 2).toString('hex')
@@ -45,7 +48,7 @@ function edit(raw, change) {
   return mark === 'feff' ? data.swap16() : data
 }
 function add(text, value) {
-  const section = /^[^\\[\\r\\n]*\\[\\/Script\\/Astro\\.AstroServerSettings\\][^\\r\\n]*/im
+  const section = /(?<![^\\r\\n])[^\\[\\r\\n]*\\[\\/Script\\/Astro\\.AstroServerSettings\\][^\\r\\n]*/i
   return section.test(text)
     ? text.replace(section, (head) => head + '\\r\\n' + value)
     : text + '\\r\\n[/Script/Astro.AstroServerSettings]\\r\\n' + value + '\\r\\n'
@@ -98,7 +101,7 @@ function sync(path) {
 function select(raw, name) {
   return edit(raw, (text, encode) => {
     const value = 'ActiveSaveFileDescriptiveName=' + encode(name)
-    const line = /^[ \\t]*ActiveSaveFileDescriptiveName[ \\t]*=[^\\r\\n]*/gim
+    const line = /(?<![^\\r\\n])[ \\t]*ActiveSaveFileDescriptiveName[ \\t]*=[^\\r\\n]*/gi
     return line.test(text) ? text.replace(line, () => value) : add(text, value)
   })
 }
@@ -166,7 +169,7 @@ const fs = require('node:fs')
 const { join } = require('node:path')
 const [root, id, category] = process.argv.slice(1)
 const settings = join(root, 'world', 'Config', 'WindowsServer', 'AstroServerSettings.ini')
-const work = join(root, '.astroctl-settings')
+const prefix = '.astroctl-settings-', work = join(root, prefix + require('node:crypto').randomUUID())
 const field = /(\\w+)=("(?:\\\\.|[^"\\\\])*"|[^,()]*)/g
 function finish(state, error) {
   try { fs.rmSync(work, { force: true }) } catch {}
@@ -180,11 +183,13 @@ try {
   const raw = fs.readFileSync(settings)
   const data = edit(Buffer.from(raw), (text) => {
     let known = false, owner = false
-    const result = text.replace(/^[ \\t]*PlayerProperties[ \\t]*=[^\\r\\n]*/gim, (line) => {
+    const result = text.replace(/(?<![^\\r\\n])[ \\t]*PlayerProperties[ \\t]*=[^\\r\\n]*/gi, (line) => {
       const fields = Object.fromEntries([...line.matchAll(field)].map(([, name, value]) => [name, value]))
       if (fields.PlayerGuid !== '"' + id + '"') return line
       known = true
       if (fields.PlayerCategory === 'Owner') owner = true
+      // Taking the rights of an admin must not lift a ban or change the list of allowed players.
+      if (category !== 'Admin' && fields.PlayerCategory !== 'Admin') return line
       if (!('PlayerCategory' in fields)) return line.replace('(', '(PlayerCategory=' + category + ',')
       return line.replace(field, (all, name) => (name === 'PlayerCategory' ? name + '=' + category : all))
     })
@@ -194,7 +199,7 @@ try {
     return add(text, 'PlayerProperties=' + entry)
   })
   if (!data.equals(raw)) {
-    fs.rmSync(work, { force: true })
+    for (const name of fs.readdirSync(root)) if (name.startsWith(prefix)) fs.rmSync(join(root, name), { force: true })
     const file = fs.openSync(work, 'wx', 0o600)
     fs.writeFileSync(file, data)
     fs.fchownSync(file, old.uid, old.gid)

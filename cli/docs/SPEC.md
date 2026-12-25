@@ -54,7 +54,7 @@ With `--snapshot` the commands use CSI instead: for a stopped, retained CSI worl
 
 The game identifies a player by `PlayerGuid`. For a Steam account this is the first half of MurmurHash3 x64 128 with seed 0 over the SteamID64 as decimal text in UTF-16LE with a closing NUL, written as an unsigned decimal number. This was found by comparison with a real server and is not documented by the developer.
 
-The console commands of version 1.47.12.0 that take a player ID have no effect. So write the category to the `PlayerProperties` entry of the ID in `AstroServerSettings.ini` while the server is stopped, or add an entry with empty names. Keep every other byte, the encoding, the owner and the mode of the file, and replace it with one rename. Read the fields outside of quotes only, because the names come from players. `--remove` sets `Unlisted`. Never change an owner.
+The console commands of version 1.47.12.0 that take a player ID have no effect. So write the category to the `PlayerProperties` entry of the ID in `AstroServerSettings.ini` while the server is stopped, or add an entry with empty names. Keep every other byte, the encoding, the owner and the mode of the file, and replace it with one rename. Read the fields outside of quotes only, because the names come from players. `--remove` changes `Admin` to `Unlisted` and leaves every other category, so that it never lifts a ban. Never change an owner.
 
 Without `--apply` show the account and the steps. With it, refuse while players are online or nobody can tell, stop a running server, write the entry in the helper Pod of the world backups and start the server again. A stopped server stays stopped and needs no API access. Every failure says whether the settings changed and what the server does.
 

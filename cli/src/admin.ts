@@ -53,8 +53,11 @@ export async function setAdmin(
   const life = guard(options.context, note)
   const game = lifecycle(kube, ports.api, server, options, life, pause)
   let state = 'unchanged'
-  const settings = () =>
-    state === 'changed' ? text.changed : state === 'unknown' ? text.uncertain : text.unchanged
+  const settings = () => {
+    if (state === 'same') return text.already
+    if (state === 'changed') return text.changed
+    return state === 'unknown' ? text.uncertain : text.unchanged
+  }
   const fail = (...parts: string[]) => Error(parts.filter(Boolean).join(' '))
   try {
     try {
@@ -64,10 +67,10 @@ export async function setAdmin(
       }
       await withPod(kube.open(server, true, undefined, life), async (pod) => {
         // A running game would write its own list over the change.
-        const stopped = async () => {
-          if ((await kube.target(server)).state !== 'stopped') throw Error(messages.world.started(server))
+        const stopped = async (problem: string) => {
+          if ((await kube.target(server)).state !== 'stopped') throw Error(problem)
         }
-        await stopped()
+        await stopped(messages.world.started(server))
         check(life.signal)
         note(text.writing)
         state = 'unknown'
@@ -75,9 +78,9 @@ export async function setAdmin(
         state = result.state
         if (state === 'unchanged') throw Error(text.failed(result.reason))
         if (state === 'owner' && options.remove) throw Error(text.owner(server))
-        if (state !== 'unknown') await stopped()
+        if (state === 'unknown') throw Error(messages.world.transfer(result.reason))
+        await stopped(text.late(server))
       })
-      if (state === 'unknown') throw Error(messages.world.transfer('connection'))
     } catch (error) {
       throw fail((error as Error).message, settings(), await game.startAgain())
     }
@@ -91,7 +94,7 @@ export async function setAdmin(
     }
     const done = options.remove ? text.removed : text.added
     return {
-      data: { ...plan, applied: true, changed: state === 'changed' },
+      data: { ...plan, applied: true },
       text: [
         state === 'owner' ? text.owner(server) : done(server, url),
         running ? messages.world.isRunning(server) : messages.world.startNext(server),

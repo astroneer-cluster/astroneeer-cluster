@@ -210,6 +210,9 @@ export const ko: Messages = {
     uncertain: '설정이 바뀌었는지 확인하지 못했습니다. 같은 명령을 다시 실행하세요.',
     unchanged: '설정은 바뀌지 않았습니다.',
     changed: '설정은 변경했습니다.',
+    already: '설정에는 이미 반영되어 있습니다.',
+    late: (server) =>
+      `설정을 바꾸는 동안 ${server} 서버가 시작되어 이전 설정으로 덮어쓸 수 있습니다. 서버를 중지하고 명령을 다시 실행하세요.`,
     owner: (server) =>
       `이 계정은 ${server} 서버의 소유자이며 관리자 권한을 모두 가지고 있습니다. 소유자를 바꾸려면 서버 설정의 OwnerName과 OwnerGuid를 변경하세요.`,
     added: (server, url) => `${url} 계정을 ${server} 서버의 관리자로 등록했습니다. 다음 접속부터 적용됩니다.`,
