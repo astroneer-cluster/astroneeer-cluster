@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Install with ubuntu-setup.sh, remove everything with ubuntu-uninstall.sh and compare the system before and after.
+# This changes the whole computer, so it runs only on the disposable virtual machines of GitHub Actions.
+set -euo pipefail
+[ "${GITHUB_ACTIONS:-}" = true ] || { echo 'Run this only in GitHub Actions. It installs and removes K3s.' >&2; exit 1; }
+cd "$(dirname "$0")/../../.."
+export ASTROCTL_LANG=en
+unset KUBECONFIG
+tmp=$(mktemp -d)
+fail() { echo "FAIL: $*" >&2; exit 1; }
+k() { sudo k3s kubectl "$@"; }
+
+echo '== An Ubuntu without Node.js'
+sudo rm -rf /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/lib/node_modules /usr/local/include/node
+hash -r
+# Names of everything where the installation writes, and the content of the files that it only edits.
+snapshot() {
+  sudo find /etc /opt /root /usr/local /var/lib /var/log -xdev \
+    \( -path /var/lib/apt -o -path /var/lib/dpkg -o -path /var/lib/docker -o -path /var/lib/containerd -o -path /var/log/journal \) -prune -o -print
+  find "$HOME" -maxdepth 2 -not -path "$HOME/work*" -not -path "$HOME/actions-runner*" -not -path "$HOME/runners*"
+  sudo find /etc/hosts /etc/fstab /etc/sysctl.conf /etc/systemd/system "$HOME/.bashrc" "$HOME/.profile" -type f -exec sha256sum {} +
+  ls /sys/class/net
+}
+snapshot | sort > "$tmp/before"
+
+echo '== Install'
+(
+  export PLAYIT_KEY_1 API_HOST=astro.cycle.test SERVER_COUNT=2
+  PLAYIT_KEY_1=$(openssl rand -hex 32)
+  export SERVER_1_ID=base SERVER_1_NAME=Base SERVER_1_PASSWORD=secret SERVER_1_IP=192.0.2.55 SERVER_1_PORT=35769 SERVER_1_ORIGIN=10.43.0.77
+  export SERVER_2_ID=moon SERVER_2_IP=192.0.2.55 SERVER_2_PORT=35770 SERVER_2_ORIGIN=10.43.0.77
+  # shellcheck source=scripts/k3s/ubuntu-setup.sh
+  source scripts/k3s/ubuntu-setup.sh
+  # No Playit account takes part, so its agent must never start.
+  PLAYIT_IMAGE=registry.invalid/playit-agent:none
+  k() { [[ $* == *'rollout status deploy/playit-agent '* ]] || kubectl --context "$CTX" "$@"; }
+  main --yes --no-start
+)
+[ -d "$HOME/.astroneer/pki" ] && [ -x /usr/local/bin/astroctl ] && grep -q 'astro.cycle.test' /etc/hosts || fail 'the installation is incomplete'
+[ "$(k -n astro-servers get pvc -o name | wc -l)" = 2 ] || fail 'the worlds are missing'
+
+echo '== A running game that saves when it stops'
+image=$(sed -n 's/^NODE_IMAGE=//p' scripts/k3s/ubuntu-setup.sh)
+k apply -f - <<YAML
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: late, namespace: astro-servers}
+spec:
+  serviceName: late
+  selector: {matchLabels: {app: late}}
+  template:
+    metadata: {labels: {app: late}}
+    spec:
+      containers:
+        - name: game
+          image: $image
+          command: [node, -e, "process.on('SIGTERM', () => setTimeout(() => { require('fs').writeFileSync('/storage/last.savegame', 'saved on exit'); process.exit() }, 3000)); setInterval(() => {}, 1000)"]
+          volumeMounts: [{name: saved, mountPath: /storage}]
+  volumeClaimTemplates:
+    - metadata: {name: saved}
+      spec: {accessModes: [ReadWriteOnce], storageClassName: local-path, resources: {requests: {storage: 1Gi}}}
+YAML
+k -n astro-servers rollout status statefulset/late --timeout=120s
+
+uninstall() { bash -s -- --yes < scripts/k3s/ubuntu-uninstall.sh; }
+
+echo '== Refuse while K3s has programs of others'
+k create namespace shop
+k -n shop create deployment web --image="$image" --replicas=0
+out=$(uninstall 2>&1) && fail 'a cluster with other programs was removed'
+[[ $out == *'namespaces: shop.'*'Nothing was deleted.'* ]] || fail "wrong refusal: $out"
+k delete namespace shop --timeout=60s
+[ "$(k -n astro-servers get statefulset late -o jsonpath='{.status.readyReplicas}')" = 1 ] || fail 'the refusal stopped a game'
+
+echo '== Remove'
+REMOVE_NODE=yes uninstall
+file=$(find "$HOME" -maxdepth 1 -name 'astroneer-backup-*.tar.gz')
+[ "$(stat -c '%a %U' "$file")" = "600 $(id -un)" ] || fail 'the backup is not private'
+tar -tzf "$file"
+tar -xzOf "$file" --wildcards '*_astro-servers_saved-late-0/last.savegame' | grep -qx 'saved on exit' || fail 'the last save is not in the backup'
+tar -xzOf "$file" --wildcards '*_astro-servers_saved-base-0/world/Config/WindowsServer/AstroServerSettings.ini' | grep -q '^ServerName=Base' || fail 'the settings are not in the backup'
+rm "$file"
+hash -r
+if pgrep -af 'k3s|containerd-shim-runc-v2 -namespace k8s.io'; then fail 'processes of K3s are left'; fi
+if sudo iptables-save | grep -E 'KUBE-|CNI-|flannel'; then fail 'firewall rules of K3s are left'; fi
+if grep -E '/k3s|/kubelet' /proc/mounts; then fail 'mounts of K3s are left'; fi
+
+echo '== Compare with the time before the installation'
+snapshot | sort > "$tmp/after"
+diff "$tmp/before" "$tmp/after" > "$tmp/diff" || true
+cat "$tmp/diff"
+[ ! -s "$tmp/diff" ] || fail 'the system differs from before the installation'
+
+echo '== Run it again'
+out=$(uninstall 2>&1) || fail "a second run fails: $out"
+[[ $out == *'Nothing of the installation was found.'* ]] || fail "a second run finds something: $out"
+echo 'Install and uninstall cycle passed.'
