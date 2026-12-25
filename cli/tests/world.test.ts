@@ -1126,7 +1126,9 @@ describe('making a player an admin', () => {
     write(world(settings), ini('SAVE_1'))
     const failing = lab(1)
     lose(failing, '{"state":"unchanged","reason":"ENOENT"}')
-    await expect(admin(failing)).rejects.toThrow(/not known whether.*is starting again/)
+    await expect(admin(failing)).rejects.toThrow(
+      /Could not change.*ENOENT.*not known whether.*is starting again/,
+    )
   })
 
   it('warns when someone starts the server during the change', async () => {

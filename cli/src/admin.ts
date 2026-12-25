@@ -76,9 +76,9 @@ export async function setAdmin(
         state = 'unknown'
         const result = await pod.category(plan.player_id, options.remove ? 'Unlisted' : 'Admin')
         state = result.state
-        if (state === 'unchanged') throw Error(text.failed(result.reason))
         if (state === 'owner' && options.remove) throw Error(text.owner(server))
-        if (state === 'unknown') throw Error(messages.world.transfer(result.reason))
+        if (result.reason === 'connection') throw Error(messages.world.transfer(result.reason))
+        if (state === 'unchanged' || state === 'unknown') throw Error(text.failed(result.reason))
         await stopped(text.late(server))
       })
     } catch (error) {
