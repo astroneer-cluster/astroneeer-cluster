@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
+# shellcheck source=/dev/null
 # Run the sudo command of the agent instructions with a real password. It creates a user, so it runs only in a container.
 set -euo pipefail
 [ -e /.dockerenv ] || { echo 'Run this only in a disposable container. It creates a user.' >&2; exit 1; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
 cd "$(dirname "$0")/../../.."
+. /etc/os-release
+# Since 25.10 the sudo of Ubuntu is sudo-rs. The package sudo alone brings the classic one.
+packages=(sudo) want=/usr/bin/sudo
+if dpkg --compare-versions "$VERSION_ID" ge 25.10; then packages+=(sudo-rs) want=sudo-rs; fi
 apt-get update -qq
-DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends sudo >/dev/null 2>&1
+DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "${packages[@]}" >/dev/null 2>&1
+program=$(readlink -f "$(command -v sudo)")
+[[ $program == *"$want"* ]] || fail "$PRETTY_NAME uses another sudo here: $program"
 useradd -m -G sudo owner
 password="it's \$a \"test\" \\1"
 printf 'owner:%s\n' "$password" | chpasswd
@@ -29,4 +36,4 @@ out=$(su owner -c "$home/.agents/askpass" 2>&1) && fail 'the password is printed
 [[ $out == 'Only sudo -A may run this program'* ]] || fail "wrong refusal without sudo: $out"
 # A command that reads its input must not receive the password.
 [ -z "$(as_owner cat)" ] || fail 'the command receives something'
-echo "sudo of $(sed -n 's/^PRETTY_NAME=//p' /etc/os-release) gets the password of the user."
+echo "$program of $PRETTY_NAME gets the password of the user."

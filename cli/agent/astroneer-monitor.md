@@ -52,7 +52,7 @@ df -h ~/.astroneer
 ls -l ~/.astroneer/backup
 ```
 
-K3s itself: `systemctl status k3s --no-pager` and `journalctl -u k3s -n 50 --no-pager`. Use `sudo` as `AGENTS.md` describes only if the log is refused.
+K3s itself: `systemctl status k3s --no-pager` and `journalctl -u k3s -n 50 --no-pager`. Use `sudo` as `AGENTS.md` describes only if the log is refused or empty.
 
 ## A player cannot connect
 
