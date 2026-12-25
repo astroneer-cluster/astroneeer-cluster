@@ -97,7 +97,7 @@ function httpError(code: number) {
     409: messages.profile.http409,
     503: messages.profile.http503,
   }
-  return Object.assign(Error(`HTTP ${code} · ${reasons[code] ?? messages.profile.http}`), { code })
+  return Object.assign(Error(`HTTP ${code} · ${reasons[code] ?? messages.profile.http}`), { status: code })
 }
 export function transport(config: Profile) {
   const token = privateFile(config.tokenFile, 258).replace(/\r?\n$/, '')

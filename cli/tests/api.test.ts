@@ -88,6 +88,7 @@ it.each([401, 403, 404, 409, 503, 302])(
     replies = [[code, { debug: secret }]]
     const error = await login(home, { url, tokenFile, ca }).catch((e) => e)
     expect(error.message).toContain(String(code))
+    expect(error).not.toHaveProperty('code')
     expect(error.message).not.toContain(secret)
     expect(requests).toHaveLength(1)
     expect(readFileSync(profile, 'utf8')).toBe(original)
@@ -126,7 +127,9 @@ it('keeps the status of a refused request, so that a caller can tell it from a l
     .submit('factory', 'start', {})
     .catch((e) => e)
   expect(error.message).toMatch(/^HTTP 409 .*retry key/)
-  expect(error.cause).toMatchObject({ code: 409 })
+  expect(error.cause).toMatchObject({ status: 409 })
+  // The command line hides the text of errors that have a code, because they come from the system.
+  expect(error.cause).not.toHaveProperty('code')
 })
 it('polls a single stop operation and starts only after confirmed success', async () => {
   replies = [

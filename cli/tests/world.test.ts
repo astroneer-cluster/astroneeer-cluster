@@ -758,7 +758,7 @@ describe('restoring a world', () => {
   })
 
   /** An answer of the router, as the API client reports it. */
-  const refused = (code: number) => Error(`HTTP ${code}`, { cause: { code } })
+  const refused = (status: number) => Error(`HTTP ${status}`, { cause: { status } })
 
   it('waits for a stop that was accepted although every answer got lost', async () => {
     const l = lab(1)
@@ -803,6 +803,40 @@ describe('restoring a world', () => {
     await expect(restore(l, archive())).rejects.toThrow(/interrupted.*not changed/)
     expect(l.events.filter((event) => event === 'stop')).toHaveLength(1)
     expect(l.replicas).toBe(1)
+  })
+
+  it.each(['commit', 'delete', 'start'])(
+    'starts the server after Ctrl+C during the step %s',
+    async (when) => {
+      const l = lab(1)
+      let pressed = false
+      const press = () => {
+        if (!pressed) process.emit('SIGINT', 'SIGINT')
+        pressed = true
+      }
+      if (when === 'start') {
+        l.broken = { start: 1 }
+        l.ports.pause = async () => {
+          if (l.events.at(-1) === 'start') press()
+        }
+      } else
+        l.intercept = (step, run) => {
+          const result = run()
+          if (step === when && l.events.includes('commit')) press()
+          return result
+        }
+      await expect(restore(l, archive())).rejects.toThrow(/interrupted.*are restored.*is starting again/)
+      expect(pressed).toBe(true)
+      expect(l.replicas).toBe(1)
+    },
+  )
+
+  it('says that it goes on while the API does not answer', async () => {
+    const l = lab(1)
+    l.broken = { start: 99 }
+    l.intercept = (step) => (step === 'pack' ? { code: 1, stdout: 'broken' } : undefined)
+    await expect(restore(l, archive())).rejects.toThrow(/not changed.*factory is stopped/)
+    expect(l.notes.filter((note) => /Trying to start factory again/.test(note))).toHaveLength(1)
   })
 
   it('does not call a server running that failed to start', async () => {

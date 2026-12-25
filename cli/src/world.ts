@@ -104,8 +104,8 @@ async function ended(
 
 /** The status of an answer that means that the request was not accepted, or 0 when nobody knows. */
 function refusal(error: unknown) {
-  const code = ((error as Error).cause as { code?: unknown } | undefined)?.code
-  return [401, 403, 404, 409].find((known) => known === code) ?? 0
+  const status = ((error as Error).cause as { status?: unknown } | undefined)?.status
+  return [401, 403, 404, 409].find((known) => known === status) ?? 0
 }
 
 /** Stops and starts a server and tells what it does, also after a request whose answer got lost. */
@@ -142,20 +142,23 @@ function lifecycle(
   async function request(what: 'start' | 'stop', back = false) {
     const key = randomUUID()
     let busy = 90
+    let told = ''
     for (let left = back && stopping === 'accepted' ? busy : 5; ; await pause(2000)) {
-      if (!back) check(signal)
+      if (what === 'stop') check(signal)
       try {
         const hint = `astroctl ${what} ${server} --wait`
         const receipt = await api().submit(server, what, { key }, undefined, hint)
         if (what === 'start') starting = 'accepted'
         return receipt
       } catch (error) {
-        const code = refusal(error)
-        if (what === 'stop' && !code) stopping = 'unknown'
-        if (back && code === 409) {
-          if (busy === 90) note(messages.world.waiting(server))
-          busy--
-        } else left--
+        const status = refusal(error)
+        if (what === 'stop' && !status) stopping = 'unknown'
+        const text =
+          back && (status === 409 ? messages.world.waiting(server) : messages.world.retrying(server))
+        if (text && text !== told) note(text)
+        told = text || told
+        if (back && status === 409) busy--
+        else left--
         if (!left || !busy) throw error
       }
     }
