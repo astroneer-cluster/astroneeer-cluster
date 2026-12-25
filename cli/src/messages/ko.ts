@@ -126,7 +126,7 @@ export const ko: Messages = {
     changing: (server) => `${server} 서버가 시작 또는 중지 중입니다. 끝난 뒤 다시 실행하세요.`,
     mounted: (names) => `다른 Pod가 이 월드를 사용하고 있습니다: ${names}`,
     busy: (name) =>
-      `다른 백업 또는 복원이 이 월드를 사용하고 있습니다 (Pod ${name}). 중단된 작업이라면 Pod는 한 시간 안에 스스로 끝납니다.`,
+      `다른 명령이 이 월드를 사용하고 있습니다 (Pod ${name}). 중단된 작업이라면 Pod는 한 시간 안에 스스로 끝납니다.`,
     create: (name) => `도우미 Pod ${name}을(를) 만들지 못했습니다. 권한을 확인하세요.`,
     wait: (name) => `도우미 Pod ${name}이(가) 시작되지 않았습니다. 노드와 인터넷 연결을 확인하세요.`,
     left: (name) => `도우미 Pod ${name}을(를) 지우지 못했습니다. 한 시간 안에 스스로 끝납니다.`,
@@ -191,6 +191,29 @@ export const ko: Messages = {
     back: (command) => `복원 전 월드로 되돌리려면 ${command}`,
     snapshotOnly: '--snapshot은 --file, --from, --no-save와 함께 쓸 수 없습니다.',
     choose: '복원할 백업을 --file 경로로 지정하세요.',
+  },
+  admin: {
+    profile:
+      'Steam 프로필의 17자리 번호나 URL을 입력하세요. 예: https://steamcommunity.com/profiles/번호. 표시 이름은 겹칠 수 있어 사용할 수 없습니다.',
+    lookup: (url) =>
+      `${url}의 번호를 찾지 못했습니다. 주소와 인터넷 연결을 확인하거나 프로필 번호를 입력하세요.`,
+    ascii:
+      '게임 콘솔은 영문, 숫자, ASCII 기호로 된 이름만 인식합니다. 관리자로 등록하려면 astroctl admin에 Steam 프로필 번호나 URL을 사용하세요.',
+    planAdd: (server, url) => `${url} 계정을 ${server} 서버의 관리자로 등록합니다.`,
+    planRemove: (server, url) => `${url} 계정의 ${server} 서버 관리자 권한을 해제합니다.`,
+    planRunning: (server) => `${server} 서버가 실행 중입니다. 중지했다가 다시 시작하며 몇 분 걸립니다.`,
+    planStopped: (server) => `${server} 서버는 중지되어 있으며 그대로 둡니다.`,
+    preview: '미리보기입니다. 적용하려면 --apply를 지정하세요.',
+    players: (count) => `접속자: ${count}명. 모두 나간 뒤 실행하세요.`,
+    writing: '서버 설정 변경 중',
+    failed: (reason) => `서버 설정 변경 실패 (${reason}).`,
+    uncertain: '설정이 바뀌었는지 확인하지 못했습니다. 같은 명령을 다시 실행하세요.',
+    unchanged: '설정은 바뀌지 않았습니다.',
+    changed: '설정은 변경했습니다.',
+    owner: (server) =>
+      `이 계정은 ${server} 서버의 소유자이며 관리자 권한을 모두 가지고 있습니다. 소유자를 바꾸려면 서버 설정의 OwnerName과 OwnerGuid를 변경하세요.`,
+    added: (server, url) => `${url} 계정을 ${server} 서버의 관리자로 등록했습니다. 다음 접속부터 적용됩니다.`,
+    removed: (server, url) => `${url} 계정의 ${server} 서버 관리자 권한을 해제했습니다.`,
   },
   provisioning: {
     command: (file) => `${file} 실행 실패. 권한과 설정, 리소스 상태를 확인하세요.`,

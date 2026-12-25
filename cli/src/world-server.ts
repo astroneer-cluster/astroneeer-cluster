@@ -27,6 +27,16 @@ export function usable(target: Target, server: string) {
   return target.state === 'running'
 }
 
+/** Counts the players of a running server. The problem is a text when the server must not stop now. */
+export async function guests(api: Ports['api'], server: string, online: (count: string) => string) {
+  try {
+    const players = (await api().read(server, 'players')).length
+    return { players, problem: players ? online(String(players)) : '' }
+  } catch (error) {
+    return { players: null, problem: messages.world.playersUnknown((error as Error).message, server) }
+  }
+}
+
 type Guard = Tools & { end: () => void }
 /**
  * After the first signal the running step fails, and the command cleans up. A second Ctrl+C leaves at once. A terminal

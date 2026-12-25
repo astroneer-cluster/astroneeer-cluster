@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { connect, login, logout, type Options } from './api.js'
 import { failed } from './contract.js'
+import { setAdmin } from './admin.js'
 import { bootstrap, deploy, install, playit, upgrade } from './deploy.js'
 import { layout, text } from './help.js'
 import { inventory } from './inventory/index.js'
@@ -139,7 +140,11 @@ write(cli.command('kick <server> <player-id>'))
   .action((s, id, o) => game(s, o, { type: 'kick_player', player_id: id }))
 write(cli.command('category <server> <player-name> <category>'))
   .description(text.category)
-  .action((s, n, c, o) => game(s, o, { type: 'set_player_category', player_name: n, category: c }))
+  .action((s, n, c, o) => {
+    // The console of the game would register another name.
+    if (/[^ -~]/.test(n)) throw Error(messages.admin.ascii)
+    return game(s, o, { type: 'set_player_category', player_name: n, category: c })
+  })
 write(cli.command('whitelist <server> <setting>'))
   .description(text.whitelist)
   .action((s, v, o) => {
@@ -215,6 +220,13 @@ apply(tunnel.command('setup'))
   .description(text.playitSetup)
   .option('--secret-file <path>', text.secretFile)
   .action((o) => print(playit(o)))
+apply(cli.command('admin <server> <profile>'))
+  .description(text.admin)
+  .option('--remove', text.adminRemove)
+  .action(async (server, profile, o) => {
+    const result = await setAdmin(server, profile, o, { api: client, note: progress })
+    print(result.data, result.text)
+  })
 apply(cli.command('backup <server>'))
   .description(text.backup)
   .option('--file <path>', text.backupFile)

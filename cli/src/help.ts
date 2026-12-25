@@ -63,6 +63,8 @@ const en = {
   playitStatus: 'check whether the Secret exists',
   playitSetup: 'set it up and keep an existing Secret',
   secretFile: 'when omitted, enter the key privately in the terminal while applying',
+  admin: 'make a Steam account an admin of a server, by the number or URL of its profile',
+  adminRemove: 'take the admin rights away again',
   backup: 'back up the world of a server to a tar.gz file, or create a CSI snapshot of a stopped server',
   restore: 'restore the world of a server from a tar.gz file, or a CSI snapshot to a separate PVC',
   backupFile:
@@ -145,6 +147,8 @@ const ko: Text = {
   playitStatus: 'Secret 존재 여부 확인',
   playitSetup: '기존 Secret을 유지하며 설정',
   secretFile: '생략하면 적용 시 터미널에서 비공개 입력',
+  admin: 'Steam 프로필 번호나 URL로 서버 관리자 등록',
+  adminRemove: '관리자 권한 해제',
   backup: '서버의 월드를 tar.gz 파일로 백업하거나 중지된 서버의 CSI 스냅샷 생성',
   restore: '서버의 월드를 tar.gz 파일에서 복원하거나 CSI 스냅샷을 별도 PVC에 복원',
   backupFile: '저장할 파일 (생략하면 설치 위치의 backup 폴더에 서버ID-날짜-시각.tar.gz)',
@@ -225,6 +229,8 @@ const ja: Text = {
   playitStatus: 'Secret の有無を確認',
   playitSetup: '既存の Secret を維持して設定',
   secretFile: '省略すると適用時にターミナルで非表示入力',
+  admin: 'Steam プロフィールの番号または URL でサーバーの管理者を登録',
+  adminRemove: '管理者権限を解除',
   backup:
     'サーバーのワールドを tar.gz ファイルにバックアップ、または停止中のサーバーの CSI スナップショットを作成',
   restore: 'サーバーのワールドを tar.gz ファイルから復元、または CSI スナップショットを別の PVC に復元',

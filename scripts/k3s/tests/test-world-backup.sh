@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Back up and restore the world of a stand-in game with astroctl on a disposable K3s.
+# Back up and restore the world of a stand-in game and make a player an admin with astroctl on a disposable K3s.
 # Usage: test-world-backup.sh CONTEXT, with the astroctl to test on PATH.
 set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo 'Run this only in GitHub Actions. It creates and deletes a game server.' >&2; exit 1; }
@@ -133,6 +133,22 @@ for seconds in 0.5 1.5 3 4.5 5.5; do
 done
 set +m
 
+echo '== Make a player an admin in the settings'
+settings=$folder/world/Config/WindowsServer/AstroServerSettings.ini
+sudo cat "$settings" > "$tmp/settings"
+owner=$(sudo stat -c '%u:%g %a' "$settings")
+same() { sudo cat "$settings" | diff "$tmp/settings" -; }
+number=76561198000000001
+astroctl admin "$server" "$number" --context "$context"
+same || fail 'the preview changed the settings'
+astroctl admin "$server" "https://steamcommunity.com/profiles/$number/" --context "$context" --apply
+no_helper
+[ "$(same | grep '^[<>]' | tr -d '\r')" = '> PlayerProperties=(PlayerFirstJoinName="",PlayerCategory=Admin,PlayerGuid="18285086660854428731",PlayerRecentJoinName="")' ] || fail 'the entry is wrong'
+astroctl admin "$server" "$number" --context "$context" --remove --apply
+no_helper
+sudo grep -q 'PlayerCategory=Unlisted' "$settings" || fail 'the rights were not taken back'
+[ "$(sudo stat -c '%u:%g %a' "$settings")" = "$owner" ] || fail 'the settings have another owner or mode'
+
 echo '== The game can use the restored files'
 astroctl restore "$server" --context "$context" --file "$file" --apply
 start
@@ -142,4 +158,4 @@ k delete statefulset "$server" --wait
 k delete pvc "saved-$server-0" --wait
 k wait --for=delete "pv/$volume" --timeout=60s
 rm -r "$tmp"
-echo 'Backup and restore passed.'
+echo 'Backup, restore and admin passed.'

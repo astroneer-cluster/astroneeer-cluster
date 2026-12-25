@@ -32,6 +32,26 @@ error=$(head -c "$1" 2>&1 > "$2") || { echo "$error"; exit 1; }
 sha256sum < "$2" | cut -d ' ' -f 1
 `
 
+/** Changes the settings of the game as text and keeps their encoding and every other byte. */
+const settingsTools = `
+function edit(raw, change) {
+  const mark = raw.subarray(0, 2).toString('hex')
+  const wide = mark === 'fffe' || mark === 'feff'
+  if (mark === 'feff') raw.swap16()
+  // Latin-1 keeps every byte of a UTF-8 file.
+  const text = raw.toString(wide ? 'utf16le' : 'latin1')
+  const result = change(text, (value) => (wide ? value : Buffer.from(value).toString('latin1')))
+  const data = Buffer.from(result, wide ? 'utf16le' : 'latin1')
+  return mark === 'feff' ? data.swap16() : data
+}
+function add(text, value) {
+  const section = /^[^\\[\\r\\n]*\\[\\/Script\\/Astro\\.AstroServerSettings\\][^\\r\\n]*/im
+  return section.test(text)
+    ? text.replace(section, (head) => head + '\\r\\n' + value)
+    : text + '\\r\\n[/Script/Astro.AstroServerSettings]\\r\\n' + value + '\\r\\n'
+}
+`
+
 /** Finishes or undoes a replacement that was interrupted, so that the world has one complete save folder. */
 export const prepareScript = `
 const fs = require('node:fs')
@@ -62,8 +82,7 @@ function finish(state, error) {
  * Writes the uploaded saves and the settings with the active save next to the world and checks them. The world
  * itself stays as it is. The result of this script and the next one is one line of JSON.
  */
-export const stageScript = `${shared}
-function look(path, kind) {
+export const stageScript = `${shared}${settingsTools}function look(path, kind) {
   const found = fs.lstatSync(path, { throwIfNoEntry: false })
   if (found && !found[kind]()) throw Error('unexpected_file_type')
   return found
@@ -77,21 +96,11 @@ function sync(path) {
   try { fs.fsyncSync(file) } finally { fs.closeSync(file) }
 }
 function select(raw, name) {
-  const mark = raw.subarray(0, 2).toString('hex')
-  const wide = mark === 'fffe' || mark === 'feff'
-  if (mark === 'feff') raw.swap16()
-  // Latin-1 keeps every byte of a UTF-8 file.
-  const text = raw.toString(wide ? 'utf16le' : 'latin1')
-  const value = 'ActiveSaveFileDescriptiveName=' + (wide ? name : Buffer.from(name).toString('latin1'))
-  const line = /^[ \\t]*ActiveSaveFileDescriptiveName[ \\t]*=[^\\r\\n]*/gim
-  const section = /^[^\\[\\r\\n]*\\[\\/Script\\/Astro\\.AstroServerSettings\\][^\\r\\n]*/im
-  const result = line.test(text)
-    ? text.replace(line, () => value)
-    : section.test(text)
-      ? text.replace(section, (head) => head + '\\r\\n' + value)
-      : text + '\\r\\n[/Script/Astro.AstroServerSettings]\\r\\n' + value + '\\r\\n'
-  const data = Buffer.from(result, wide ? 'utf16le' : 'latin1')
-  return mark === 'feff' ? data.swap16() : data
+  return edit(raw, (text, encode) => {
+    const value = 'ActiveSaveFileDescriptiveName=' + encode(name)
+    const line = /^[ \\t]*ActiveSaveFileDescriptiveName[ \\t]*=[^\\r\\n]*/gim
+    return line.test(text) ? text.replace(line, () => value) : add(text, value)
+  })
 }
 
 try {
@@ -146,4 +155,57 @@ try {
   finish('unchanged', error)
 }
 finish('restored')
+`
+
+/**
+ * Gives a player a category in the settings of a stopped server. The names in an entry come from the players, so
+ * look for the fields outside of the quotes only. One rename puts the new file in place.
+ */
+export const categoryScript = `${settingsTools}
+const fs = require('node:fs')
+const { join } = require('node:path')
+const [root, id, category] = process.argv.slice(1)
+const settings = join(root, 'world', 'Config', 'WindowsServer', 'AstroServerSettings.ini')
+const work = join(root, '.astroctl-settings')
+const field = /(\\w+)=("(?:\\\\.|[^"\\\\])*"|[^,()]*)/g
+function finish(state, error) {
+  try { fs.rmSync(work, { force: true }) } catch {}
+  console.log(JSON.stringify({ state, reason: error ? error.code || error.message : '' }))
+  process.exit(error ? 3 : 0)
+}
+let state = 'same'
+try {
+  const old = fs.lstatSync(settings, { throwIfNoEntry: false })
+  if (!old || !old.isFile()) throw Error('settings_missing')
+  const raw = fs.readFileSync(settings)
+  const data = edit(Buffer.from(raw), (text) => {
+    let known = false, owner = false
+    const result = text.replace(/^[ \\t]*PlayerProperties[ \\t]*=[^\\r\\n]*/gim, (line) => {
+      const fields = Object.fromEntries([...line.matchAll(field)].map(([, name, value]) => [name, value]))
+      if (fields.PlayerGuid !== '"' + id + '"') return line
+      known = true
+      if (fields.PlayerCategory === 'Owner') owner = true
+      if (!('PlayerCategory' in fields)) return line.replace('(', '(PlayerCategory=' + category + ',')
+      return line.replace(field, (all, name) => (name === 'PlayerCategory' ? name + '=' + category : all))
+    })
+    if (owner) finish('owner')
+    if (known || category !== 'Admin') return result
+    const entry = '(PlayerFirstJoinName="",PlayerCategory=Admin,PlayerGuid="' + id + '",PlayerRecentJoinName="")'
+    return add(text, 'PlayerProperties=' + entry)
+  })
+  if (!data.equals(raw)) {
+    fs.rmSync(work, { force: true })
+    const file = fs.openSync(work, 'wx', 0o600)
+    fs.writeFileSync(file, data)
+    fs.fchownSync(file, old.uid, old.gid)
+    fs.fchmodSync(file, old.mode & 0o7777)
+    fs.fsyncSync(file)
+    fs.closeSync(file)
+    fs.renameSync(work, settings)
+    state = 'changed'
+  }
+} catch (error) {
+  finish('unchanged', error)
+}
+finish(state)
 `

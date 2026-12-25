@@ -34,6 +34,14 @@ it('rejects missing context before using kubectl and gives actionable diagnostic
   }
 })
 
+it('refuses a name that the game console cannot read', () => {
+  try {
+    cli('category', 'factory', '나', 'admin')
+    throw Error('should fail')
+  } catch (e: any) {
+    expect(e.stderr).toContain('astroctl admin')
+  }
+})
 it('runs lab subcommand help without requiring production credentials', () => {
   expect(cli('lab', 'verify-management', '--help')).toContain('--operator')
   expect(() => cli('lab', '../index')).toThrow()

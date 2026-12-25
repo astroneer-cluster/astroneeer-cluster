@@ -6,7 +6,17 @@ import { context } from './deploy.js'
 import { messages } from './messages/index.js'
 import { activeSave, pickWorld, readWorlds, type Save } from './world-archive.js'
 import { check, cluster, kubectl } from './world-pod.js'
-import { ended, guard, lifecycle, quoted, usable, withPod, type Pod, type Ports } from './world-server.js'
+import {
+  ended,
+  guard,
+  guests,
+  lifecycle,
+  quoted,
+  usable,
+  withPod,
+  type Pod,
+  type Ports,
+} from './world-server.js'
 
 function backupPath(home: string, name: string, now: Date) {
   const two = (value: number) => String(value).padStart(2, '0')
@@ -88,16 +98,9 @@ export async function restoreWorld(home: string, server: string, options: Restor
   const target = await kube.target(server)
   const running = usable(target, server)
   if (target.others.length) throw Error(messages.world.mounted(target.others.join(', ')))
-  let players: number | null = 0
-  let online = ''
-  if (running)
-    try {
-      players = (await ports.api().read(server, 'players')).length
-      if (players) online = messages.world.players(String(players))
-    } catch (error) {
-      players = null
-      online = messages.world.playersUnknown((error as Error).message, server)
-    }
+  const { players, problem: online } = running
+    ? await guests(ports.api, server, messages.world.players)
+    : { players: 0, problem: '' }
   const plan = {
     mode: 'restore',
     server,
