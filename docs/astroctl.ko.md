@@ -6,7 +6,7 @@ Ubuntu나 WSL 2에 처음부터 설치한다면 [Ubuntu 설치 매뉴얼](https:
 
 ## 0.1.0에서 업데이트
 
-신규 설치 전에 `npm install -g @mirolab/astroctl@0.8.0`을 실행하세요. 0.1.0은 최신 저장소에서 삭제된 설치 스크립트를 찾습니다. 이미 준비한 설치 경로는 유지됩니다. 새 배포 템플릿은 별도 `--home` 경로에서 검토하세요. 기존 등록의 템플릿이나 PVC를 자동으로 바꾸지 않습니다.
+신규 설치 전에 `npm install -g @mirolab/astroctl@0.9.0`을 실행하세요. 0.1.0은 최신 저장소에서 삭제된 설치 스크립트를 찾습니다. 이미 준비한 설치 경로는 유지됩니다. 새 배포 템플릿은 별도 `--home` 경로에서 검토하세요. 기존 등록의 템플릿이나 PVC를 자동으로 바꾸지 않습니다.
 
 | 작업 | 명령 |
 | --- | --- |
@@ -201,7 +201,7 @@ kubectl --context "$CTX" -n astro-servers get pvc
 
 ## 랙 신고 진단
 
-다음 명령은 이 저장소의 개발 버전에서 사용할 수 있습니다. 게임 노드에서 관리 API와 같은 사이트의 컨텍스트를 지정하세요.
+다음 명령은 astroctl 0.9.0부터 사용할 수 있습니다. 게임 노드에서 관리 API와 같은 사이트의 컨텍스트를 지정하세요.
 
 ```sh
 astroctl --json status factory
@@ -209,7 +209,7 @@ astroctl doctor --context "$CTX" --performance factory
 astroctl --json doctor --context "$CTX" --performance factory --profile-fps --tunnel "$TUNNEL_IP"
 ```
 
-접속자가 있을 때 `average_fps`가 30 근처면 외부 지연과 저장 시각을 함께 확인하세요. 빈 서버는 약 3 FPS가 정상입니다. 새 checker와 API는 최근 한 시간 동안 접속자가 있는 표본만 모아 `fps_history`에 최저값·평균·표본 수와 최근 최대 12개를 보냅니다. 재시작하면 이력이 초기화됩니다. `last_saved_at`은 신뢰할 수 있는 저장 로그가 있을 때 표시합니다.
+접속자가 있을 때 `average_fps`가 30 근처면 외부 지연과 저장 시각을 함께 확인하세요. 빈 서버는 약 3 FPS가 정상입니다. `fps_history`에는 astro-checker와 astro-api v0.2.0이 필요합니다. astroctl 0.9.0 설치 스크립트는 두 이미지를 모두 사용합니다. 체커는 최근 한 시간 동안 접속자가 있는 표본만 모아 `fps_history`에 최저값·평균·표본 수와 최근 최대 12개를 보냅니다. 재시작하면 이력이 초기화됩니다. `last_saved_at`은 신뢰할 수 있는 저장 로그가 있을 때 표시합니다.
 
 진단은 10초 간격으로 Linux cgroup v2와 /proc을 읽고 네 항목을 출력합니다. 선택한 파드의 게임 컨테이너 ID와 로컬 cgroup이 일치할 때만 호스트와 외부 경로를 측정합니다. API 프로필이 같은 사이트를 가리키는지 확인한 뒤 `--profile-fps`를 추가하면 해당 프로필의 FPS와 접속자 수를 함께 표시합니다. API 로그인, Pod 읽기 권한, 로컬 카운터, 센서 또는 ICMP 응답이 없으면 관련 항목에 측정 불가 또는 일부만 측정으로 표시합니다. 컨텍스트가 틀리거나 게임이 중지되어 아무것도 측정하지 못하면 종료 코드가 1입니다. 주의나 일부만 측정은 종료 코드를 바꾸지 않습니다.
 

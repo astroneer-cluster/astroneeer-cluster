@@ -1,6 +1,6 @@
 ---
 name: astroneer-monitor
-description: Check the health of the Astroneer dedicated servers on this computer with astroctl and kubectl, without changing anything. Use for server status, players online, saves, backups, logs, resource use, connection problems and regular checks, and for requests such as 서버 상태, 접속자, 모니터링, 로그 or 접속이 안 돼요.
+description: Check the health of the Astroneer dedicated servers on this computer with astroctl and kubectl, without changing anything. Use for server status, players online, saves, backups, logs, resource use, connection problems, lag and regular checks, and for requests such as 서버 상태, 접속자, 모니터링, 로그, 랙 or 접속이 안 돼요.
 ---
 
 # Monitor Astroneer servers
@@ -63,6 +63,14 @@ K3s itself: `systemctl status k3s --no-pager` and `journalctl -u k3s -n 50 --no-
 2. `astroctl playit status --context CONTEXT` shows whether the key of the tunnel is there. `kubectl --context CONTEXT -n astro-router logs deploy/playit-agent --tail=20` should have `playit connected` and a `tunnel_count` above 0. A warning `SessionNotSetup` together with it is harmless.
 3. The firewall of the Playit account may block the public IP of the player. Only the user can look there.
 4. Only a real connection with Steam proves that the server can be reached.
+
+## A player reports lag
+
+Read `average_fps` and `fps_history` in `astroctl --json status SERVER` first. About 30 FPS is good while somebody plays. The history counts only samples with players.
+
+On the computer that runs the game, run `astroctl doctor --context CONTEXT --performance SERVER`. It takes about ten seconds, changes nothing and exits with 1 if it could not measure anything.
+
+Read `tick` for the game, `path` for the internal network, `external` for delay outside the server and `thermal` for heat. Each is `ok`, `warning`, `partial` or `unknown`. On WSL, expect `external` to be `partial` when Windows does not answer the ping but a target beyond it does.
 
 ## Report
 

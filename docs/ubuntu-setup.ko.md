@@ -176,14 +176,16 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 | --- | --- | --- |
 | 1 | 환경 점검, Playit 터널 조회 | |
 | 2 | K3s v1.35.5 설치 | `~/.kube/config`, `~/.astroneer/storage` |
-| 3 | Node.js 24, astroctl 0.8.0 설치 | `/usr/local/bin/astroctl` |
+| 3 | Node.js 24, astroctl 0.9.0 설치 | `/usr/local/bin/astroctl` |
 | 4 | 배포 파일, 인증서, 토큰 생성 | `~/.astroneer/site`, `~/.astroneer/pki` |
 | 5 | 노드 2 연결 | 브리지 `astro-br0`, 네임스페이스 `astro-node2` |
 | 6 | 서비스와 Playit 에이전트 배포, 관리 API 로그인 | 네임스페이스 `astro-router`, `astro-servers` |
 | 7 | 게임 설정 기록 후 게임 시작 | PVC `saved-<ID>-0` |
 | 8 | 공인 주소로 UDP 응답 확인 | |
 
-중간에 실패하면 원인을 고친 뒤 같은 명령을 다시 실행하세요. 끝난 단계는 건너뜁니다. 실행 중인 게임 서버와 이미 있는 월드, 인증서, Secret은 바꾸지 않습니다. 중지된 게임 서버에는 새 배포 설정을 적용하고 다시 시작합니다. 중지 상태로 두려면 `--no-start`를 붙이세요. `astroctl cluster upgrade`로 바꾼 게임 이미지는 유지합니다.
+중간에 실패하면 원인을 고친 뒤 같은 명령을 다시 실행하세요. 끝난 단계는 건너뜁니다. 이미 있는 월드, 인증서, Secret은 바꾸지 않습니다. 실행 중인 게임 서버는 기존 설정과 체커를 그대로 씁니다. 중지된 게임 서버에는 새 배포 설정을 적용하고 다시 시작합니다. 중지 상태로 두려면 `--no-start`를 붙이세요. `astroctl cluster upgrade`로 바꾼 게임 이미지는 유지합니다.
+
+서버 전체를 업데이트하려면 `astroctl backup <ID> --context <CONTEXT>`로 월드를 백업하세요. 접속자가 모두 나가면 `astroctl stop <ID> --wait`로 중지하고 설치 스크립트를 다시 실행하세요. 스크립트가 서버를 다시 시작합니다.
 
 설치와 운영에 쓰는 파일은 모두 `~/.astroneer`에 있습니다.
 
@@ -200,7 +202,7 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 
 다시 실행하면 지난번 서버 수와 관리용 ID를 기본값으로 보여 줍니다. 월드가 있는 서버나 이미 연결한 노드 2가 입력에서 빠지면 중단합니다. 서버를 추가하려면 더 큰 수를 입력하세요. 기존 서버의 포트는 그대로 유지됩니다. 터널 주소가 바뀐 서버는 `astroctl stop <ID> --wait`로 중지한 뒤 다시 실행합니다.
 
-같은 명령은 항상 최신 릴리스의 스크립트를 받습니다. 서버를 추가하거나 새 버전에서 배포 설정이 바뀌면 릴레이나 Playit 에이전트가 재시작되어 접속이 잠시 끊길 수 있으니 접속자가 없을 때 실행하세요. 특정 버전을 쓰려면 주소의 `latest/download`를 `download/astroctl-v0.8.0`처럼 바꿉니다.
+같은 명령은 항상 최신 릴리스의 스크립트를 받습니다. 서버를 추가하거나 새 버전에서 배포 설정이 바뀌면 릴레이나 Playit 에이전트가 재시작되어 접속이 잠시 끊길 수 있으니 접속자가 없을 때 실행하세요. 특정 버전을 쓰려면 주소의 `latest/download`를 `download/astroctl-v0.9.0`처럼 바꿉니다.
 
 ## 4. 게임 접속
 
