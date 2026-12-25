@@ -245,7 +245,7 @@ sudo env PATH="$PATH" npm install -g @mirolab/astroctl@latest && astroctl init
 서버 조회와 관리에는 보통 `sudo`가 필요 없습니다. K3s 재시작처럼 `sudo`가 필요한 작업까지 맡길 때만 sudo 암호를 `~/.astroneer/.env`에 저장하세요. 다음 명령은 암호를 화면이나 셸 기록에 남기지 않습니다. 암호가 바뀌면 다시 실행하세요.
 
 ```sh
-bash -c 'umask 077; IFS= read -rsp "sudo 암호: " p; echo; printf "SUDO_PASSWORD=%s\n" "$p" >> ~/.astroneer/.env; chmod 600 ~/.astroneer/.env'
+bash -c 'umask 077; IFS= read -rsp "sudo 암호: " p; echo; printf "\nSUDO_PASSWORD=%s\n" "$p" >> ~/.astroneer/.env; chmod 600 ~/.astroneer/.env'
 ```
 
 파일을 직접 만든다면 `SUDO_PASSWORD=암호`를 따옴표와 빈칸 없이 한 줄로 쓰고 `chmod 600 ~/.astroneer/.env`를 실행합니다.

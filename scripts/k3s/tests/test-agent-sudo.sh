@@ -7,12 +7,12 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 cd "$(dirname "$0")/../../.."
 . /etc/os-release
 # Since 25.10 the sudo of Ubuntu is sudo-rs. The package sudo alone brings the classic one.
-packages=(sudo) want=/usr/bin/sudo
-if dpkg --compare-versions "$VERSION_ID" ge 25.10; then packages+=(sudo-rs) want=sudo-rs; fi
+packages=(sudo) want='Sudo version'
+if dpkg --compare-versions "$VERSION_ID" ge 25.10; then packages+=(sudo-rs) want='sudo-rs '; fi
 apt-get update -qq
 DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "${packages[@]}" >/dev/null 2>&1
-program=$(readlink -f "$(command -v sudo)")
-[[ $program == *"$want"* ]] || fail "$PRETTY_NAME uses another sudo here: $program"
+program=$(sudo --version | head -n 1)
+[[ $program == "$want"* ]] || fail "$PRETTY_NAME uses another sudo here: $program"
 useradd -m -G sudo owner
 password="it's \$a \"test\" \\1"
 printf 'owner:%s\n' "$password" | chpasswd
