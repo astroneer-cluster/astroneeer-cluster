@@ -954,7 +954,7 @@ install_k3s() {
     sudo systemctl start k3s
   fi
   sync_kubeconfig
-  grep -q 'KUBECONFIG=' "$HOME/.bashrc" || echo 'export KUBECONFIG=~/.kube/config' >> "$HOME/.bashrc"
+  set_kubeconfig
   note wait_nodes
   wait_for 180 "$(msg node_1)" node_ready "$NODE1_NAME"
   wait_for 300 'Traefik' k -n kube-system rollout status deploy/traefik --timeout=5s
@@ -965,6 +965,21 @@ install_k3s() {
     k -n kube-system rollout status deploy/local-path-provisioner --timeout=120s
   fi
   if [ -n "${NODE2_DISTRO:-}" ]; then sudo /usr/local/sbin/astro-bridge; fi
+}
+
+# Without this variable the kubectl of K3s reads only the file of root. A setting of the user stays.
+set_kubeconfig() {
+  local file fish=$HOME/.config/fish
+  for file in "$HOME/.bashrc" "$HOME/.zshrc"; do
+    if [[ $file == *zshrc && ! -e $file ]] || grep -qs 'KUBECONFIG=' "$file"; then continue; fi
+    # The last line of the file may have no end.
+    if [ -s "$file" ] && [ -n "$(tail -c 1 "$file")" ]; then echo >> "$file"; fi
+    echo 'export KUBECONFIG=~/.kube/config' >> "$file"
+  done
+  if [ -d "$fish" ]; then
+    mkdir -p "$fish/conf.d"
+    echo 'set -q KUBECONFIG; or set -gx KUBECONFIG ~/.kube/config' > "$fish/conf.d/astroctl.fish"
+  fi
 }
 
 # A reinstalled K3s has a new CA, so an older copy of the kubeconfig stops working.

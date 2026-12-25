@@ -462,6 +462,24 @@ out=$(k3s_test 2 /var/lib/rancher/k3s/storage)
 [[ $out == *"config.yaml.d/astro-storage.yaml 644: default-local-storage-path: $storage"*'systemctl restart k3s'*'rollout status deploy/local-path-provisioner'* && -d $storage ]] ||
   fail 'new worlds are not kept in ~/.astroneer/storage'
 
+# Every shell in use gets the kubeconfig, and a setting of the user stays.
+shell_test() ( HOME=$tmp/shells; mkdir -p "$HOME"; set_kubeconfig; set_kubeconfig; cd "$HOME"; find . -type f | LC_ALL=C sort | xargs )
+line='export KUBECONFIG=~/.kube/config' fish=$tmp/shells/.config/fish
+[ "$(shell_test)" = ./.bashrc ] && [ "$(cat "$tmp/shells/.bashrc")" = "$line" ] || fail 'bash does not get the kubeconfig'
+printf 'alias a=b' > "$tmp/shells/.zshrc"; mkdir -p "$fish"
+[ "$(shell_test)" = './.bashrc ./.config/fish/conf.d/astroctl.fish ./.zshrc' ] || fail "wrong files for the shells: $(shell_test)"
+[ "$(cat "$tmp/shells/.zshrc")" = "alias a=b"$'\n'"$line" ] || fail 'zsh does not get the kubeconfig'
+grep -qx 'set -q KUBECONFIG; or set -gx KUBECONFIG ~/.kube/config' "$fish/conf.d/astroctl.fish" || fail 'fish does not get the kubeconfig'
+for shell in bash zsh fish; do
+  if command -v "$shell" >/dev/null; then
+    [ "$(env -u KUBECONFIG HOME="$tmp/shells" "$shell" -ic 'echo "$KUBECONFIG"' 2>/dev/null)" = "$tmp/shells/.kube/config" ] || fail "$shell does not read the setting"
+    echo "$shell reads the kubeconfig setting."
+  fi
+done
+echo 'export KUBECONFIG=/mine' | tee "$tmp/shells/.zshrc" > "$tmp/shells/.bashrc"
+shell_test >/dev/null
+[ "$(cat "$tmp/shells/.bashrc" "$tmp/shells/.zshrc" | sort -u)" = 'export KUBECONFIG=/mine' ] || fail 'a setting of the user was changed'
+
 # Names must be accepted in locales where letters do not sort between space and tilde.
 if locale -a | grep -qi '^en_US\.utf-\?8$'; then
   [ -z "$(LC_ALL=en_US.UTF-8 bash -c 'source scripts/k3s/ubuntu-setup.sh; text_problem "Astroneer factory" SERVER_1_NAME')" ] ||

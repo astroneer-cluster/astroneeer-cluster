@@ -25,6 +25,7 @@ jobs:
       - name: Verify the Ubuntu installer
         run: |
           sudo locale-gen en_US.UTF-8
+          sudo apt-get install -y --no-install-recommends zsh fish >/dev/null
           shellcheck -S warning scripts/k3s/ubuntu-setup.sh scripts/k3s/tests/test-ubuntu-setup.sh
           bash scripts/k3s/tests/test-ubuntu-setup.sh
       - name: Verify the Ubuntu uninstaller
