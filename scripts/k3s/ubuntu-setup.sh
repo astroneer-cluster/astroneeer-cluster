@@ -146,6 +146,7 @@ messages_en() {
     [other_cluster]='{1} has the settings of another cluster. Move the file and run this again.'
     [is_agent]='This Ubuntu is a node of another cluster. Run this on node 1.'
     [packages]='Installing required packages'
+    [network_left]='The network of K3s from a deleted or stopped WSL distribution is still active. Run wsl.exe --shutdown in PowerShell, which stops every WSL distribution, then run this installer again.'
     [ports_used]='Another program or WSL distribution uses ports that K3s needs: {1}'
     [ufw_blocks]='ufw blocks Pod traffic. Run this command and start again: sudo ufw allow from 10.42.0.0/16 && sudo ufw allow from 10.43.0.0/16'
 
@@ -302,6 +303,7 @@ messages_ko() {
     [other_cluster]='{1} 에 다른 클러스터 설정이 있습니다. 옮긴 뒤 다시 실행하세요.'
     [is_agent]='이 Ubuntu는 다른 클러스터의 노드입니다. 노드 1에서 실행하세요.'
     [packages]='필요한 패키지 설치'
+    [network_left]='삭제하거나 종료한 WSL 배포판의 K3s 네트워크가 남아 있습니다. PowerShell에서 wsl.exe --shutdown을 실행한 뒤 설치 스크립트를 다시 실행하세요. 실행 중인 WSL 배포판이 모두 꺼집니다.'
     [ports_used]='K3s가 쓸 포트를 다른 프로그램이나 WSL 배포판이 사용 중입니다: {1}'
     [ufw_blocks]='ufw가 Pod 통신을 막습니다. 다음을 실행한 뒤 다시 시작하세요: sudo ufw allow from 10.42.0.0/16 && sudo ufw allow from 10.43.0.0/16'
 
@@ -458,6 +460,7 @@ messages_ja() {
     [other_cluster]='{1} に別のクラスターの設定があります。ファイルを移動してから、もう一度実行してください。'
     [is_agent]='この Ubuntu は別のクラスターのノードです。ノード 1 で実行してください。'
     [packages]='必要なパッケージのインストール'
+    [network_left]='削除または停止した WSL ディストリビューションの K3s ネットワークが残っています。PowerShell で wsl.exe --shutdown を実行してから、このスクリプトをもう一度実行してください。実行中の WSL ディストリビューションはすべて停止します。'
     [ports_used]='K3s が使うポートを、別のプログラムまたは WSL ディストリビューションが使用しています: {1}'
     [ufw_blocks]='ufw が Pod の通信を遮断しています。次のコマンドを実行してから、もう一度開始してください: sudo ufw allow from 10.42.0.0/16 && sudo ufw allow from 10.43.0.0/16'
 
@@ -838,6 +841,8 @@ preflight() {
   if ! systemctl is-active --quiet k3s; then
     port=$(ss -lntH | awk '{print $4}' | grep -oE ':(80|443|6443|10250)$' | sort -u | xargs || true)
     [ -z "$port" ] || die ports_used "$port"
+    # A distribution that is deleted or stopped with its K3s leaves rules that send port 443 to a Pod that is gone.
+    if [ "$WSL" = yes ] && ! systemctl cat k3s >/dev/null 2>&1 && ip link show cni0 >/dev/null 2>&1; then die network_left; fi
   fi
   if command -v ufw >/dev/null && sudo ufw status | grep -q '^Status: active' &&
     ! sudo ufw status | grep -q '10\.42\.0\.0/16'; then
