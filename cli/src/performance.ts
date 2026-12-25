@@ -160,6 +160,10 @@ export function summarize(a: Sample, b: Sample, seconds: number, tick: Tick, lat
   const counts = Object.values(udp).map((values) => (values ? Math.max(...values) : undefined))
   const pings = [latency.gateway, latency.dns]
   if ('tunnel' in latency) pings.push(latency.tunnel)
+  const loss = latency.loss && { ...latency.loss }
+  // The Windows host of WSL 2 and some routers ignore ICMP. A reply from behind the gateway shows that it forwards.
+  if (loss?.gateway === 100 && (latency.dns !== undefined || latency.tunnel !== undefined))
+    loss.gateway = undefined
   return {
     tick: {
       state: state(
@@ -185,11 +189,11 @@ export function summarize(a: Sample, b: Sample, seconds: number, tick: Tick, lat
       state: state(
         pings.some((v) => (v ?? 0) > 100) ||
           (latency.gateway ?? 0) > 20 ||
-          Object.values(latency.loss ?? {}).some((v) => (v ?? 0) > 0),
+          Object.values(loss ?? {}).some((v) => (v ?? 0) > 0),
         pings,
       ),
       max_ms: { gateway: latency.gateway, dns: latency.dns, tunnel: latency.tunnel },
-      loss_percent: latency.loss,
+      loss_percent: loss,
     },
     thermal: {
       state: state(!!heat || (b.temperature ?? 0) >= (b.critical ?? Infinity) * 0.9, [heat, b.temperature]),

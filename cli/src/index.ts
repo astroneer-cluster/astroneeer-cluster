@@ -191,6 +191,7 @@ for (const [mode, label] of Object.entries({
   cmd.action(async (opts) => {
     if (opts.performance !== undefined) {
       const report = await diagnose(home(), opts)
+      if (report.data.discovery !== 'verified') process.exitCode = 1
       return print(report.data, report.text)
     }
     if (opts.tunnel !== undefined || opts.profileFps) throw Error(messages.performance.target)

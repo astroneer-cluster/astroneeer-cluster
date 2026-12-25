@@ -37,6 +37,27 @@ it('keeps latency and warns on partial ICMP replies', () => {
   ).toBe('warning')
 })
 
+it('does not count a gateway that ignores ICMP as loss when a target behind it replies', () => {
+  const external = (latency: Parameters<typeof summarize>[4]) =>
+    summarize({ udp: {} }, { udp: {} }, 10, {}, latency).external
+  const silent = external({ dns: 15, loss: { gateway: 100, dns: 0 } })
+  expect(silent.state).toBe('partial')
+  expect(silent.max_ms.gateway).toBeUndefined()
+  expect(silent.loss_percent).toEqual({ gateway: undefined, dns: 0 })
+  expect(external({ dns: undefined, tunnel: 40, loss: { gateway: 100, dns: 100, tunnel: 0 } })).toMatchObject(
+    {
+      state: 'warning',
+      loss_percent: { gateway: undefined, dns: 100 },
+    },
+  )
+  expect(external({ dns: 180, loss: { gateway: 100, dns: 0 } }).state).toBe('warning')
+  expect(external({ dns: 15, loss: { gateway: 100, dns: 20 } }).state).toBe('warning')
+  expect(external({ gateway: 2, dns: 15, loss: { gateway: 30, dns: 0 } }).state).toBe('warning')
+  expect(external({ loss: { gateway: 100, dns: 100 } })).toMatchObject({
+    state: 'warning',
+    loss_percent: { gateway: 100, dns: 100 },
+  })
+})
 it('reads named UDP columns and Linux thread CPU times with parentheses in the name', () => {
   expect(udpErrors('Udp: RcvbufErrors InErrors SndbufErrors NoPorts\nUdp: 3 5 1 999')).toEqual([5, 3, 1])
   expect(udpErrors('Udp: InErrors\nUdp: 0')).toBeUndefined()
