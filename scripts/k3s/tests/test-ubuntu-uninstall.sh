@@ -39,6 +39,7 @@ new_home() {
   printf 'apiVersion: v1\ncontexts:\n- context:\n    cluster: default\n    user: default\n  name: astroneer\n' > "$tmp/home/.kube/config"
   : > "$tmp/log"
 }
+on_test_files() { [[ ${!#} == "$tmp"/* ]] && "$@"; }
 uninstall() (  # stubs options...
   HOME=$tmp/home
   source scripts/k3s/ubuntu-uninstall.sh
@@ -50,7 +51,7 @@ uninstall() (  # stubs options...
       -v) ;;
       find | du) "$@" ;;
       tar) echo "sudo tar $2" >> "$tmp/log"; "$@" ;;
-      test) return 1 ;;
+      test) on_test_files "$@" ;;
       *) echo "sudo $*" >> "$tmp/log" ;;
     esac
   }
@@ -75,6 +76,16 @@ uninstall() (  # stubs options...
   eval "$stubs"
   main "$@"
 )
+# In a condition Bash would ignore every error that stops the real script, so keep the result instead.
+run() {
+  set +e
+  (set -e; uninstall "$@") > "$tmp/out" 2>&1
+  code=$?
+  set -e
+  out=$(cat "$tmp/out")
+}
+succeeds() { run "$@"; [[ $code = 0 && $out != *'The command on line'* ]] || fail "the removal failed ($code): $out"; }
+is_refused() { run "$@"; [ "$code" != 0 ] || fail "not refused: $out"; }
 untouched() {  # case
   ! grep -qE 'clean_up|sudo rm' "$tmp/log" && [ -d "$tmp/home/.astroneer/pki" ] && [ -e "$tmp/home/.kube/config" ] &&
     [ -e "$new_world/world/a.savegame" ] && [ -e "$old_world/world/b.savegame" ] &&
@@ -82,7 +93,7 @@ untouched() {  # case
 }
 refuses() {  # expected-text stubs
   new_home
-  out=$(uninstall "$2" --yes 2>&1) && fail "not refused: $1"
+  is_refused "$2" --yes
   [[ $out == *"$1"* && $out == *'Nothing was deleted.'* ]] || fail "'$1' is not explained: $out"
   untouched "$1"
 }
@@ -90,7 +101,7 @@ refuses() {  # expected-text stubs
 refuses_first() { refuses "$@"; ! grep -q scale "$tmp/log" || fail "$1: a game was stopped"; }
 
 new_home
-out=$(uninstall '' --yes 2>&1) || fail "the removal failed: $out"
+succeeds '' --yes
 [[ $out == *'World base ('*'after a backup'*'World moon ('* && $out == *'Everything was removed'* ]] || fail "the plan is incomplete: $out"
 want='k -n astro-router scale deployment astro-router-control --replicas=0
 k -n astro-servers scale statefulset base --replicas=0
@@ -110,7 +121,7 @@ file=$(find "$tmp/home/.astroneer/backup" -name 'worlds-*.tar.gz')
 resumed='k -n astro-servers scale statefulset base --replicas=1
 k -n astro-router scale deployment astro-router-control --replicas=1'
 for broken in 'back_up() { mkdir -p "$ROOT/backup"; PART=$ROOT/backup/worlds-1.tar.gz.part; : > "$PART"; die backup_failed; }' \
-  'sudo() { case $1 in find | du) "$@" ;; tar) return 2 ;; test) return 1 ;; esac; }' \
+  'sudo() { case $1 in find | du) "$@" ;; tar) return 2 ;; test) on_test_files "$@" ;; esac; }' \
   'pods_gone() { [ "$2" != astro-servers ]; }'; do
   refuses 'Nothing was deleted.' "$broken"
   [ "$(tail -n 2 "$tmp/log")" = "$resumed" ] || fail "the game stays stopped after: $broken"
@@ -119,56 +130,56 @@ refuses_first 'namespaces: default shop.' "foreign=\$'shop\ndefault'"
 refuses_first 'K3s does not answer' 'answers() { return 1; }'
 refuses_first 'K3s does not answer' 'active=no; containers_run() { return 0; }'
 new_home
-out=$(uninstall 'mv "$old_world" "$tmp/elsewhere"' --yes 2>&1) && fail 'a world without files was not noticed'
+is_refused 'mv "$old_world" "$tmp/elsewhere"' --yes
 [[ $out == *'The files of saved-moon-0 are not in'*'Nothing was deleted.'* ]] || fail "the missing world is not named: $out"
 if grep -qE 'scale|clean_up' "$tmp/log"; then fail 'a missing world changed something'; fi
 rm -r "$tmp/elsewhere"
 
 new_home
-out=$(BACKUP=maybe uninstall '' --yes 2>&1) && fail 'a wrong setting was accepted'
+BACKUP=maybe is_refused '' --yes
 [[ $out == *'BACKUP: answer yes or no.'* ]] || fail 'the wrong setting is not named'
 untouched 'a wrong setting'
-out=$(uninstall 'id() { echo 0; }' --yes 2>&1) && fail 'root was accepted'
+is_refused 'id() { echo 0; }' --yes
 untouched 'a run as root'
 
 # Without a backup the plan says so, and no game has to stop first.
-out=$(BACKUP=no uninstall '' --yes 2>&1) || fail "the removal without a backup failed: $out"
+BACKUP=no succeeds '' --yes
 [[ $out == *'World base ('*'permanently and without a backup'* ]] || fail 'the loss of a world is not announced'
 [ "$(cat "$tmp/log")" = 'clean_up sudo bash -s' ] || fail 'a removal without a backup touches the games'
 
 # The questions come before the plan, and only the last answer starts the removal.
 new_home
 ask_run() {  # answers...
-  uninstall 'has_node() { return 0; }; other_packages() { echo yarn; }
+  succeeds 'has_node() { return 0; }; other_packages() { echo yarn; }
     read() {
       if [ "${!#}" != answer ]; then builtin read "$@"; return; fi
       echo "asked: $2"; answer=${replies[0]}; replies=("${replies[@]:1}")
     }
-    replies=("$@"); set --' "$@" 2>&1
+    replies=("$@"); set --' "$@"
 }
-out=$(ask_run what '' '' n) || fail "a cancelled run fails: $out"
+ask_run what '' '' n
 [[ $out == *'asked: Back up the worlds (base moon)'*'what: answer yes or no.'*'asked: Back up'*'use this Node.js: yarn'*'asked: Also remove Node.js'*'will be deleted'*'asked: Delete all of this?'*'Cancelled.'* ]] || fail "the questions are wrong: $out"
 [[ $out == *'after a backup'* && $out != *'    Node.js in /usr/local'* ]] || fail "the defaults are wrong: $out"
 untouched 'a cancelled run'
-out=$(ask_run no yes y) || fail "the answers are not used: $out"
+ask_run no yes y
 [[ $out == *'without a backup'*'    Node.js in /usr/local'*'asked: Delete'*'Everything was removed'* ]] || fail "the answers are not used: $out"
 grep -qF 'sudo rm -rf /usr/local/lib/node_modules/npm' "$tmp/log" || fail 'Node.js stays after a yes'
 
 # Only leftovers, for example after k3s-uninstall.sh.
 new_home; rm -r "$tmp/k3s" "$tmp/home/.astroneer/storage"
-out=$(uninstall 'active=no; clean_up() { :; }' --yes 2>&1) || fail "leftovers are not removed: $out"
+succeeds 'active=no; clean_up() { :; }' --yes
 [[ $out != *World* && $out != *'K3s and everything'* && ! -e $tmp/home/.astroneer && ! -e $tmp/home/astro-pki ]] || fail "wrong removal of leftovers: $out"
-out=$(uninstall 'active=no' --yes 2>&1) || fail 'a second run fails'
+succeeds 'active=no' --yes
 [[ $out == *'Nothing of the installation was found.'* ]] || fail "a second run finds something: $out"
 
 # K3s is gone, but the worlds are still in ~/.astroneer.
 new_home; rm -r "$tmp/k3s"
-out=$(uninstall 'active=no' --yes 2>&1) || fail "a world without K3s stops the removal: $out"
+succeeds 'active=no' --yes
 [[ $out == *'World base ('*'after a backup'* && -n $(find "$tmp/home/.astroneer/backup" -name 'worlds-*.tar.gz') ]] || fail 'a world without K3s is not backed up'
 
 # Files of somebody else stay.
 new_home; echo mine > "$tmp/home/.astroneer/notes"
-out=$(BACKUP=no uninstall '' --yes 2>&1)
+BACKUP=no succeeds '' --yes
 [[ $out == *"$tmp/home/.astroneer has other files"* && $(ls -A "$tmp/home/.astroneer") = notes ]] || fail 'a file of the user is gone'
 new_home
 export KUBECONFIG=$tmp/home/.kube/config
@@ -177,7 +188,7 @@ kubectl config set-cluster default --server=https://127.0.0.1:6443 >/dev/null
 kubectl config set-context work --cluster=work --user=me >/dev/null
 kubectl config use-context astroneer >/dev/null
 unset KUBECONFIG
-BACKUP=no uninstall '' --yes >/dev/null 2>&1 || fail 'the removal fails with several contexts'
+BACKUP=no succeeds '' --yes
 [ "$(kubectl --kubeconfig "$tmp/home/.kube/config" config get-contexts -o name)" = work ] || fail 'the wrong context was removed'
 ! grep -qE 'default|current-context: astro' "$tmp/home/.kube/config" || fail 'settings of the cluster are left'
 grep -q KUBECONFIG "$tmp/home/.bashrc" || fail 'the kubeconfig in use is no longer set'
@@ -189,15 +200,15 @@ wsl='WSL=yes CTX=astroneer WSL_DISTRO_NAME=Ubuntu
   wsl.exe() { echo "wsl $*" >> "$tmp/log"; [ "$2" = Node2 ]; }
   powershell.exe() { echo "powershell $4" >> "$tmp/log"; if [[ $4 == *"Get-ScheduledTask |"* ]]; then echo found; fi; }'
 new_home
-out=$(BACKUP=no NODE2_DISTRO=Node2 uninstall "$wsl" --yes 2>&1) || fail "the removal on WSL failed: $out"
+BACKUP=no NODE2_DISTRO=Node2 succeeds "$wsl" --yes
 [[ $out == *'Node 2 in the distribution Node2'*'Astroneer WSL Ubuntu'*'Astroneer WSL Node2'*'wsl.exe --shutdown'* ]] || fail "the plan on WSL is incomplete: $out"
 [ "$(grep clean_up "$tmp/log")" = $'clean_up in_node2 bash -s\nclean_up sudo bash -s' ] || fail 'the nodes are removed in the wrong order'
 [ "$(grep -c "Unregister-ScheduledTask" "$tmp/log")" = 2 ] || fail 'an automatic start is left'
 new_home
-out=$(BACKUP=no uninstall "$wsl" --yes 2>&1) || fail 'the removal needs node 2'
+BACKUP=no succeeds "$wsl" --yes
 [[ $out == *'Node 2 was not removed.'* ]] || fail 'the remaining node 2 is not mentioned'
 new_home
-out=$(NODE2_DISTRO=Other uninstall "$wsl" --yes 2>&1) && fail 'a wrong distribution was accepted'
+NODE2_DISTRO=Other is_refused "$wsl" --yes
 [[ $out == *'Other is not a distribution with node 2.'* ]] || fail 'the wrong distribution is not named'
 untouched 'a wrong distribution'
 echo 'Ubuntu uninstall checks passed.'

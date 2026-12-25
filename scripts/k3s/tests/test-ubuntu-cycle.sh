@@ -8,10 +8,10 @@ export ASTROCTL_LANG=en
 unset KUBECONFIG
 tmp=$(mktemp -d)
 fail() { echo "FAIL: $*" >&2; exit 1; }
-k() { sudo k3s kubectl "$@"; }
+k() { sudo k3s kubectl --cache-dir=/run/k3s/kubectl "$@"; }
 
-echo '== An Ubuntu without Node.js'
-sudo rm -rf /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/lib/node_modules /usr/local/include/node
+echo '== An Ubuntu without the Node.js and network files of the runner image'
+sudo rm -rf /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/lib/node_modules /usr/local/include/node /usr/local/share/doc/node /usr/local/share/man/man1/node.1 /root/.npm /var/lib/cni
 hash -r
 # Names of everything where the installation writes, and the content of the files that it only edits.
 snapshot() {
@@ -22,6 +22,9 @@ snapshot() {
   ls /sys/class/net
 }
 snapshot | sort > "$tmp/before"
+
+echo '== Programs that listen'
+sudo ss -lntp
 
 echo '== Install'
 (
@@ -75,7 +78,8 @@ k delete namespace shop --timeout=60s
 [ "$(k -n astro-servers get statefulset late -o jsonpath='{.status.readyReplicas}')" = 1 ] || fail 'the refusal stopped a game'
 
 echo '== Remove'
-REMOVE_NODE=yes uninstall
+REMOVE_NODE=yes uninstall 2>&1 | tee "$tmp/log"
+if grep 'The command on line' "$tmp/log"; then fail 'the removal reports an error'; fi
 file=$(find "$HOME/.astroneer/backup" -name 'worlds-*.tar.gz')
 [ "$(stat -c '%a %U' "$file")" = "600 $(id -un)" ] || fail 'the backup is not private'
 tar -tzf "$file"

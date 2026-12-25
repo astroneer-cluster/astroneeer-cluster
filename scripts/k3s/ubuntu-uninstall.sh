@@ -77,6 +77,7 @@ messages_en() {
     [other_programs]='K3s also has programs that this installation did not create, in these namespaces: {1}. Remove them first. Nothing was deleted.'
     [k3s_stopped]='K3s is not running, so it is unknown whether it also has other programs. They would be deleted too.'
     [start_k3s]='K3s is not running. Run sudo systemctl start k3s first, or run this without --yes. Nothing was deleted.'
+    [unreadable]='Cannot read {1}. Nothing was deleted.'
     [world_elsewhere]='The files of {1} are not in {2}, so they cannot be backed up. Nothing was deleted.'
 
     [ask_backup]='Back up the worlds ({1}) first? (yes/no)'
@@ -94,7 +95,7 @@ messages_en() {
     [plan_context]='The {2} settings in {1}'
     [plan_line]='The line "{2}" in {1}'
     [plan_task]='The automatic start in Windows: {1}'
-    [plan_node]='Node.js in /usr/local'
+    [plan_node]='Node.js in /usr/local and the npm files in /root/.npm'
     [ask_continue]='Delete all of this?'
     [cancelled]='Cancelled. Nothing was deleted.'
 
@@ -159,6 +160,7 @@ messages_ko() {
     [other_programs]='K3s에 이 설치에서 만들지 않은 프로그램이 있습니다. 네임스페이스: {1}. 먼저 삭제하세요. 아무것도 삭제하지 않았습니다.'
     [k3s_stopped]='K3s가 꺼져 있어 다른 프로그램이 들어 있는지 확인할 수 없습니다. 있다면 함께 삭제됩니다.'
     [start_k3s]='K3s가 꺼져 있습니다. 먼저 sudo systemctl start k3s를 실행하거나 --yes 없이 실행하세요. 아무것도 삭제하지 않았습니다.'
+    [unreadable]='{1} 폴더를 읽을 수 없습니다. 아무것도 삭제하지 않았습니다.'
     [world_elsewhere]='{1}의 파일이 {2}에 없어 백업할 수 없습니다. 아무것도 삭제하지 않았습니다.'
 
     [ask_backup]='먼저 월드({1})를 백업할까요? (yes/no)'
@@ -176,7 +178,7 @@ messages_ko() {
     [plan_context]='{1}의 {2} 설정'
     [plan_line]='{1}의 "{2}" 줄'
     [plan_task]='Windows 자동 시작: {1}'
-    [plan_node]='/usr/local의 Node.js'
+    [plan_node]='/usr/local의 Node.js와 /root/.npm의 npm 파일'
     [ask_continue]='모두 삭제할까요?'
     [cancelled]='취소했습니다. 아무것도 삭제하지 않았습니다.'
 
@@ -241,6 +243,7 @@ messages_ja() {
     [other_programs]='このインストールで作成していないプログラムが K3s にあります。ネームスペース: {1}。先に削除してください。何も削除していません。'
     [k3s_stopped]='K3s が停止しているため、ほかのプログラムが入っているか確認できません。ある場合は一緒に削除されます。'
     [start_k3s]='K3s が停止しています。先に sudo systemctl start k3s を実行するか、--yes を付けずに実行してください。何も削除していません。'
+    [unreadable]='{1} を読み取れません。何も削除していません。'
     [world_elsewhere]='{1} のファイルが {2} にないため、バックアップできません。何も削除していません。'
 
     [ask_backup]='先にワールド ({1}) をバックアップしますか? (yes/no)'
@@ -258,7 +261,7 @@ messages_ja() {
     [plan_context]='{1} の {2} の設定'
     [plan_line]='{1} の "{2}" の行'
     [plan_task]='Windows の自動起動: {1}'
-    [plan_node]='/usr/local の Node.js'
+    [plan_node]='/usr/local の Node.js と /root/.npm の npm ファイル'
     [ask_continue]='すべて削除しますか?'
     [cancelled]='キャンセルしました。何も削除していません。'
 
@@ -300,7 +303,8 @@ note() { show "$(msg "$@")"; }
 stop() { printf '\n%s: %s\n' "${MESSAGES[error]}" "$1" >&2; exit 1; }
 die() { stop "$(msg "$@")"; }
 # The kubectl of K3s with its own settings always means the cluster of this computer.
-k() { sudo k3s kubectl --request-timeout=20s "$@"; }
+# Uninstalling K3s deletes /run/k3s, so no cache is left in /root.
+k() { sudo k3s kubectl --cache-dir=/run/k3s/kubectl --request-timeout=20s "$@"; }
 
 # ---------------------------------------------------------------- state
 
@@ -320,7 +324,7 @@ world_id() { local name=${1##*_saved-}; printf '%s\n' "${name%-0}"; }
 world_ids() { local dir; for dir in "${WORLDS[@]}"; do world_id "$dir"; done | sort -u | xargs; }
 
 inspect_cluster() {
-  local kinds others running
+  local kinds others running dir found
   if systemctl is-active --quiet k3s; then
     answers || die no_answer
     CLUSTER=running
@@ -338,7 +342,11 @@ inspect_cluster() {
     [ "$ASSUME_YES" = no ] || die start_k3s
   fi
   # local-path names a folder after the volume, the namespace and the claim.
-  mapfile -t WORLDS < <(sudo find "${STORAGES[@]}" -mindepth 1 -maxdepth 1 -type d -name '*_astro-servers_saved-*-0' 2>/dev/null | sort)
+  for dir in "${STORAGES[@]}"; do
+    sudo test -d "$dir" || continue
+    found=$(sudo find "$dir" -mindepth 1 -maxdepth 1 -type d -name '*_astro-servers_saved-*-0') || die unreadable "$dir"
+    if [ -n "$found" ]; then mapfile -t -O "${#WORLDS[@]}" WORLDS <<< "$found"; fi
+  done
 }
 
 other_kubernetes() {

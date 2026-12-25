@@ -267,7 +267,7 @@ curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/late
 | --- | --- | --- |
 | 월드를 백업할까요? | `yes` | 실행 중인 게임을 종료해 월드를 저장한 뒤 `~/.astroneer/backup`에 백업하고 원본과 비교합니다. 여기까지 실패하면 아무것도 삭제하지 않고 게임을 다시 시작합니다. |
 | 노드 2의 WSL 배포판 이름 | 그대로 둠 | 노드가 2대일 때만 묻습니다. |
-| Node.js도 삭제할까요? | `no` | `/usr/local`에 설치된 Node.js가 있을 때만 묻습니다. 다른 프로그램이 쓰고 있을 수 있습니다. |
+| Node.js도 삭제할까요? | `no` | `/usr/local`에 설치된 Node.js가 있을 때만 묻습니다. 다른 프로그램이 쓰고 있을 수 있습니다. `yes`면 `/root/.npm`의 npm 파일도 지웁니다. |
 
 > `no`로 답하면 월드는 백업 없이 사라지며 되돌릴 수 없습니다.
 
