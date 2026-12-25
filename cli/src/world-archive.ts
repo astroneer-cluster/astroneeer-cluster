@@ -159,6 +159,8 @@ export async function readWorlds(file: string, keep?: string): Promise<World[]> 
         /^[^.\x00-\x1f\x7f\\][^\x00-\x1f\x7f\\]*\.savegame$/.test(name)
       ) {
         if (entry.size > large) throw Error()
+        // An empty file is no saved game.
+        if (!entry.size) continue
         const hash = createHash('sha256')
         const data: Buffer[] = []
         await entry.read((part) => {

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
+  chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -10,11 +12,12 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { readWorlds } from '../src/world-archive.js'
-import { image, type Kubectl } from '../src/world-pod.js'
-import { packScript } from '../src/world-scripts.js'
+import { image, kubectl, type Kubectl } from '../src/world-pod.js'
+import { commitScript, packScript, prepareScript, stageScript } from '../src/world-scripts.js'
 import { backupWorld, restoreWorld, type Ports } from '../src/world.js'
 
 const settings = 'Config/WindowsServer/AstroServerSettings.ini'
@@ -22,6 +25,10 @@ const old = 'SAVE_1$2026.12.24-10.00.00.savegame'
 const current = 'SAVE_1$2026.12.25-06.10.27.savegame'
 const labels = { 'app.kubernetes.io/name': 'astroneer-game', 'app.kubernetes.io/instance': 'factory' }
 const helper = 'factory-world-copy'
+const managed = (run = 'earlier') => ({
+  'app.kubernetes.io/managed-by': 'astroctl',
+  'astroctl.mirolab.dev/run': run,
+})
 const now = () => new Date(2026, 11, 25, 15, 4, 5)
 const context = 'lab'
 let dir: string, home: string, storage: string
@@ -59,11 +66,16 @@ function lab(replicas: 0 | 1 = 0) {
   const state = {
     replicas,
     players: 0,
+    /** API requests that fail, and how often. */
+    broken: {} as Record<string, number>,
+    date: '2026.12.25-07.00.00',
     events,
     pods: new Map<string, { phase: string; labels?: Record<string, string>; document?: any }>(),
     claimLabels: { ...labels } as Record<string, string>,
     save: { state: 'unknown', reason: 'save_could_be_automatic' } as { state: string; reason: string | null },
     active: () => /ActiveSaveFileDescriptiveName=(.*?)\r/.exec(readFileSync(world(settings), 'utf8'))?.[1],
+    /** Runs while an operation of the API is looked up. */
+    during: undefined as ((what: string) => void) | undefined,
     /** Lets a test change or break one kubectl call. */
     intercept: undefined as ((step: string, run: () => Result) => Result | undefined) | undefined,
   }
@@ -115,7 +127,10 @@ function lab(replicas: 0 | 1 = 0) {
     }
     if (verb === 'wait') return ok()
     if (verb === 'delete') {
-      state.pods.delete(rest[1])
+      expect(rest.slice(0, 2)).toEqual(['pods', '-l'])
+      const run = rest[2].split('=')[1]
+      for (const [name, pod] of state.pods)
+        if (pod.labels?.['astroctl.mirolab.dev/run'] === run) state.pods.delete(name)
       return ok()
     }
     if (verb === 'exec') {
@@ -138,7 +153,9 @@ function lab(replicas: 0 | 1 = 0) {
   }
   const step = (args: string[]) => {
     const text = args.join(' ')
-    if (text.includes('.astroctl-restore')) return text.includes('incomplete_upload') ? 'replace' : 'prepare'
+    if (text.includes("finish('staged')")) return 'stage'
+    if (text.includes("finish('restored')")) return 'commit'
+    if (text.includes('.astroctl-restore')) return 'prepare'
     return text.includes('cat /work')
       ? 'download'
       : text.includes('head -c')
@@ -152,18 +169,29 @@ function lab(replicas: 0 | 1 = 0) {
     const name = step(args)
     if (name !== '--request-timeout=10s') events.push(name)
     const work = () => answer(args, call?.input, call?.output)
-    return state.intercept?.(name, work) ?? work()
+    const result = state.intercept?.(name, work) ?? work()
+    // A signal ends kubectl, except in the steps that must not be cut.
+    if (call?.signal?.aborted) throw Object.assign(Error('aborted'), { code: 'ABORT_ERR' })
+    return result
   }
-  const id = 'checker-00000000-0000-0000-0000-000000000000'
+  const id = 'router-00000000-0000-0000-0000-000000000000'
+  let last = ''
+  const attempt = (what: string) => {
+    if (!state.broken[what]) return
+    state.broken[what]--
+    throw Error('HTTP 503 ' + what)
+  }
   const api = {
-    read: async (_: string, what: string) =>
-      what === 'players'
+    read: async (_: string, what: string) => {
+      attempt(what)
+      return what === 'players'
         ? Array.from({ length: state.players }, (_, i) => ({ id: String(i), name: 'P', category: null }))
-        : { active_save_name: state.active(), game_list: [{ name: state.active() }] },
-    submit: vi.fn(async (_: string, what: string, opts: { wait?: boolean }, body?: unknown) => {
-      events.push(
-        what === 'actions' ? (body as { type: string }).type : what + (opts.wait ? '' : ' (no wait)'),
-      )
+        : { active_save_name: state.active(), game_list: [{ name: state.active(), date: state.date }] }
+    },
+    submit: vi.fn(async (_: string, what: string, _opts: object, body?: unknown) => {
+      last = what === 'actions' ? (body as { type: string }).type : what
+      events.push(last)
+      attempt(what)
       if (what === 'stop') {
         state.replicas = 0
         state.pods.delete('factory-0')
@@ -174,7 +202,12 @@ function lab(replicas: 0 | 1 = 0) {
       }
       return { server_id: 'factory', operation_id: id, state: 'queued', reason: null }
     }),
-    operation: async () => ({ server_id: 'factory', operation_id: id, ...state.save }),
+    operation: async () => {
+      attempt('operation')
+      state.during?.(last)
+      const result = last === 'save_world' ? state.save : { state: 'succeeded', reason: null }
+      return { server_id: 'factory', operation_id: id, ...result }
+    },
   }
   const notes: string[] = []
   const ports = {
@@ -268,7 +301,7 @@ describe('backing up a world', () => {
       automountServiceAccountToken: false,
     })
     // The labels of a game server would send player traffic to this Pod.
-    expect(document.metadata.labels).toEqual({ 'app.kubernetes.io/managed-by': 'astroctl' })
+    expect(Object.keys(document.metadata.labels)).toEqual(Object.keys(managed()))
   })
 
   it('uses the image that the installer already downloads', () => {
@@ -314,7 +347,7 @@ describe('backing up a world', () => {
     left = 3
     const file = join(home, 'backup/second.tar.gz')
     rmSync(join(home, 'backup/factory-20261225-150405.tar.gz'))
-    await expect(backup(l, { file })).rejects.toThrow(/incomplete/)
+    await expect(backup(l, { file })).rejects.toThrow(/failed three times/)
     expect(backups()).toEqual([])
     unusedPod(l)
   })
@@ -326,8 +359,7 @@ describe('backing up a world', () => {
     ],
     [
       'another copy',
-      (l: ReturnType<typeof lab>) =>
-        l.pods.set(helper, { phase: 'Running', labels: { 'app.kubernetes.io/managed-by': 'astroctl' } }),
+      (l: ReturnType<typeof lab>) => l.pods.set(helper, { phase: 'Running', labels: managed() }),
     ],
     ['a foreign Pod of that name', (l: ReturnType<typeof lab>) => l.pods.set(helper, { phase: 'Succeeded' })],
     [
@@ -346,17 +378,48 @@ describe('backing up a world', () => {
 
   it('removes the finished helper Pod of an interrupted run', async () => {
     const l = lab()
-    l.pods.set(helper, { phase: 'Failed', labels: { 'app.kubernetes.io/managed-by': 'astroctl' } })
+    l.pods.set(helper, { phase: 'Failed', labels: managed() })
     await backup(l)
     unusedPod(l)
   })
 
-  it.each(['create', 'wait', 'pack'])('removes the helper Pod when %s fails', async (broken) => {
+  it.each(['create', 'wait', 'pack'])(
+    'removes the helper Pod when the answer to %s is lost',
+    async (broken) => {
+      const l = lab()
+      l.intercept = (step, run) => {
+        if (step !== broken) return undefined
+        run()
+        return { code: 1, stdout: '' }
+      }
+      await expect(backup(l)).rejects.toThrow()
+      unusedPod(l)
+      expect(backups()).toEqual([])
+    },
+  )
+
+  it('never removes the helper Pod of another run', async () => {
     const l = lab()
-    l.intercept = (step) => (step === broken ? { code: 1, stdout: '' } : undefined)
+    l.intercept = (step) => {
+      if (step !== 'pack') return undefined
+      l.pods.set(helper, { phase: 'Running', labels: managed('other') })
+      return { code: 1, stdout: '' }
+    }
     await expect(backup(l)).rejects.toThrow()
-    unusedPod(l)
-    expect(backups()).toEqual([])
+    expect(l.pods.has(helper)).toBe(true)
+  })
+
+  it('names --no-save when the game does not answer, and the reason when the archive fails', async () => {
+    const l = lab(1)
+    l.broken = { actions: 1 }
+    await expect(backup(l)).rejects.toThrow(/HTTP 503.*--no-save/)
+    rmSync(join(storage, 'saved-factory-0/world'), { recursive: true })
+    await expect(backup(lab())).rejects.toThrow(/no world/)
+  })
+
+  it('does not count an empty file as a saved game', async () => {
+    write(world(current), '')
+    await expect(backup(lab())).rejects.toThrow(/no saved game/)
   })
 
   it('repeats the archive when the game saves in the meantime', async () => {
@@ -394,7 +457,7 @@ describe('restoring a world', () => {
 
   it('stops the server, keeps the current world, replaces the saves and starts the server again', async () => {
     const l = lab(1)
-    const { data } = await restore(l, archive())
+    const { data, text } = await restore(l, archive())
     expect(l.events).toEqual([
       'stop',
       'create',
@@ -403,7 +466,8 @@ describe('restoring a world', () => {
       'pack',
       'download',
       'upload',
-      'replace',
+      'stage',
+      'commit',
       'delete',
       'start',
     ])
@@ -413,6 +477,7 @@ describe('restoring a world', () => {
     expect(readdirSync(join(storage, 'saved-factory-0')).sort()).toEqual(['checker', 'world'])
     const previous = join(home, 'backup/factory-before-restore-20261225-150405.tar.gz')
     expect(data).toMatchObject({ applied: true, previous })
+    expect(text).toMatch(/SAVE_1 of 2026\.12\.25-07\.00\.00 as its active save/)
     expect((await readWorlds(previous, 'factory'))[0].saves[0].data?.toString()).toBe('current world')
     unusedPod(l)
 
@@ -473,13 +538,27 @@ describe('restoring a world', () => {
     expect(saves()).toEqual({ [current]: 'current world' })
   })
 
-  it('restores into a server without saves and says that nothing was kept', async () => {
-    rmSync(world('SaveGames'), { recursive: true })
-    const l = lab()
-    const { data } = await restore(l, archive())
+  it('restores into a server without saves and still keeps what was in the folder', async () => {
+    rmSync(world(current))
+    write(join(world('SaveGames'), 'SAVE_1.bak'), 'unknown file')
+    const { data } = await restore(lab(), archive())
     expect(saves()).toEqual({ [old]: 'older world' })
-    expect(data).toMatchObject({ previous: '', next: '' })
-    expect(backups()).toEqual([])
+    expect(data.next).toBe('')
+    const names = execFileSync('tar', ['-tz'], {
+      input: readFileSync(data.previous as string),
+      encoding: 'utf8',
+    })
+    expect(names).toContain('SAVE_1.bak')
+  })
+
+  it('needs a stop first when the game does not say who is online', async () => {
+    const l = lab(1)
+    l.broken = { players: 2 }
+    const { data, text } = await restore(l, archive(), { apply: false })
+    expect(data.players).toBeNull()
+    expect(text).toMatch(/HTTP 503.*astroctl stop factory/)
+    await expect(restore(l, archive())).rejects.toThrow(/astroctl stop factory/)
+    expect(l.events).toEqual([])
   })
 
   it('takes the world of another server only on request', async () => {
@@ -500,15 +579,15 @@ describe('restoring a world', () => {
     expect(saves()).toEqual({ [current]: 'current world' })
   })
 
-  it.each(['create', 'wait', 'prepare', 'pack', 'download', 'upload'])(
+  it.each(['create', 'wait', 'prepare', 'pack', 'download', 'upload', 'stage'])(
     'starts the server again with the unchanged world when %s fails',
     async (broken) => {
       const l = lab(1)
       l.intercept = (step) => (step === broken ? { code: 1, stdout: '' } : undefined)
       await expect(restore(l, archive())).rejects.toThrow(/not changed.*starting again/)
       expect(saves()).toEqual({ [current]: 'current world' })
-      expect(l.events).not.toContain('replace')
-      expect(l.events.at(-1)).toBe('start (no wait)')
+      expect(l.events).not.toContain('commit')
+      expect(l.events.at(-1)).toBe('start')
       expect(backups().filter((name) => name.endsWith('.part'))).toEqual([])
       unusedPod(l)
     },
@@ -518,14 +597,29 @@ describe('restoring a world', () => {
     const l = lab()
     l.intercept = (step, run) => {
       const result = run()
-      if (step === 'upload') l.replicas = 1
+      if (step === 'stage') l.replicas = 1
       return result
     }
     await expect(restore(l, archive())).rejects.toThrow(/started in the meantime.*not changed/)
     expect(saves()).toEqual({ [current]: 'current world' })
   })
 
-  it('undoes a replacement that fails and repeats one that was interrupted', async () => {
+  it('reports a server that was started during the replacement', async () => {
+    const l = lab()
+    l.intercept = (step, run) => {
+      const result = run()
+      if (step === 'commit') {
+        l.replicas = 1
+        l.pods.set('factory-0', { phase: 'Running' })
+      }
+      return result
+    }
+    await expect(restore(l, archive())).rejects.toThrow(
+      /started during.*are restored.*is running.*before-restore/,
+    )
+  })
+
+  it('refuses a damaged upload and repeats a replacement that was interrupted', async () => {
     const l = lab(1)
     // Damage the upload after its checksum was compared.
     l.intercept = (step, run) => {
@@ -555,30 +649,138 @@ describe('restoring a world', () => {
     )
   })
 
-  it('keeps the server stopped when nobody knows whether the world was replaced', async () => {
+  it('has one complete world after a kill before any file operation', () => {
+    const root = join(storage, 'saved-factory-0')
+    const upload = join(dir, 'work/saves')
+    const head = JSON.stringify({
+      active: 'NEW',
+      saves: [{ file: old, size: 5, sha256: createHash('sha256').update('older').digest('hex') }],
+    })
+    writeFileSync(upload, head + 'older')
+    write(world(settings), ini('OLD'))
+    cpSync(root, join(dir, 'untouched'), { recursive: true })
+    const killed = (count: number) => `{
+      const fs = require('node:fs')
+      let left = ${count}
+      for (const name of ['mkdirSync', 'openSync', 'writeFileSync', 'closeSync', 'chownSync', 'renameSync', 'rmSync']) {
+        const call = fs[name]
+        fs[name] = (...args) => (left-- > 0 ? call(...args) : process.kill(process.pid, 'SIGKILL'))
+      }
+    }`
+    const node = (script: string, ...args: string[]) =>
+      spawnSync(process.execPath, ['-e', script, root, ...args], { encoding: 'utf8' })
+    const seen = new Set<string>()
+    for (const [script, before] of [
+      [stageScript, ''],
+      [commitScript, stageScript],
+    ])
+      for (let count = 0; ; count++) {
+        rmSync(root, { recursive: true })
+        cpSync(join(dir, 'untouched'), root, { recursive: true })
+        if (before) expect(node(before, upload, String(head.length)).stdout).toContain('"staged"')
+        const { stdout } = node(killed(count) + script, upload, String(head.length))
+        expect(node(prepareScript).status).toBe(0)
+        const found = JSON.stringify(saves())
+        expect([{ [current]: 'current world' }, { [old]: 'older' }].map((x) => JSON.stringify(x))).toContain(
+          found,
+        )
+        expect(readdirSync(root).sort()).toEqual(['checker', 'world'])
+        if (!before) expect(found).toContain('current world')
+        expect(readFileSync(world(settings), 'utf8')).toMatch(
+          found.includes('older') ? /=(OLD|NEW)\r/ : /=OLD\r/,
+        )
+        seen.add(found)
+        if (stdout) break
+      }
+    expect(seen.size).toBe(2)
+  }, 30_000)
+
+  it('keeps the server stopped when nobody knows whether the world was replaced, and can be repeated', async () => {
     const l = lab(1)
     l.intercept = (step, run) => {
-      if (step !== 'replace') return undefined
+      if (step !== 'commit') return undefined
       run()
       return { code: 1, stdout: '' }
     }
-    await expect(restore(l, archive())).rejects.toThrow(/stays stopped.*before-restore/)
-    expect(l.events).not.toContain('start (no wait)')
+    const file = archive()
+    await expect(restore(l, file)).rejects.toThrow(/Keep the server stopped.*before-restore/)
+    expect(l.events).not.toContain('start')
     expect(l.replicas).toBe(0)
+
+    // The second run must not call the restored world the one before the restore.
+    const [first] = backups()
+    l.intercept = undefined
+    ;(l.ports as { now: () => Date }).now = () => new Date(2026, 11, 25, 16)
+    const { data } = await restore(l, file)
+    expect(data).toMatchObject({ applied: true, previous: '', next: '' })
+    expect(l.notes.join()).toMatch(/already has these saved games/)
+    expect(backups()).toEqual([first])
   })
 
   it('reports the way back when the game loads another save', async () => {
     const l = lab(1)
     l.active = () => 'SAVE_9'
-    await expect(restore(l, archive())).rejects.toThrow(/SAVE_1.*restored.*before-restore/)
+    await expect(restore(l, archive())).rejects.toThrow(/SAVE_1.*restored.*is running.*before-restore/)
     expect(saves()).toEqual({ [old]: 'older world' })
+  })
+
+  it('says that the server is running when it refused to stop', async () => {
+    const l = lab(1)
+    l.broken = { stop: 1, start: 99 }
+    await expect(restore(l, archive())).rejects.toThrow(/HTTP 503 stop.*not changed\. factory is running\.$/)
+    expect(l.events).toEqual(['stop'])
+  })
+
+  it('says that the server is stopped when it does not start again', async () => {
+    const before = lab(1)
+    before.broken = { start: 999 }
+    before.intercept = (step) => (step === 'pack' ? { code: 1, stdout: '' } : undefined)
+    await expect(restore(before, archive())).rejects.toThrow(
+      /not changed\. factory is stopped\. Start it with/,
+    )
+    const after = lab(1)
+    after.broken = { start: 999 }
+    await expect(restore(after, archive())).rejects.toThrow(
+      /HTTP 503.*are restored\. factory is stopped\. Start it with/,
+    )
+    expect(saves()).toEqual({ [old]: 'older world' })
+  })
+
+  it('goes on after short failures of the API', async () => {
+    const l = lab(1)
+    l.broken = { operation: 3, start: 2, saves: 2 }
+    expect((await restore(l, archive())).data.applied).toBe(true)
+    expect(l.replicas).toBe(1)
+  })
+
+  it.each(['stop', 'start'])('says what happens to the server after Ctrl+C during the %s', async (when) => {
+    const l = lab(1)
+    l.during = (what) => {
+      if (what !== when) return
+      l.during = undefined
+      l.broken = { operation: 1 }
+      process.emit('SIGINT')
+    }
+    const text =
+      when === 'stop' ? /interrupted.*not changed.*starting again/ : /interrupted.*are restored.*is running/
+    // The lookup that was running fails, so that the next one sees the signal.
+    const operation = l.api.operation
+    l.api.operation = async () => {
+      const result = await operation()
+      return l.broken.operation ? { ...result, state: 'running', reason: null } : result
+    }
+    await expect(restore(l, archive())).rejects.toThrow(text)
+    expect(l.replicas).toBe(1)
   })
 
   it('cleans up and starts the server again after Ctrl+C', async () => {
     const l = lab(1)
     l.intercept = (step, run) => {
       const result = run()
-      if (step === 'pack') process.emit('SIGINT')
+      if (step === 'pack') {
+        process.emit('SIGINT')
+        return { code: null, stdout: '' }
+      }
       return result
     }
     const listeners = process.listenerCount('SIGINT')
@@ -586,5 +788,58 @@ describe('restoring a world', () => {
     expect(process.listenerCount('SIGINT')).toBe(listeners)
     expect(saves()).toEqual({ [current]: 'current world' })
     unusedPod(l)
+  })
+})
+
+// Windows cannot run a script under the name of a program.
+describe.skipIf(process.platform === 'win32')('running kubectl', () => {
+  const path = process.env.PATH
+  afterEach(() => {
+    process.env.PATH = path
+  })
+  function program(script: string) {
+    const bin = join(dir, 'bin')
+    mkdirSync(bin, { recursive: true })
+    writeFileSync(join(bin, 'kubectl'), '#!/bin/sh\n' + script)
+    chmodSync(join(bin, 'kubectl'), 0o755)
+    process.env.PATH = bin + ':' + path
+  }
+
+  it('passes input and returns the output and the exit code', async () => {
+    program('cat; echo " $1"; exit 3')
+    expect(await kubectl(['get'], { input: [Buffer.from('a'), Buffer.from('b')] })).toEqual({
+      code: 3,
+      stdout: 'ab get\n',
+    })
+  })
+
+  it('writes the output to a new private file only', async () => {
+    program('printf data')
+    const output = join(dir, 'output')
+    await kubectl([], { output })
+    expect(readFileSync(output, 'utf8')).toBe('data')
+    expect(statSync(output).mode & 0o777).toBe(0o600)
+    await expect(kubectl([], { output })).rejects.toThrow(/EEXIST/)
+  })
+
+  it('survives a program that ends before it has read everything', async () => {
+    program('exit 1')
+    expect((await kubectl([], { input: [Buffer.alloc(20_000_000)] })).code).toBe(1)
+  })
+
+  it('leaves the process group of the terminal and ends on a signal or at the time limit', async () => {
+    program('ps -o pgid= -p $$')
+    const own = execFileSync('ps', ['-o', 'pgid=', '-p', String(process.pid)], { encoding: 'utf8' }).trim()
+    expect((await kubectl([])).stdout.trim()).not.toBe(own)
+    program('exec sleep 20')
+    const abort = new AbortController()
+    setTimeout(() => abort.abort(), 100)
+    await expect(kubectl([], { signal: abort.signal })).rejects.toThrow()
+    expect((await kubectl([], { timeout: 100 })).code).toBeNull()
+  })
+
+  it('names a missing kubectl', async () => {
+    process.env.PATH = dir
+    await expect(kubectl([])).rejects.toThrow(/kubectl was not found/)
   })
 })

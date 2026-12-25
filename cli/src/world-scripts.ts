@@ -6,25 +6,29 @@
  */
 export const packScript = `
 set -eu
-root=$1 folder=$2 archive=$3
+root=$1 folder=$2 archive=$3 error='no world'
 cd "$root"
-[ -d "$folder/world" ]
 saves() { if [ -d "$folder/world/SaveGames" ]; then ls -ln --time-style=full-iso "$folder/world/SaveGames"; fi; }
 for attempt in 1 2 3 4 5; do
+  [ -d "$folder/world" ] || break
   before=$(saves)
   sleep 2
-  if tar --anchored --exclude="$folder/world/Logs" -cz "$folder/world" > "$archive" && [ "$before" = "$(saves)" ]; then
-    echo "$(sha256sum < "$archive" | cut -d ' ' -f 1) $(wc -c < "$archive")"
-    exit 0
+  if error=$(tar --anchored --exclude="$folder/world/Logs" -cz "$folder/world" 2>&1 > "$archive"); then
+    error='the game keeps saving'
+    if [ "$before" = "$(saves)" ]; then
+      echo "$(sha256sum < "$archive" | cut -d ' ' -f 1) $(wc -c < "$archive")"
+      exit 0
+    fi
   fi
 done
+echo "$error"
 exit 1
 `
 
 /** Stores SIZE bytes from the input in FILE and prints their SHA-256. */
 export const receiveScript = `
 set -eu
-head -c "$1" > "$2"
+error=$(head -c "$1" 2>&1 > "$2") || { echo "$error"; exit 1; }
 sha256sum < "$2" | cut -d ' ' -f 1
 `
 
@@ -39,11 +43,7 @@ if (!fs.existsSync(saves) && fs.existsSync(previous)) fs.renameSync(previous, sa
 fs.rmSync(work, { recursive: true, force: true })
 `
 
-/**
- * Replaces the saved games with the uploaded ones and selects the active save. Everything is written and checked
- * next to the world first, so that only three renames remain. The result is one line of JSON.
- */
-export const replaceScript = `
+const shared = `
 const { createHash } = require('node:crypto')
 const fs = require('node:fs')
 const { join } = require('node:path')
@@ -51,7 +51,18 @@ const [root, upload, length] = process.argv.slice(1)
 const world = join(root, 'world'), saves = join(world, 'SaveGames'), work = join(root, '.astroctl-restore')
 const next = join(work, 'next'), previous = join(work, 'previous'), patched = join(work, 'settings')
 const settings = join(world, 'Config', 'WindowsServer', 'AstroServerSettings.ini')
+function finish(state, error) {
+  try { if (state !== 'staged') fs.rmSync(work, { recursive: true, force: true }) } catch {}
+  console.log(JSON.stringify({ state, reason: error ? error.code || error.message : '' }))
+  process.exit(error ? 3 : 0)
+}
+`
 
+/**
+ * Writes the uploaded saves and the settings with the active save next to the world and checks them. The world
+ * itself stays as it is. The result of this script and the next one is one line of JSON.
+ */
+export const stageScript = `${shared}
 function look(path, kind) {
   const found = fs.lstatSync(path, { throwIfNoEntry: false })
   if (found && !found[kind]()) throw Error('unexpected_file_type')
@@ -83,7 +94,6 @@ function select(raw, name) {
   return mark === 'feff' ? data.swap16() : data
 }
 
-let moved = false
 try {
   const like = look(saves, 'isDirectory') || look(world, 'isDirectory')
   const old = look(settings, 'isFile')
@@ -114,21 +124,26 @@ try {
   fs.writeFileSync(patched, select(fs.readFileSync(settings), list.active))
   own(patched, old, old.mode & 0o7777)
   sync(patched)
-  if (fs.existsSync(saves)) {
-    fs.renameSync(saves, previous)
-    moved = true
-  }
-  fs.renameSync(next, saves)
-  fs.renameSync(patched, settings)
 } catch (error) {
-  if (moved) {
-    if (!fs.existsSync(next)) fs.renameSync(saves, next)
-    fs.renameSync(previous, saves)
-  }
-  fs.rmSync(work, { recursive: true, force: true })
-  console.log(JSON.stringify({ state: 'unchanged', reason: error.code || error.message }))
-  process.exit(3)
+  finish('unchanged', error)
 }
-fs.rmSync(work, { recursive: true, force: true })
-console.log(JSON.stringify({ state: 'restored' }))
+finish('staged')
+`
+
+/** Puts the staged saves and settings in place with three renames and undoes them when one fails. */
+export const commitScript = `${shared}
+const done = []
+function move(from, to) {
+  fs.renameSync(from, to)
+  done.unshift([to, from])
+}
+try {
+  if (fs.existsSync(saves)) move(saves, previous)
+  move(next, saves)
+  move(patched, settings)
+} catch (error) {
+  for (const [from, to] of done) fs.renameSync(from, to)
+  finish('unchanged', error)
+}
+finish('restored')
 `

@@ -116,17 +116,22 @@ echo '== Interrupt a restore at different times'
 change
 state > "$tmp/other"
 stop
-for seconds in 1 3 5; do
-  astroctl restore "$server" --context "$context" --file "$file" --apply &
+# With job control a background command has its own process group, which gets the signal as from a terminal.
+set -m
+for seconds in 0.5 1.5 3 4.5; do
+  astroctl restore "$server" --context "$context" --file "$file" --apply > "$tmp/log" 2>&1 &
+  pid=$!
   sleep "$seconds"
-  kill -TERM $! 2>/dev/null || true
-  wait $! && echo 'finished' || echo "ended with $?"
+  kill -INT -- "-$pid" 2>/dev/null || true
+  if wait "$pid"; then echo 'It had finished.'; elif grep -q interrupted "$tmp/log"; then echo 'It was interrupted.'; else cat "$tmp/log"; fail 'the interruption is not reported'; fi
+  cat "$tmp/log"
   no_helper
   start
   state > "$tmp/now"
   cmp -s "$tmp/now" "$tmp/other" || diff "$tmp/first" "$tmp/now" || fail 'an interrupted restore left a mixed world'
   stop
 done
+set +m
 
 echo '== The game can use the restored files'
 astroctl restore "$server" --context "$context" --file "$file" --apply
