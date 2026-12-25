@@ -24,7 +24,13 @@ type Sample = {
   threads?: Counters
 }
 type Tick = { fps?: number; players?: number; qos?: string }
-type Latency = { gateway?: number; dns?: number; tunnel?: number; loss?: Record<string, number | undefined> }
+type Latency = {
+  gateway?: number
+  dns?: number
+  tunnel?: number
+  loss?: Record<string, number | undefined>
+  hops?: { gateway?: string; dns?: string; tunnel?: string }
+}
 function read(path: string) {
   try {
     return readFileSync(path, 'utf8').trim()
@@ -68,6 +74,9 @@ export function thread(raw: string) {
   const ticks = Number(values[11]) + Number(values[12])
   const start = Number(values[19])
   if (Number.isSafeInteger(ticks) && Number.isSafeInteger(start)) return { ticks, start }
+}
+export function nextHop(raw: string | undefined) {
+  return raw?.match(/ via ([0-9.]+) /)?.[1]
 }
 export function pingMax(raw: string) {
   const value = raw.match(/min\/avg\/max\/[a-z]+ = [\d.]+\/[\d.]+\/([\d.]+)\//)
@@ -161,9 +170,13 @@ export function summarize(a: Sample, b: Sample, seconds: number, tick: Tick, lat
   const pings = [latency.gateway, latency.dns]
   if ('tunnel' in latency) pings.push(latency.tunnel)
   const loss = latency.loss && { ...latency.loss }
-  // The Windows host of WSL 2 and some routers ignore ICMP. A reply from behind the gateway shows that it forwards.
-  if (loss?.gateway === 100 && (latency.dns !== undefined || latency.tunnel !== undefined))
-    loss.gateway = undefined
+  // The Windows host of WSL 2 and some routers ignore ICMP. A reply that was routed through the gateway shows that it
+  // forwards. A reply over another route, such as a VPN or the local network, does not.
+  const { gateway, ...others } = latency.hops ?? {}
+  const forwards = (['dns', 'tunnel'] as const).some(
+    (key) => gateway !== undefined && others[key] === gateway && latency[key] !== undefined,
+  )
+  if (loss?.gateway === 100 && forwards) loss.gateway = undefined
   return {
     tick: {
       state: state(
@@ -276,7 +289,12 @@ export async function diagnose(
   const before = collect(target, hz)
   if (!before.localGame) return report('not_local')
   const start = performance.now()
-  const gateway = (await run('ip', ['-4', 'route', 'show', 'default']))?.match(/via ([0-9.]+)/)?.[1]
+  const hop = async (host?: string) => host && nextHop(await run('ip', ['-4', 'route', 'get', host]))
+  const [gateway, dnsHop, tunnelHop] = await Promise.all([
+    run('ip', ['-4', 'route', 'show', 'default']).then(nextHop),
+    hop('1.1.1.1'),
+    hop(tunnel),
+  ])
   const ping = async (host?: string) =>
     pingStats(host && isIPv4(host) ? ((await run('ping', ['-n', '-c', '10', '-w', '11', host])) ?? '') : '')
   const [local, dns, remote] = await Promise.all([ping(gateway), ping('1.1.1.1'), ping(tunnel), delay(10000)])
@@ -298,6 +316,7 @@ export async function diagnose(
     dns: dns.max,
     ...(tunnel && { tunnel: remote.max }),
     loss: { gateway: local.loss, dns: dns.loss, ...(tunnel && { tunnel: remote.loss }) },
+    hops: { gateway, dns: dnsHop, tunnel: tunnelHop },
   })
   if (opts.profileFps && groups.tick.profile_fps === undefined && groups.tick.state === 'ok')
     groups.tick.state = 'partial'

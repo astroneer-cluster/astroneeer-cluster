@@ -1,5 +1,14 @@
 import { it, expect } from 'vitest'
-import { udpErrors, thread, summarize, pingMax, diagnose, discover, pingStats } from '../src/performance.js'
+import {
+  udpErrors,
+  thread,
+  summarize,
+  pingMax,
+  diagnose,
+  discover,
+  pingStats,
+  nextHop,
+} from '../src/performance.js'
 
 it('keeps a slot for pending agents and a missing relay, with no agent slot on Direct', () => {
   const game =
@@ -37,26 +46,46 @@ it('keeps latency and warns on partial ICMP replies', () => {
   ).toBe('warning')
 })
 
-it('does not count a gateway that ignores ICMP as loss when a target behind it replies', () => {
+it('does not count a gateway that ignores ICMP as loss when a target routed through it replies', () => {
   const external = (latency: Parameters<typeof summarize>[4]) =>
     summarize({ udp: {} }, { udp: {} }, 10, {}, latency).external
-  const silent = external({ dns: 15, loss: { gateway: 100, dns: 0 } })
+  const hops = { gateway: '192.0.2.1', dns: '192.0.2.1', tunnel: '192.0.2.1' }
+  const silent = external({ hops, dns: 15, loss: { gateway: 100, dns: 0 } })
   expect(silent.state).toBe('partial')
   expect(silent.max_ms.gateway).toBeUndefined()
   expect(silent.loss_percent).toEqual({ gateway: undefined, dns: 0 })
-  expect(external({ dns: undefined, tunnel: 40, loss: { gateway: 100, dns: 100, tunnel: 0 } })).toMatchObject(
-    {
-      state: 'warning',
-      loss_percent: { gateway: undefined, dns: 100 },
-    },
-  )
-  expect(external({ dns: 180, loss: { gateway: 100, dns: 0 } }).state).toBe('warning')
-  expect(external({ dns: 15, loss: { gateway: 100, dns: 20 } }).state).toBe('warning')
-  expect(external({ gateway: 2, dns: 15, loss: { gateway: 30, dns: 0 } }).state).toBe('warning')
-  expect(external({ loss: { gateway: 100, dns: 100 } })).toMatchObject({
-    state: 'warning',
-    loss_percent: { gateway: 100, dns: 100 },
-  })
+  expect(JSON.stringify(silent)).not.toContain('192.0.2.1')
+  const tunnel = external({ hops, tunnel: 40, loss: { gateway: 100, dns: 100, tunnel: 0 } })
+  expect(tunnel.state).toBe('warning')
+  expect(tunnel.loss_percent).toEqual({ gateway: undefined, dns: 100, tunnel: 0 })
+  expect(external({ hops, dns: 180, loss: { gateway: 100, dns: 0 } }).state).toBe('warning')
+  expect(external({ hops, dns: 15, loss: { gateway: 100, dns: 20 } }).state).toBe('warning')
+  expect(external({ hops, gateway: 2, dns: 15, loss: { gateway: 30, dns: 0 } }).state).toBe('warning')
+  const down = external({ hops, loss: { gateway: 100, dns: 100 } })
+  expect(down.state).toBe('warning')
+  expect(down.loss_percent).toEqual({ gateway: 100, dns: 100 })
+})
+it('keeps the loss of a gateway when the replies came over another route', () => {
+  const external = (latency: Parameters<typeof summarize>[4]) =>
+    summarize({ udp: {} }, { udp: {} }, 10, {}, latency).external
+  const loss = { gateway: 100, dns: 0, tunnel: 0 }
+  for (const hops of [
+    { gateway: '192.0.2.1', dns: '198.51.100.1' },
+    { gateway: '192.0.2.1' },
+    { dns: undefined },
+    undefined,
+  ]) {
+    const result = external({ hops, dns: 15, tunnel: 1, loss })
+    expect(result.state).toBe('warning')
+    expect(result.loss_percent).toEqual(loss)
+  }
+})
+it('reads the next hop of a route and none for a target on the same link', () => {
+  expect(nextHop('default via 192.0.2.1 dev eth0 proto kernel onlink \n')).toBe('192.0.2.1')
+  expect(nextHop('1.1.1.1 via 192.0.2.1 dev eth0 src 192.0.2.9 uid 0 \n    cache \n')).toBe('192.0.2.1')
+  expect(nextHop('192.0.2.7 dev eth0 src 192.0.2.9 uid 0 \n    cache \n')).toBeUndefined()
+  expect(nextHop('1.1.1.1 dev wg0 table 51820 src 10.0.0.2 uid 0 \n')).toBeUndefined()
+  expect(nextHop(undefined)).toBeUndefined()
 })
 it('reads named UDP columns and Linux thread CPU times with parentheses in the name', () => {
   expect(udpErrors('Udp: RcvbufErrors InErrors SndbufErrors NoPorts\nUdp: 3 5 1 999')).toEqual([5, 3, 1])
