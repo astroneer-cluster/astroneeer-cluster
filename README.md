@@ -6,16 +6,16 @@ Run ASTRONEER dedicated servers on K3s and manage them with the `astroctl` CLI.
 
 ## Install everything on Ubuntu or WSL 2
 
-One command installs K3s, astroctl, the Playit agent and one or two game servers on Ubuntu 24.04 (x86_64), either under WSL 2 or installed directly.
+One command installs K3s, astroctl, the Playit agent and as many game servers as you choose on Ubuntu 24.04 (x86_64), either under WSL 2 or installed directly.
 
-1. Create a [Playit](https://playit.gg) agent and one UDP tunnel per server with [these tunnel settings](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/ubuntu-setup.ko.md#2-playit-설정).
+1. Create a [Playit](https://playit.gg) agent and one UDP port per server, as one tunnel with several ports or as separate tunnels, with [these tunnel settings](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/ubuntu-setup.ko.md#2-playit-설정).
 2. In Ubuntu, run the installer as a regular user with `sudo` rights.
 
 ```sh
 curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh | bash
 ```
 
-The installer asks for the Playit key, server names and passwords. It installs required Ubuntu packages and Node.js, then shows a summary and waits for confirmation before it sets up K3s. If a step fails, fix the cause and run the same command again.
+The installer asks for the Playit key, the number of game servers, their management IDs, names and passwords. It installs required Ubuntu packages and Node.js, then shows a summary and waits for confirmation before it sets up K3s. If a step fails, fix the cause and run the same command again.
 
 It speaks English, Korean or Japanese and defaults to English. To choose one, set `ASTROCTL_LANG` to `en`, `ko` or `ja` for the `bash` after the pipe:
 
@@ -55,7 +55,7 @@ Help, results and error messages follow your language in English, Korean or Japa
 | Task | Command |
 | --- | --- |
 | Sign in to the management API | `astroctl auth login --url https://HOST --token-file FILE --ca FILE` |
-| List servers and check one | `astroctl list`, `astroctl status factory` |
+| List servers and check one (`factory` is the default ID) | `astroctl list`, `astroctl status factory` |
 | Start, save and stop a game | `astroctl start factory --wait`, `astroctl save factory --wait`, `astroctl stop factory --wait` |
 | Inspect a cluster | `astroctl cluster status --context NAME` |
 | Prepare deployment files | `astroctl cluster install` |
