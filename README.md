@@ -1,5 +1,14 @@
 # astroctl and Astroneer Cluster
 
+[![npm version](https://img.shields.io/npm/v/@mirolab/astroctl)](https://www.npmjs.com/package/@mirolab/astroctl)
+[![npm downloads](https://img.shields.io/npm/dm/@mirolab/astroctl)](https://www.npmjs.com/package/@mirolab/astroctl)
+[![Node.js](https://img.shields.io/node/v/@mirolab/astroctl)](https://nodejs.org/)
+[![CLI checks](https://github.com/astroneer-cluster/astroneeer-cluster/actions/workflows/cli.yml/badge.svg?branch=main)](https://github.com/astroneer-cluster/astroneeer-cluster/actions/workflows/cli.yml)
+[![K3s contracts](https://github.com/astroneer-cluster/astroneeer-cluster/actions/workflows/k3s.yml/badge.svg?branch=main)](https://github.com/astroneer-cluster/astroneeer-cluster/actions/workflows/k3s.yml)
+[![GitHub issues](https://img.shields.io/github/issues/astroneer-cluster/astroneeer-cluster)](https://github.com/astroneer-cluster/astroneeer-cluster/issues)
+[![License](https://img.shields.io/github/license/astroneer-cluster/astroneeer-cluster)](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/LICENSE)
+[![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ea4aaa?logo=githubsponsors)](https://github.com/sponsors/smallmiro)
+
 Run ASTRONEER dedicated servers on K3s and manage them with the `astroctl` CLI.
 
 **Project home:** [https://github.com/astroneer-cluster](https://github.com/astroneer-cluster) has the network setup guide, architecture and all service repositories.
