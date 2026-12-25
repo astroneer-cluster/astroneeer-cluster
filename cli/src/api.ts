@@ -101,7 +101,7 @@ class Management {
         what,
       )
     } catch (e) {
-      throw Error(`${(e as Error).message} · ${retryHint ?? messages.api.retryKey(key)}`)
+      throw Error(`${(e as Error).message} · ${retryHint ?? messages.api.retryKey(key)}`, { cause: e })
     }
     if (!opts.wait) return receipt
     try {

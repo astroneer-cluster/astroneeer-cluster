@@ -757,6 +757,54 @@ describe('restoring a world', () => {
     expect(keys[0]).toBe(keys[1])
   })
 
+  /** An answer of the router, as the API client reports it. */
+  const refused = (code: number) => Error(`HTTP ${code}`, { cause: { code } })
+
+  it('waits for a stop that was accepted although every answer got lost', async () => {
+    const l = lab(1)
+    const submit = l.api.submit.getMockImplementation()!
+    let left = 40
+    l.api.submit.mockImplementation(async (...args) => {
+      if (args[1] === 'start' && left--) throw refused(409)
+      const receipt = await submit(...args)
+      if (args[1] === 'stop') throw Error('connection lost')
+      return receipt
+    })
+    await expect(restore(l, archive())).rejects.toThrow(/connection lost.*not changed.*is starting again/)
+    expect(l.replicas).toBe(1)
+    expect(l.notes.filter((note) => /Waiting until factory/.test(note))).toHaveLength(1)
+  })
+
+  it('sends no start after a stop that was refused', async () => {
+    const l = lab(1)
+    l.api.submit.mockImplementation(async (...args) => {
+      l.events.push(args[1])
+      throw refused(403)
+    })
+    await expect(restore(l, archive())).rejects.toThrow(/HTTP 403.*not changed.*factory is running/)
+    expect(l.events).not.toContain('start')
+  })
+
+  it('does not wait for a server that has stopped already', async () => {
+    const l = lab(1)
+    l.intercept = (step) => (step === 'pack' ? { code: 1, stdout: 'broken' } : undefined)
+    await expect(restore(l, archive())).rejects.toThrow(/not changed.*is starting again/)
+    expect(l.notes.join()).not.toMatch(/Waiting until/)
+  })
+
+  it('sends no further stop after Ctrl+C', async () => {
+    const l = lab(1)
+    l.broken = { stop: 1 }
+    let first = true
+    l.ports.pause = async () => {
+      if (first) process.emit('SIGINT', 'SIGINT')
+      first = false
+    }
+    await expect(restore(l, archive())).rejects.toThrow(/interrupted.*not changed/)
+    expect(l.events.filter((event) => event === 'stop')).toHaveLength(1)
+    expect(l.replicas).toBe(1)
+  })
+
   it('does not call a server running that failed to start', async () => {
     const l = lab(1)
     const operation = l.api.operation

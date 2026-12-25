@@ -120,6 +120,14 @@ it('enforces server, operation and idempotency key boundaries before requests', 
   await expect(api.submit('factory', 'start', { key: 'bad key' })).rejects.toThrow()
   expect(requests).toEqual([])
 })
+it('keeps the status of a refused request, so that a caller can tell it from a lost answer', async () => {
+  replies = [[409, {}]]
+  const error = await connect(home)
+    .submit('factory', 'start', {})
+    .catch((e) => e)
+  expect(error.message).toMatch(/^HTTP 409 .*retry key/)
+  expect(error.cause).toMatchObject({ code: 409 })
+})
 it('polls a single stop operation and starts only after confirmed success', async () => {
   replies = [
     [202, receipt],
