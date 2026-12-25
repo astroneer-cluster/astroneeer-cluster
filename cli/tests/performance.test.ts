@@ -49,7 +49,8 @@ it('keeps latency and warns on partial ICMP replies', () => {
 it('does not count a gateway that ignores ICMP as loss when a target routed through it replies', () => {
   const external = (latency: Parameters<typeof summarize>[4]) =>
     summarize({ udp: {} }, { udp: {} }, 10, {}, latency).external
-  const hops = { gateway: '192.0.2.1', dns: '192.0.2.1', tunnel: '192.0.2.1' }
+  const next = '192.0.2.1 dev eth0'
+  const hops = { gateway: next, dns: next, tunnel: next }
   const silent = external({ hops, dns: 15, loss: { gateway: 100, dns: 0 } })
   expect(silent.state).toBe('partial')
   expect(silent.max_ms.gateway).toBeUndefined()
@@ -70,8 +71,9 @@ it('keeps the loss of a gateway when the replies came over another route', () =>
     summarize({ udp: {} }, { udp: {} }, 10, {}, latency).external
   const loss = { gateway: 100, dns: 0, tunnel: 0 }
   for (const hops of [
-    { gateway: '192.0.2.1', dns: '198.51.100.1' },
-    { gateway: '192.0.2.1' },
+    { gateway: '192.0.2.1 dev eth0', dns: '198.51.100.1 dev eth0' },
+    { gateway: '192.0.2.1 dev eth0', dns: '192.0.2.1 dev tun0' },
+    { gateway: '192.0.2.1 dev eth0' },
     { dns: undefined },
     undefined,
   ]) {
@@ -81,8 +83,10 @@ it('keeps the loss of a gateway when the replies came over another route', () =>
   }
 })
 it('reads the next hop of a route and none for a target on the same link', () => {
-  expect(nextHop('default via 192.0.2.1 dev eth0 proto kernel onlink \n')).toBe('192.0.2.1')
-  expect(nextHop('1.1.1.1 via 192.0.2.1 dev eth0 src 192.0.2.9 uid 0 \n    cache \n')).toBe('192.0.2.1')
+  expect(nextHop('default via 192.0.2.1 dev eth0 proto kernel onlink \n')).toBe('192.0.2.1 dev eth0')
+  expect(nextHop('1.1.1.1 via 192.0.2.1 dev eth0 src 192.0.2.9 uid 0 \n    cache \n')).toBe(
+    '192.0.2.1 dev eth0',
+  )
   expect(nextHop('192.0.2.7 dev eth0 src 192.0.2.9 uid 0 \n    cache \n')).toBeUndefined()
   expect(nextHop('1.1.1.1 dev wg0 table 51820 src 10.0.0.2 uid 0 \n')).toBeUndefined()
   expect(nextHop(undefined)).toBeUndefined()

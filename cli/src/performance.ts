@@ -76,7 +76,7 @@ export function thread(raw: string) {
   if (Number.isSafeInteger(ticks) && Number.isSafeInteger(start)) return { ticks, start }
 }
 export function nextHop(raw: string | undefined) {
-  return raw?.match(/ via ([0-9.]+) /)?.[1]
+  return raw?.match(/ via ([0-9.]+ dev \S+)/)?.[1]
 }
 export function pingMax(raw: string) {
   const value = raw.match(/min\/avg\/max\/[a-z]+ = [\d.]+\/[\d.]+\/([\d.]+)\//)
@@ -297,7 +297,12 @@ export async function diagnose(
   ])
   const ping = async (host?: string) =>
     pingStats(host && isIPv4(host) ? ((await run('ping', ['-n', '-c', '10', '-w', '11', host])) ?? '') : '')
-  const [local, dns, remote] = await Promise.all([ping(gateway), ping('1.1.1.1'), ping(tunnel), delay(10000)])
+  const [local, dns, remote] = await Promise.all([
+    ping(gateway?.split(' ')[0]),
+    ping('1.1.1.1'),
+    ping(tunnel),
+    delay(10000),
+  ])
   const after = collect(target, hz)
   if (!after.localGame) return report('not_local')
   const elapsed = (performance.now() - start) / 1000
