@@ -28,6 +28,8 @@ Read the exit code, states and fields, because sentences change with the languag
 | `world.online_players`, `world.max_players` | Players now and the limit. |
 | `average_fps` | Low without players, which is normal. It matters only while somebody plays. |
 
+Right after a start the state can already be `ready` while `world.name` is empty and the numbers make no sense. Look again after a minute. When the game never gets a world name and its container restarts again and again, read its log with `--previous`.
+
 `date` in `saves` is in UTC. The game saves every 15 minutes by default, so an older date on a running server deserves a look.
 
 ## When the status cannot be read
@@ -36,6 +38,7 @@ Read the exit code, states and fields, because sentences change with the languag
 | --- | --- |
 | HTTP 503 | `kubectl --context CONTEXT -n astro-servers get statefulset,pod`. `0/0` is a stopped server, `0/1` one that starts or fails. |
 | HTTP 401 or 403 | `astroctl auth status` shows the permissions of the token. |
+| HTTP 409 | Another operation still runs, or the server is not ready yet. |
 | HTTP 404 | Compare the ID with `astroctl list`. |
 | Connection failed | `kubectl --context CONTEXT -n astro-router get pods`, then the service of K3s. |
 
