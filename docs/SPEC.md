@@ -122,7 +122,24 @@ For [cluster #49](https://github.com/astroneer-cluster/astroneeer-cluster/issues
 
 Pin both `configure-game` and `game` to `ghcr.io/astroneer-cluster/astroneer-game-server@sha256:<digest>` using the same verified digest for both worlds. After storage initialization, run `/usr/local/bin/astro-game-launcher configure --config-dir /saved/Config/WindowsServer --public-ip IPv4 --public-port PORT --initialize-rcon`. Initialize private RCON on port 1234 and preserve existing credentials. The image runs `astro-game-launcher serve` as PID 1 and handles SIGTERM within 120 seconds. Omit the upstream launcher hook, mount and ConfigMap from the candidate.
 
+The installer uses the same image for new servers in a different way. See [game image of installed servers](#game-image-of-installed-servers).
+
 Rendering performs no deployment. The Rust renderer leaves source profiles and existing Direct and Playit registrations unchanged. Before cutover, verify the [shutdown and recovery checks](#graceful-k3s-game-termination), fresh checker readiness, external Steam joins and rollback on disposable storage. Dynamic provisioning requires separate approved template and admission revisions.
+
+### Game image of installed servers
+
+The [Ubuntu installer](ubuntu-setup.ko.md) gives new servers `ghcr.io/astroneer-cluster/astroneer-game-server` pinned by digest. A server that already exists keeps its image when the installer runs again, whether the game is stopped or running. For a server with the earlier image `ghcr.io/birdhimself/astroneer-server`, the installer prints the command that replaces it.
+
+One Pod template starts both images, so that replacing the image and going back need no other change. The start command copies `launcher.toml` and then runs `/usr/local/bin/astro-game-launcher serve` when the image has this launcher, otherwise the `/entrypoint.sh` of the earlier image. The world, the settings, the `configure-game` init container, the checker, the ports and the PVC are the same for both. The `preStop` hook stays. In our image it finds no Python launcher and returns without a signal, and the launcher as PID 1 handles the SIGTERM that follows within the grace period of 120 seconds. Remove the hook and the earlier entrypoint only when no supported server uses the earlier image.
+
+`astroctl cluster upgrade SERVER --image NAME@sha256:DIGEST` replaces the image of one stopped static server in either direction. When the image changes, it also gives a server of an earlier installer the start command above in the same conditional patch, and the preview shows the new command. It changes no replica count, PVC or other setting. A start command that it does not know stays as it is.
+
+Accept a replacement when, on a disposable installation that began with the earlier release:
+
+- the world, the server name, the password and the owner are the same after the replacement, after a restart of the new Pod and after the way back,
+- the checker reports `ready` and an FPS value, a client outside the network gets a reply over UDP, and a player joins from Steam before and after the replacement,
+- a stop ends the game with exit code 0 inside the grace period, and the last save is there after the next start,
+- another run of the installer keeps the chosen image.
 
 ## Dynamic Server Provisioning
 

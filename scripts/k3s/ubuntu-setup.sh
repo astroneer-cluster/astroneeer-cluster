@@ -39,6 +39,10 @@ ROUTER_IMAGE=ghcr.io/astroneer-cluster/astro-router
 ROUTER_DIGEST=sha256:de774d1b33ee499a73a13c1090241739e4d1c46d26239face4cb1886627d9046
 CHECKER_IMAGE=ghcr.io/astroneer-cluster/astro-checker
 CHECKER_DIGEST=sha256:7cc15aaa3ac55abbb5d7c5e28b334373b739736a95ce8e1dac33da9c0bf7febc
+GAME_IMAGE=ghcr.io/astroneer-cluster/astroneer-game-server
+GAME_DIGEST=sha256:6b148b5ba838d0c57c3ab7271c7a13bf2c32765582de23b67582b4abec56ed1e
+# Installers before 0.10.0 used this game image. A server keeps it until its owner changes it.
+OLD_GAME_IMAGE=ghcr.io/birdhimself/astroneer-server
 NODE_IMAGE=docker.io/library/node@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
 PLAYIT_IMAGE=ghcr.io/playit-cloud/playit-agent@sha256:aa410c5bc0df8228d32c41adcd20572e9702ba08fcabf55b40aeafac5c1d0958
 
@@ -191,6 +195,7 @@ messages_en() {
     [node2_missing]='This cluster has a second node. Enter NODE2_DISTRO and PLAYIT_KEY_2.'
     [server_moved]='The address of the running {1} server differs from its tunnel ({2}). Stop it with astroctl stop {1} --wait and run this again.'
     [deploy]='Deploying'
+    [old_game]='{1} keeps the earlier game image. To replace it and keep the world, back up and stop the server, then run: {2}'
     [running_kept]='Running game servers ({1}) are left as they are. Players may be disconnected for a moment.'
     [games_changed]='The state of the game servers changed during the check. Run this again.'
     [login]='Signing in to the management API'
@@ -353,6 +358,7 @@ messages_ko() {
     [node2_missing]='노드 2가 연결된 클러스터입니다. NODE2_DISTRO와 PLAYIT_KEY_2를 입력하세요.'
     [server_moved]='실행 중인 {1} 서버의 주소가 터널({2})과 다릅니다. astroctl stop {1} --wait 로 중지한 뒤 다시 실행하세요.'
     [deploy]='배포'
+    [old_game]='{1}: 이전 게임 이미지를 그대로 씁니다. 월드를 유지하면서 교체하려면 백업하고 서버를 중지한 뒤 실행하세요: {2}'
     [running_kept]='실행 중인 게임 서버({1})는 그대로 둡니다. 접속이 잠시 끊길 수 있습니다.'
     [games_changed]='확인하는 동안 게임 서버 상태가 바뀌었습니다. 다시 실행하세요.'
     [login]='관리 API 로그인'
@@ -515,6 +521,7 @@ messages_ja() {
     [node2_missing]='このクラスターにはノード 2 が接続されています。NODE2_DISTRO と PLAYIT_KEY_2 を入力してください。'
     [server_moved]='実行中の {1} サーバーのアドレスがトンネル ({2}) と異なります。astroctl stop {1} --wait で停止してから、もう一度実行してください。'
     [deploy]='デプロイ'
+    [old_game]='{1}: 以前のゲームイメージをそのまま使います。ワールドを残して交換するには、バックアップしてサーバーを停止してから実行してください: {2}'
     [running_kept]='実行中のゲームサーバー ({1}) はそのままにします。接続が一時的に切れることがあります。'
     [games_changed]='確認中にゲームサーバーの状態が変わりました。もう一度実行してください。'
     [login]='管理 API へのログイン'
@@ -1256,6 +1263,7 @@ images:
   - {name: astro-api, newName: $API_IMAGE, digest: "$API_DIGEST"}
   - {name: astro-router, newName: $ROUTER_IMAGE, digest: "$ROUTER_DIGEST"}
   - {name: astro-checker, newName: $CHECKER_IMAGE, digest: "$CHECKER_DIGEST"}
+  - {name: $OLD_GAME_IMAGE, newName: $GAME_IMAGE, digest: "$GAME_DIGEST"}
 EOF
     if [ -n "$3" ]; then echo 'replicas: [{name: astro-router-relay, count: 2}]'; fi
     cat <<'EOF'
@@ -1267,6 +1275,17 @@ patches:
       - op: replace
         path: /spec/template/spec/initContainers/1/command/2
         value: cp -f "$(command -v deno)" /hook/deno && chmod 0555 /hook/deno
+  # A site staged by astroctl only starts the earlier game image. astroctl cluster upgrade writes the same command.
+  - target: {kind: StatefulSet, name: factory, namespace: astro-servers}
+    patch: |-
+      - {op: test, path: /spec/template/spec/containers/0/name, value: game}
+      - op: replace
+        path: /spec/template/spec/containers/0/args
+        value:
+          - |
+            cp /config/launcher.toml /astrotux/launcher.toml
+            if [ -x /usr/local/bin/astro-game-launcher ]; then exec /usr/local/bin/astro-game-launcher serve; fi
+            exec /entrypoint.sh
 EOF
     if [ -n "$3" ]; then
       cat <<EOF
@@ -1606,6 +1625,12 @@ deploy() {
   grep -v unchanged "$WORK/apply.log" || true
   for s in astro-api astro-router-control astro-router-relay playit-agent ${NODE2_NAME:+playit-agent-2}; do
     k -n astro-router rollout status "deploy/$s" --timeout=300s
+  done
+  for s in $images; do
+    if [[ $s == *"=$OLD_GAME_IMAGE@"* ]]; then
+      s=${s%%=*}
+      note old_game "$s" "astroctl cluster upgrade $s --context $CTX --image $GAME_IMAGE@$GAME_DIGEST --apply"
+    fi
   done
 }
 

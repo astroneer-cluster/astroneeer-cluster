@@ -77,7 +77,7 @@ astroctl playit status --context "$CTX"
 astroctl playit setup --context "$CTX" --secret-file /secure/playit
 ```
 
-bootstrap은 기본 정적 registry.json을 기준으로 기존 상태를 유지하면서 누락된 상태만 생성합니다. 변경은 `--apply`가 필요합니다. 등록이 다르면 사이트 레지스트리와 일치시키세요. upgrade는 정적 게임 한 대를 중지하고 백업한 뒤 호환되는 동일 런타임의 다이제스트 고정 이미지를 지정합니다. Pod 템플릿 마이그레이션은 별도 절차가 필요합니다. 이전 이미지도 기록하세요. Playit 상태 확인은 해당 Secret 존재 여부만 봅니다. 키는 개인 파일에 16진수로 보관하세요. setup은 새 Secret만 생성합니다.
+bootstrap은 기본 정적 registry.json을 기준으로 기존 상태를 유지하면서 누락된 상태만 생성합니다. 변경은 `--apply`가 필요합니다. 등록이 다르면 사이트 레지스트리와 일치시키세요. upgrade는 백업하고 중지한 정적 게임 한 대에 다이제스트로 고정한 이미지를 지정합니다. 설치 스크립트로 만든 서버는 이전 이미지(`birdhimself/astroneer-server`)와 새 이미지(`astroneer-cluster/astroneer-game-server`) 사이를 오갈 수 있습니다. 필요하면 시작 명령도 두 이미지를 모두 켤 수 있게 함께 바꾸고, 미리보기의 `args`에 표시합니다. 되돌릴 때 쓰도록 미리보기의 `previous`를 기록하세요. [교체 순서](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/ubuntu-setup.ko.md#게임-이미지-교체) Playit 상태 확인은 해당 Secret 존재 여부만 봅니다. 키는 개인 파일에 16진수로 보관하세요. setup은 새 Secret만 생성합니다.
 
 게임 노드에서 `doctor --performance`를 실행하면 10초 동안 서버 틱, 내부 경로, 외부 지연과 발열을 점검합니다. 게이트웨이와 1.1.1.1에 ping을 보내며 `--tunnel IPv4`로 터널 주소를 추가할 수 있습니다. 선택한 게임 컨테이너가 로컬 노드에서 확인되어야 측정하며, 확인하지 못하면 종료 코드가 1입니다. 관리 API 프로필과 K3s 컨텍스트가 같은 사이트인지 확인한 뒤 `--profile-fps`를 추가하면 FPS도 표시합니다. `--json status factory`의 `fps_history`는 접속자가 있는 표본의 최근 한 시간 통계입니다.
 
