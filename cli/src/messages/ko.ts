@@ -173,6 +173,7 @@ export const ko: Messages = {
     isStopped: (server) => `${server} 서버는 중지되어 있습니다. 시작하려면 astroctl start ${server} --wait`,
     isRunning: (server) => `${server} 서버는 실행 중입니다.`,
     look: (context) => `서버 상태를 확인하려면 astroctl cluster status --context ${context}`,
+    retrying: (server) => `${server} 서버를 다시 시작하려고 시도하는 중`,
     waiting: (server) => `${server} 서버가 완전히 중지되면 다시 시작합니다`,
     notStopped: (server, reason) => `${server} 서버를 중지하지 못했습니다 (${reason}).`,
     notStarted: (server, reason) => `${server} 서버를 시작하지 못했습니다 (${reason}).`,

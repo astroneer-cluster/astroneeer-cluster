@@ -102,6 +102,12 @@ async function ended(
   return { state: 'unknown', reason: 'timeout' }
 }
 
+/** The status of an answer that means that the request was not accepted, or 0 when nobody knows. */
+function refusal(error: unknown) {
+  const status = ((error as Error).cause as { status?: unknown } | undefined)?.status
+  return [401, 403, 404, 409].find((known) => known === status) ?? 0
+}
+
 /** Stops and starts a server and tells what it does, also after a request whose answer got lost. */
 function lifecycle(
   kube: ReturnType<typeof cluster>,
@@ -111,7 +117,7 @@ function lifecycle(
   { note, signal }: Tools,
   pause: Pause,
 ) {
-  let stopping: 'no' | 'requested' | 'accepted' = 'no'
+  let stopping: 'no' | 'refused' | 'unknown' | 'accepted' = 'no'
   let starting: 'no' | 'accepted' | 'failed' | 'done' = 'no'
   const look = messages.world.look(quoted(options.context))
   const state = () =>
@@ -129,27 +135,41 @@ function lifecycle(
     return found === 'running' ? messages.world.isRunning(server) : look
   }
 
-  /** Asks every two seconds. The key makes sure that a request whose answer got lost counts once. */
-  async function request(what: 'start' | 'stop', attempts: number) {
+  /**
+   * Asks every two seconds. The key makes sure that a request whose answer got lost counts once. To bring the server
+   * back, it goes on after Ctrl+C and as long as the router refuses the start because the stop is still going on.
+   */
+  async function request(what: 'start' | 'stop', back = false) {
     const key = randomUUID()
-    for (let left = attempts; ; left--)
+    let busy = 90
+    let told = ''
+    for (let left = back && stopping === 'accepted' ? busy : 5; ; await pause(2000)) {
+      if (what === 'stop') check(signal)
       try {
         const hint = `astroctl ${what} ${server} --wait`
         const receipt = await api().submit(server, what, { key }, undefined, hint)
         if (what === 'start') starting = 'accepted'
         return receipt
       } catch (error) {
-        if (left <= 1 || (what === 'stop' && signal.aborted)) throw error
-        await pause(2000)
+        const status = refusal(error)
+        if (what === 'stop' && !status) stopping = 'unknown'
+        const text =
+          back && (status === 409 ? messages.world.waiting(server) : messages.world.retrying(server))
+        if (text && text !== told) note(text)
+        told = text || told
+        if (back && status === 409) busy--
+        else left--
+        if (!left || !busy) throw error
       }
+    }
   }
 
   return {
     standing,
 
     async stop() {
-      stopping = 'requested'
-      const receipt = await request('stop', 5)
+      stopping = 'refused'
+      const receipt = await request('stop')
       stopping = 'accepted'
       const last = await ended(api(), server, receipt, 600, signal, pause)
       if (last.state !== 'succeeded') throw Error(messages.world.notStopped(server, last.reason))
@@ -161,7 +181,7 @@ function lifecycle(
     },
 
     async start() {
-      const last = await ended(api(), server, await request('start', 5), startLimit, signal, pause)
+      const last = await ended(api(), server, await request('start'), startLimit, signal, pause)
       starting = last.state === 'succeeded' ? 'done' : 'failed'
       if (starting === 'failed') throw Error(messages.world.notStarted(server, last.reason))
     },
@@ -169,12 +189,12 @@ function lifecycle(
     /** Brings a server back that this command stopped, and says what became of it. */
     async startAgain() {
       if (stopping === 'no') return ''
-      // The router refuses a start while the stop is going on. A stop without an answer may still have been accepted.
-      if (stopping === 'accepted') note(messages.world.waiting(server))
+      const unsure = async () => [...new Set([await standing(), look])].join(' ')
+      if (stopping === 'refused') return unsure()
       try {
-        await request('start', stopping === 'accepted' ? 90 : 5)
+        await request('start', true)
       } catch {
-        return stopping === 'accepted' ? standing() : [...new Set([await standing(), look])].join(' ')
+        return stopping === 'accepted' ? standing() : unsure()
       }
       return standing()
     },

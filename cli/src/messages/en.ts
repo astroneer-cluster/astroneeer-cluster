@@ -179,6 +179,7 @@ export const en = {
     isStopped: (server: string) => `${server} is stopped. Start it with astroctl start ${server} --wait`,
     isRunning: (server: string) => `${server} is running.`,
     look: (context: string) => `Check the server with astroctl cluster status --context ${context}`,
+    retrying: (server: string) => `Trying to start ${server} again`,
     waiting: (server: string) => `Waiting until ${server} has stopped, to start it again`,
     notStopped: (server: string, reason: string) => `${server} did not stop (${reason}).`,
     notStarted: (server: string, reason: string) => `${server} did not start (${reason}).`,

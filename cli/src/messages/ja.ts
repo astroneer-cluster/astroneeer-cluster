@@ -177,6 +177,7 @@ export const ja: Messages = {
     isStopped: (server) => `${server} は停止しています。起動するには astroctl start ${server} --wait`,
     isRunning: (server) => `${server} は実行中です。`,
     look: (context) => `サーバーの状態を確認するには astroctl cluster status --context ${context}`,
+    retrying: (server) => `${server} の再起動を試みています`,
     waiting: (server) => `${server} が停止し終わるのを待って再び起動します`,
     notStopped: (server, reason) => `${server} を停止できませんでした (${reason})。`,
     notStarted: (server, reason) => `${server} を起動できませんでした (${reason})。`,
