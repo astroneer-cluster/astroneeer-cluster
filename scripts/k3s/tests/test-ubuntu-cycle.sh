@@ -10,21 +10,26 @@ tmp=$(mktemp -d)
 fail() { echo "FAIL: $*" >&2; exit 1; }
 k() { sudo k3s kubectl --cache-dir=/run/k3s/kubectl "$@"; }
 
+echo '== Programs that listen'
+sudo ss -lntp
+# Some virtual machines of GitHub send their own traffic through this port. K3s would take it over, so the installer refuses.
+if sudo ss -lntpH 'sport = :443' | grep -q outbound-proxy; then
+  echo '::warning title=Install and uninstall cycle skipped::The network proxy of this virtual machine uses port 443. Run the job again to get another one.'
+  exit 0
+fi
+
 echo '== An Ubuntu without the Node.js and network files of the runner image'
 sudo rm -rf /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/lib/node_modules /usr/local/include/node /usr/local/share/doc/node /usr/local/share/man/man1/node.1 /root/.npm /var/lib/cni
 hash -r
 # Names of everything where the installation writes, and the content of the files that it only edits.
 snapshot() {
   sudo find /etc /opt /root /usr/local /var/lib /var/log -xdev \
-    \( -path /var/lib/apt -o -path /var/lib/dpkg -o -path /var/lib/docker -o -path /var/lib/containerd -o -path /var/log/journal \) -prune -o -print
+    \( -path /var/lib/apt -o -path /var/lib/dpkg -o -path /var/lib/docker -o -path /var/lib/containerd -o -path /var/lib/waagent -o -path /var/log/journal \) -prune -o -print
   find "$HOME" -maxdepth 2 -not -path "$HOME/work*" -not -path "$HOME/actions-runner*" -not -path "$HOME/runners*"
   sudo find /etc/hosts /etc/fstab /etc/sysctl.conf /etc/systemd/system "$HOME/.bashrc" "$HOME/.profile" -type f -exec sha256sum {} +
   ls /sys/class/net
 }
 snapshot | sort > "$tmp/before"
-
-echo '== Programs that listen'
-sudo ss -lntp
 
 echo '== Install'
 (
