@@ -20,8 +20,8 @@ out=$(bash $script --nope 2>&1) && fail 'an unknown option was accepted'
 [[ $out == *': --nope' ]] || fail 'the unknown option is not named'
 node scripts/k3s/tests/script-messages.mjs $script || fail 'messages differ between languages'
 # Both downloads have to work alone, so they repeat these functions.
-for name in choose_language msg say show note stop die; do
-  [ "$(source scripts/k3s/ubuntu-setup.sh; declare -f $name)" = "$(source scripts/k3s/ubuntu-uninstall.sh; declare -f $name)" ] || fail "$name differs from the installer"
+for helper in choose_language msg say show note stop die; do
+  [ "$(source scripts/k3s/ubuntu-setup.sh; declare -f $helper)" = "$(source scripts/k3s/ubuntu-uninstall.sh; declare -f $helper)" ] || fail "$helper differs from the installer"
 done
 
 # A computer with a running game, a stopped one and the files of the installer.
@@ -98,7 +98,7 @@ sudo tar -cz
 sudo tar --compare
 clean_up sudo bash -s'
 [ "$(cat "$tmp/log")" = "$want" ] || fail "wrong order: $(cat "$tmp/log")"
-[ "$(ls -A "$tmp/home" "$tmp/home/.astroneer" | xargs)" = "$tmp/home: .astroneer .bashrc $tmp/home/.astroneer: backup" ] || fail "left in the home folder: $(ls -A "$tmp/home")"
+[ "$(cd "$tmp/home" && find . -mindepth 1 -maxdepth 2 | LC_ALL=C sort | tr '\n' ' ')" = './.astroneer ./.astroneer/backup ./.bashrc ' ] || fail "left in the home folder: $(ls -A "$tmp/home")"
 [ "$(cat "$tmp/home/.bashrc")" = 'alias a=b' ] || fail '.bashrc is wrong'
 file=$(find "$tmp/home/.astroneer/backup" -name 'worlds-*.tar.gz')
 [ "$(tar -xzOf "$file" pvc-1_astro-servers_saved-base-0/world/a.savegame)" = new ] || fail 'the backup is older than the last save'
