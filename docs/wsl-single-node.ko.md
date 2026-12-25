@@ -520,7 +520,7 @@ astroctl 0.7.0부터 Steam 프로필의 URL이나 17자리 번호로 관리자�
 astroctl admin factory https://steamcommunity.com/profiles/<번호> --context astro-wsl --apply
 ```
 
-등록한 사람이 다음에 접속하면 게임 메뉴에 **Server Admin**이 나타납니다. 검증 환경에서는 재시작을 포함해 2분이 걸렸습니다.
+등록한 사람이 접속한 뒤 게임 메뉴에 **Server Admin**이 보이는지 확인하세요. 검증 환경에서는 재시작을 포함해 2분이 걸렸습니다.
 
 ## 13. 저장, 백업, 재시작
 

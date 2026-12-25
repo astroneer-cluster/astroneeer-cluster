@@ -134,7 +134,7 @@ astroctl status factory
 
 ## 월드 백업과 복원
 
-이 절과 다음 절의 명령은 astroctl 0.7.0부터 사용할 수 있습니다. API 로그인과 별도로 `kubectl`과 월드에 접근할 수 있는 Kubernetes 컨텍스트가 필요하므로 클러스터 관리자가 실행합니다.
+이 절과 다음 절의 명령은 astroctl 0.7.0부터 사용할 수 있습니다. `kubectl`과 월드에 접근할 수 있는 Kubernetes 컨텍스트가 필요하므로 클러스터 관리자가 실행합니다. 실행 중인 서버에는 `operate` 권한이 있는 API 로그인도 필요합니다. 중지된 서버에는 로그인이 필요하지 않습니다.
 
 ```sh
 astroctl backup factory --context "$CTX"
@@ -142,7 +142,7 @@ astroctl restore factory --context "$CTX" --file ~/.astroneer/backup/<파일 이
 astroctl restore factory --context "$CTX" --file ~/.astroneer/backup/<파일 이름> --apply
 ```
 
-`backup`은 게임을 멈추지 않고 월드를 `~/.astroneer/backup`에 `tar.gz` 파일 하나로 저장합니다. `restore`는 `--apply`가 없으면 복원할 내용만 보여 줍니다. 복원할 때는 서버를 중지하고 현재 월드를 먼저 백업한 뒤 다시 시작합니다. 접속자가 있으면 실행하지 않습니다. 백업 파일에는 서버 비밀번호가 들어 있으니 접근 권한을 제한하고 클러스터 밖에도 보관하세요. [백업과 복원의 자세한 동작](../cli/docs/guide.ko.md#백업과-복원)
+`backup`은 게임을 멈추지 않고 월드를 `~/.astroneer/backup`에 `tar.gz` 파일 하나로 저장합니다. `restore`는 `--apply`가 없으면 복원할 내용만 보여 줍니다. `--apply`를 추가하면 실행 중인 서버를 중지하고 현재 월드를 백업한 뒤, 저장된 게임을 교체하고 서버를 다시 시작합니다. 중지된 서버는 중지된 상태로 둡니다. 접속자가 있으면 실행하지 않습니다. 백업 파일에는 서버 비밀번호가 들어 있으니 접근 권한을 제한하고 클러스터 밖에도 보관하세요. [백업과 복원의 자세한 동작](../cli/docs/guide.ko.md#백업과-복원)
 
 ## 서버 관리자 등록
 
@@ -151,7 +151,7 @@ astroctl admin factory https://steamcommunity.com/profiles/<번호> --context "$
 astroctl admin factory https://steamcommunity.com/profiles/<번호> --context "$CTX" --apply
 ```
 
-Steam 프로필의 URL이나 17자리 번호로 게임의 관리자를 등록합니다. 서버를 다시 시작하므로 접속자가 없을 때 실행하세요. 등록한 사람이 다음에 접속하면 **Server Admin** 메뉴가 나타납니다. 해제하려면 `--remove --apply`를 추가합니다. 게임의 관리자 등급은 API 토큰의 `view`, `operate` 권한과 관계가 없습니다. [관리자 등록의 자세한 동작](../cli/docs/guide.ko.md#서버-관리자-등록)
+Steam 프로필의 URL이나 17자리 번호로 게임의 관리자를 등록합니다. 서버를 다시 시작하므로 접속자가 없을 때 실행하세요. 등록한 사람이 접속한 뒤 게임 메뉴에 **Server Admin**이 보이는지 확인하세요. 해제하려면 `--remove --apply`를 추가합니다. 게임의 관리자가 되어도 API 토큰의 권한은 바뀌지 않습니다. [관리자 등록의 자세한 동작](../cli/docs/guide.ko.md#서버-관리자-등록)
 
 ## 포트와 네트워크 경로
 
