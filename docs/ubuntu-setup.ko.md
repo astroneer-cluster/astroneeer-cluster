@@ -252,7 +252,7 @@ astroctl admin factory https://steamcommunity.com/profiles/<번호> --context $c
 astroctl admin factory https://steamcommunity.com/profiles/<번호> --context $ctx --apply    # 등록
 ```
 
-서버를 중지했다가 다시 시작하므로 접속자가 모두 나간 뒤 실행하세요. 등록한 사람이 다음에 접속하면 **Server Admin** 메뉴가 나타납니다. 해제하려면 `--remove --apply`를 추가합니다.
+서버를 중지했다가 다시 시작하므로 접속자가 모두 나간 뒤 실행하세요. 등록한 사람이 접속한 뒤 게임 메뉴에 **Server Admin**이 보이는지 확인하세요. 해제하려면 `--remove --apply`를 추가합니다.
 
 ### 게임 설정 바꾸기
 

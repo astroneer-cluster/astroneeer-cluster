@@ -132,6 +132,27 @@ astroctl status factory
 
 작업이 `202`로 접수되면 작업 ID와 대상 서버를 함께 보관합니다. 대기 시간이 지났을 때는 먼저 `astroctl operation factory "$OPERATION_ID"`로 진행 상황을 확인합니다. 같은 요청을 재시도할 때는 같은 멱등성 키를 사용합니다. 중지할 때는 사용자 접속과 저장 결과를 확인한 뒤 `astroctl stop factory --wait`를 실행합니다. [작업 조회 권한과 상태](SPEC.md#management-operation-references)
 
+## 월드 백업과 복원
+
+이 절과 다음 절의 명령은 astroctl 0.7.0부터 사용할 수 있습니다. `kubectl`과 월드에 접근할 수 있는 Kubernetes 컨텍스트가 필요하므로 클러스터 관리자가 실행합니다. 실행 중인 서버에는 `operate` 권한이 있는 API 로그인도 필요합니다. 중지된 서버에는 로그인이 필요하지 않습니다.
+
+```sh
+astroctl backup factory --context "$CTX"
+astroctl restore factory --context "$CTX" --file ~/.astroneer/backup/<파일 이름>
+astroctl restore factory --context "$CTX" --file ~/.astroneer/backup/<파일 이름> --apply
+```
+
+`backup`은 게임을 멈추지 않고 월드를 `~/.astroneer/backup`에 `tar.gz` 파일 하나로 저장합니다. `restore`는 `--apply`가 없으면 복원할 내용만 보여 줍니다. `--apply`를 추가하면 실행 중인 서버를 중지하고 현재 월드를 백업한 뒤, 저장된 게임을 교체하고 서버를 다시 시작합니다. 중지된 서버는 중지된 상태로 둡니다. 접속자가 있으면 실행하지 않습니다. 백업 파일에는 서버 비밀번호가 들어 있으니 접근 권한을 제한하고 클러스터 밖에도 보관하세요. [백업과 복원의 자세한 동작](../cli/docs/guide.ko.md#백업과-복원)
+
+## 서버 관리자 등록
+
+```sh
+astroctl admin factory https://steamcommunity.com/profiles/<번호> --context "$CTX"
+astroctl admin factory https://steamcommunity.com/profiles/<번호> --context "$CTX" --apply
+```
+
+Steam 프로필의 URL이나 17자리 번호로 게임의 관리자를 등록합니다. 서버를 다시 시작하므로 접속자가 없을 때 실행하세요. 등록한 사람이 접속한 뒤 게임 메뉴에 **Server Admin**이 보이는지 확인하세요. 해제하려면 `--remove --apply`를 추가합니다. 게임의 관리자가 되어도 API 토큰의 권한은 바뀌지 않습니다. [관리자 등록의 자세한 동작](../cli/docs/guide.ko.md#서버-관리자-등록)
+
 ## 포트와 네트워크 경로
 
 `astroctl cluster ports --context "$CTX"`에서 먼저 네임스페이스와 Service 이름을 확인합니다. `port`는 Service가 받는 포트이고 `targetPort`는 대상 Pod의 번호 또는 포트 이름입니다. 예를 들어 `factory-relay`의 `8777/UDP`는 `factory`라는 포트를 거쳐 릴레이 Pod의 `18777/UDP`에 도착합니다.
@@ -170,6 +191,6 @@ kubectl --context "$CTX" -n astro-servers get pvc
 | 노드 재시작 후 게임 Pod가 `Error`이고 `stage-stop` 로그에 `/hook/deno: Permission denied` | astroctl 0.2.0 이하로 준비한 배포 파일의 문제입니다. [초기화 명령을 갱신하고 실패한 Pod를 교체](../deploy/k3s/README.md#graceful-game-termination)합니다. 월드 PVC는 유지됩니다. |
 | 상태는 `ready`인데 접속 실패 | 릴레이의 Service와 EndpointSlice, 터널 또는 로드 밸런서, 방화벽, PlayFab 등록을 점검하고 [실제 Steam 접속](live-worlds.md)을 따로 검증합니다. |
 
-`factory`와 `second`는 처음에 복제본 0으로 준비됩니다. 첫 실행 전에는 PVC가 없을 수 있습니다. 실행 후에는 각각 `saved-factory-0`, `saved-second-0`에 월드를 보관하고 중지해도 PVC를 유지합니다. 게임의 `world`와 체커의 `checker` 하위 디렉터리를 구분하세요. 복원 전에는 대상 게임을 중지하고 서버와 PVC의 UID, 기존 쓰기 중단, 클러스터 외부 백업을 확인합니다. 기존 PVC를 삭제해 재생성하지 마세요.
+`factory`와 `second`는 처음에 복제본 0으로 준비됩니다. 첫 실행 전에는 PVC가 없을 수 있습니다. 실행 후에는 각각 `saved-factory-0`, `saved-second-0`에 월드를 보관하고 중지해도 PVC를 유지합니다. 게임의 `world`와 체커의 `checker` 하위 디렉터리를 구분하세요. 파일 백업은 [`astroctl restore`](#월드-백업과-복원)로 되돌립니다. PVC나 스냅샷을 직접 복원할 때는 대상 게임을 중지하고 서버와 PVC의 UID, 기존 쓰기 중단, 클러스터 외부 백업을 확인합니다. 기존 PVC를 삭제해 재생성하지 마세요.
 
 단일 노드의 `local-path`는 해당 노드에 종속됩니다. 다중 노드의 `astro-worlds`는 별도로 검증한 복제형 CSI가 필요합니다. 이전 노드의 쓰기가 차단됐다는 증거가 없으면 다른 노드에 볼륨을 연결하지 마세요. [다중 노드 스토리지와 복구 절차](kubernetes-multinode.md#world-storage)

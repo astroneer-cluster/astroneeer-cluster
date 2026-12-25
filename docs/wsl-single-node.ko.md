@@ -512,6 +512,16 @@ kubectl --context astro-wsl -n astro-servers logs factory-0 -c game --tail=20
 
 `Player '...' joined the game` 로그가 나오고 `players`에 접속자가 표시되면 성공입니다. 접속자가 있는 동안 `average_fps`는 약 30, 없을 때는 약 3이었습니다. 접속자가 없을 때 낮은 값은 장애가 아닙니다.
 
+### 관리자 등록
+
+astroctl 0.7.0부터 Steam 프로필의 URL이나 17자리 번호로 관리자를 등록할 수 있습니다. 서버를 다시 시작하므로 접속자가 없을 때 실행하세요. `--apply`를 빼면 진행 순서만 보여 줍니다.
+
+```sh
+astroctl admin factory https://steamcommunity.com/profiles/<번호> --context astro-wsl --apply
+```
+
+등록한 사람이 접속한 뒤 게임 메뉴에 **Server Admin**이 보이는지 확인하세요. 검증 환경에서는 재시작을 포함해 2분이 걸렸습니다.
+
 ## 13. 저장, 백업, 재시작
 
 월드를 저장하고 백업합니다. `backup`은 astroctl 0.7.0부터 파일로 백업하며, 실행 중인 게임을 멈추지 않습니다.
