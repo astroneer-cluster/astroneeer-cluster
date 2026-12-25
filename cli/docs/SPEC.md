@@ -22,7 +22,29 @@ Use existing routes for status, players, saves, create, start, stop, restart, ga
 
 Provide cluster explain offline and cluster status, namespaces, ports, verify and doctor with --context NAME after K3s setup. Explain standard and Astroneer namespaces, every discovered namespace including unknown ones, Service to target mappings, protocol, exposure, NodePort, host ports, ingress, work, storage, health, and network isolation. Separate expected from observed, private from public, local readiness from external joins. Support --json. Surface RBAC gaps and empty installations, never enumerate Secret data or dump raw resources. Use read-only queries by default.
 
-Support staging approved Kustomize sources, explicit overlay preview, guarded initial installation, safe update planning and per-server safeguards. Preserve operator settings, replica intent and PVCs. Use create-only deployment after inspection of both namespaces. Allow version-conditional game image updates on one stopped static server. Cover lifecycle and reservation bootstrap, certificate issuance and Playit setup/status. For a stopped, retained CSI world with no active mounts, support a VolumeSnapshot and restoration to a separate new claim. Never replace the original claim, start a world automatically, or describe a snapshot as an off-cluster backup. Use built-in TypeScript commands for Playit, reservations and certificate issuance. Stage the packaged assets by default without a Git download. Use explicit --source only for reviewed checkouts. Document lab prerequisites and require a disposable test cluster for fault scenarios. Keep fault-injection suites isolated. No production deployment in this change.
+Support staging approved Kustomize sources, explicit overlay preview, guarded initial installation, safe update planning and per-server safeguards. Preserve operator settings, replica intent and PVCs. Use create-only deployment after inspection of both namespaces. Allow version-conditional game image updates on one stopped static server. Cover lifecycle and reservation bootstrap, certificate issuance and Playit setup/status. Back up and restore worlds as described in the next section. Use built-in TypeScript commands for Playit, reservations and certificate issuance. Stage the packaged assets by default without a Git download. Use explicit --source only for reviewed checkouts. Document lab prerequisites and require a disposable test cluster for fault scenarios. Keep fault-injection suites isolated. No production deployment in this change.
+
+## World backups
+
+`astroctl backup SERVER --context NAME` writes one tar.gz file on the computer of the operator, by default `backup/SERVER-YYYYMMDD-HHMMSS.tar.gz` in the installation directory. It works with every storage class and needs neither root nor access to the disk of a node. The archive holds `saved-SERVER-0/world` with the settings and without logs or checker state. The settings include passwords, so only the owner can read the file. Never replace an existing file. Give the file its name only after its SHA-256 equals the one in the cluster and it has at least one saved game.
+
+A running server saves first through the management API. The checker reports `save_could_be_automatic` for every confirmed save of a world that was saved before, so accept that reason. Write nothing when the save is not confirmed. `--no-save` takes the last save. Repeat the archive when the list of saves changes while it is made.
+
+`astroctl restore SERVER --context NAME --file PATH` previews the saved games in the file, the state of the server and the steps. With `--apply` it
+
+1. refuses while players are online or another Pod uses the world,
+2. stops a running server through the management API,
+3. writes the current world to `backup/SERVER-before-restore-YYYYMMDD-HHMMSS.tar.gz`,
+4. replaces the saved games and selects the active save of the backup, while every other setting of the server stays,
+5. starts the server if it was running and checks that it reports the restored save as active.
+
+A stopped server stays stopped and needs no API access. Accept the archives of astroctl, of the uninstaller and of tar, as long as they keep the folder `saved-SERVER-0/world`. Read only the saved games and the name of the active save from an archive and never extract its paths. `--from` selects the world of another server.
+
+Write and check everything next to the world before the replacement, so that only renames remain. After a failure before or during them the world is unchanged and a server that was running starts again. When the connection is lost during the replacement, keep the server stopped. Repeating the command finishes or undoes an interrupted replacement first. No Kubernetes operation locks the server, so check right before the replacement that it is still stopped.
+
+Both commands use a helper Pod with the fixed name `SERVER-world-copy`, which also keeps two of them apart. It uses the image of the installer, no API token and no labels of a game server, mounts the world read-only for a backup, is removed at the end and stops by itself after an hour.
+
+With `--snapshot` the commands use CSI instead: for a stopped, retained CSI world with no active mounts, support a VolumeSnapshot and restoration to a separate new claim. Never replace the original claim, start a world automatically, or describe a snapshot as an off-cluster backup.
 
 ## Release acceptance
 

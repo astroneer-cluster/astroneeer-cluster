@@ -514,19 +514,20 @@ kubectl --context astro-wsl -n astro-servers logs factory-0 -c game --tail=20
 
 ## 13. 저장, 백업, 재시작
 
-접속자가 모두 나간 뒤 저장하고 월드를 백업합니다.
+월드를 저장하고 백업합니다. `backup`은 astroctl 0.7.0부터 파일로 백업하며, 실행 중인 게임을 멈추지 않습니다.
 
 ```sh
-astroctl players factory      # []
-astroctl save factory --wait
+astroctl backup factory --context astro-wsl      # ~/.astroneer/backup/factory-날짜-시각.tar.gz
 astroctl saves factory
-pv=$(kubectl --context astro-wsl -n astro-servers get pvc saved-factory-0 -o jsonpath='{.spec.volumeName}')
-dir=$(kubectl --context astro-wsl get pv "$pv" -o jsonpath='{.spec.local.path}{.spec.hostPath.path}')
-(umask 077; mkdir -p ~/.astroneer/backup)
-sudo cp -a "$dir/world" ~/.astroneer/backup/factory-$(date +%Y%m%d-%H%M%S)
 ```
 
-`save`가 `unknown · save_could_be_automatic`과 종료 코드 1을 반환할 수 있습니다. 자동 저장과 시점이 겹쳐 어느 쪽이 저장했는지 구분하지 못했다는 뜻입니다. `saves`의 `date`가 마지막 접속자가 나간 시각보다 뒤인지 확인하세요. 이 시각은 UTC입니다.
+백업에서 되돌리려면 접속자가 모두 나간 뒤 실행합니다. `--apply`를 빼면 복원할 내용만 보여 줍니다.
+
+```sh
+astroctl restore factory --context astro-wsl --file ~/.astroneer/backup/<파일 이름> --apply
+```
+
+`astroctl save`만 실행하면 `unknown · save_could_be_automatic`과 종료 코드 1을 반환할 수 있습니다. 새 저장 파일은 생겼지만 명령과 자동 저장 중 어느 쪽이 만들었는지 구분할 수 없다는 뜻이며, 이미 저장한 적이 있는 월드에서는 항상 이렇게 나옵니다. `saves`의 `date`가 명령을 실행한 시각 이후인지 확인하세요. 이 시각은 UTC입니다.
 
 ```sh
 astroctl stop factory --wait

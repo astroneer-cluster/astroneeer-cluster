@@ -39,7 +39,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/deno"
           DENO_BIN="$RUNNER_TEMP/deno" timeout 35 node scripts/k3s/tests/stop-hook.mjs
   ubuntu-cycle:
-    name: Install and uninstall on Ubuntu
+    name: Install, restore and uninstall on Ubuntu
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

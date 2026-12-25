@@ -42,7 +42,14 @@ astroctl cluster install
 astroctl cluster deploy --context my-k3s --overlay single-node-lifecycle
 ```
 
-The last two commands stage trusted manifests and preview initial deployment. Review the [deployment guide](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/astroctl.ko.md) before applying. Avoid reapplying a fresh overlay to active workloads. Playit, reservations and certificate management are built in. Issuance needs OpenSSL 3+. CSI snapshots require a compatible driver and a maintenance window. Restore always targets a new recovery claim.
+The last two commands stage trusted manifests and preview initial deployment. Review the [deployment guide](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/astroctl.ko.md) before applying. Avoid reapplying a fresh overlay to active workloads. Playit, reservations and certificate management are built in. Issuance needs OpenSSL 3+. 
+
+```sh
+astroctl backup factory --context my-k3s
+astroctl restore factory --context my-k3s --file ~/.astroneer/backup/factory-20261225-150405.tar.gz
+```
+
+`backup` saves a running server first and writes its world to a private `tar.gz` file in `~/.astroneer/backup`. `restore` shows its plan. With `--apply` it stops the server, backs up the current world, replaces the saved games and starts the server again. With `--snapshot` both commands use CSI snapshots, which require a compatible driver and a maintenance window, and the restore targets a new recovery claim.
 
 ## Development
 
