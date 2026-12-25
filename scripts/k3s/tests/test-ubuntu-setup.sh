@@ -436,9 +436,10 @@ check_host() (  # listening sockets
 check_host '' || fail 'clean host was refused'
 rejects check_host $'LISTEN 0 4096 *:6443 *:*\n'
 
-# K3s has to allow more Pods only when there are many servers.
-pods_test() (
-  SERVER_COUNT=$1 NODE2_DISTRO='' HOME=$tmp
+# K3s has to allow more Pods only when there are many servers, and to keep new worlds in ~/.astroneer/storage.
+k3s_test() (  # number of servers, folder that K3s uses now
+  SERVER_COUNT=$1 NODE2_DISTRO='' HOME=$tmp STORAGE=$tmp/.astroneer/storage stored=$2
+  k() { case "$*" in *local-path-config*) printf '{"nodePathMap":[{"paths":["%s"]}]}' "$stored" ;; *) echo "kubectl $*" ;; esac; }
   k3s() { echo "$K3S_VERSION"; }
   put() { echo "$1 $2: $(cat)"; }
   sudo() { echo "$*"; }
@@ -447,8 +448,13 @@ pods_test() (
   install_k3s
 )
 touch "$tmp/.bashrc"
-[[ $(pods_test 100) == *'config.yaml.d/astro-max-pods.yaml 644: kubelet-arg+: [max-pods=250]'*'systemctl restart k3s'* ]] || fail 'K3s does not allow enough Pods'
-[[ $(pods_test 2) != *max-pods* ]] || fail 'K3s is restarted without need'
+storage=$tmp/.astroneer/storage
+[[ $(k3s_test 100 "$storage") == *'config.yaml.d/astro-max-pods.yaml 644: kubelet-arg+: [max-pods=250]'*'systemctl restart k3s'* ]] || fail 'K3s does not allow enough Pods'
+out=$(k3s_test 2 "$storage")
+[[ $out == *'systemctl start k3s'* && $out != *max-pods* && $out != *restart* && $out != *provisioner* ]] || fail 'K3s is restarted without need'
+out=$(k3s_test 2 /var/lib/rancher/k3s/storage)
+[[ $out == *"config.yaml.d/astro-storage.yaml 644: default-local-storage-path: $storage"*'systemctl restart k3s'*'rollout status deploy/local-path-provisioner'* && -d $storage ]] ||
+  fail 'new worlds are not kept in ~/.astroneer/storage'
 
 # Names must be accepted in locales where letters do not sort between space and tilde.
 if locale -a | grep -qi '^en_US\.utf-\?8$'; then

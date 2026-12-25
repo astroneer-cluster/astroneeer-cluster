@@ -21,16 +21,19 @@ out=$(bash $script --nope 2>&1) && fail 'an unknown option was accepted'
 node scripts/k3s/tests/script-messages.mjs $script || fail 'messages differ between languages'
 # Both downloads have to work alone, so they repeat these functions.
 for name in choose_language msg say show note stop die; do
-  [ "$(source scripts/k3s/ubuntu-setup.sh; declare -f $name)" = "$(source $script; declare -f $name)" ] || fail "$name differs from the installer"
+  [ "$(source scripts/k3s/ubuntu-setup.sh; declare -f $name)" = "$(source scripts/k3s/ubuntu-uninstall.sh; declare -f $name)" ] || fail "$name differs from the installer"
 done
 
 # A computer with a running game, a stopped one and the files of the installer.
 # Every command that could change the system goes to the log instead.
+new_world=$tmp/home/.astroneer/storage/pvc-1_astro-servers_saved-base-0
+old_world=$tmp/k3s/pvc-2_astro-servers_saved-moon-0
 new_home() {
-  rm -rf "$tmp/home" "$tmp/storage" "$tmp/log"
+  rm -rf "${tmp:?}/home" "${tmp:?}/k3s" "${tmp:?}/log"
   mkdir -p "$tmp/home/.astroneer"/{setup,pki,site/cluster} "$tmp/home/astro-pki" "$tmp/home/.kube/cache" \
-    "$tmp/storage"/pvc-1_astro-servers_saved-{base,moon}-0/world
-  echo old > "$tmp/storage/pvc-1_astro-servers_saved-base-0/world/a.savegame"
+    "$new_world/world" "$old_world/world"
+  echo old > "$new_world/world/a.savegame"
+  echo old > "$old_world/world/b.savegame"
   echo '{"url":"https://astro.uninstall.test","tokenFile":"x"}' > "$tmp/home/.astroneer/auth.json"
   printf 'alias a=b\nexport KUBECONFIG=~/.kube/config\n' > "$tmp/home/.bashrc"
   printf 'apiVersion: v1\ncontexts:\n- context:\n    cluster: default\n    user: default\n  name: astroneer\n' > "$tmp/home/.kube/config"
@@ -38,16 +41,15 @@ new_home() {
 }
 uninstall() (  # stubs options...
   HOME=$tmp/home
-  # shellcheck source=scripts/k3s/ubuntu-uninstall.sh
-  source $script
-  STORAGE=$tmp/storage WSL=no CTX=astroneer
-  foreign= active=yes
+  source scripts/k3s/ubuntu-uninstall.sh
+  STORAGES=("$ROOT/storage" "$tmp/k3s") WSL=no CTX=astroneer
+  foreign='' active=yes
   id() { echo 1000; }
   sudo() {
     case $1 in
       -v) ;;
       find | du) "$@" ;;
-      tar) echo "sudo tar $4" >> "$tmp/log"; "$@" ;;
+      tar) echo "sudo tar $2" >> "$tmp/log"; "$@" ;;
       test) return 1 ;;
       *) echo "sudo $*" >> "$tmp/log" ;;
     esac
@@ -57,7 +59,7 @@ uninstall() (  # stubs options...
   has_node() { return 1; }
   has_astroctl() { return 1; }
   other_kubernetes() { return 0; }
-  clean_up() { echo "clean_up $*" >> "$tmp/log"; }
+  clean_up() { echo "clean_up $*" >> "$tmp/log"; if [ "$1" = sudo ]; then rm -r "$tmp/home/.astroneer/storage"; fi; }
   k() {
     case $* in
       *custom-columns*) printf 'kube-system\nastro-servers\n%s\n' "$foreign" ;;
@@ -66,7 +68,7 @@ uninstall() (  # stubs options...
       *'get persistentvolumeclaims'*) echo 'saved-base-0 saved-moon-0 ' ;;
       *' scale '*) echo "k $*" >> "$tmp/log"
         # The game saves once more while it shuts down.
-        if [[ $* == *'statefulset base --replicas=0' ]]; then echo new > "$STORAGE/pvc-1_astro-servers_saved-base-0/world/a.savegame"; fi ;;
+        if [[ $* == *'statefulset base --replicas=0' ]]; then echo new > "$new_world/world/a.savegame"; fi ;;
     esac
   }
   stubs=$1; shift
@@ -75,7 +77,8 @@ uninstall() (  # stubs options...
 )
 untouched() {  # case
   ! grep -qE 'clean_up|sudo rm' "$tmp/log" && [ -d "$tmp/home/.astroneer/pki" ] && [ -e "$tmp/home/.kube/config" ] &&
-    [ -z "$(find "$tmp/home" -name 'astroneer-backup-*')" ] || fail "$1: something was deleted"
+    [ -e "$new_world/world/a.savegame" ] && [ -e "$old_world/world/b.savegame" ] &&
+    [ -z "$(find "$tmp/home" -name 'worlds-*')" ] || fail "$1: something was deleted"
 }
 refuses() {  # expected-text stubs
   new_home
@@ -95,16 +98,18 @@ sudo tar -cz
 sudo tar --compare
 clean_up sudo bash -s'
 [ "$(cat "$tmp/log")" = "$want" ] || fail "wrong order: $(cat "$tmp/log")"
-[ "$(cd "$tmp/home" && ls -A | sed 's/-[0-9]*-[0-9]*\.tar/.tar/' | xargs)" = '.bashrc astroneer-backup.tar.gz' ] || fail "left in the home folder: $(ls -A "$tmp/home")"
+[ "$(ls -A "$tmp/home" "$tmp/home/.astroneer" | xargs)" = "$tmp/home: .astroneer .bashrc $tmp/home/.astroneer: backup" ] || fail "left in the home folder: $(ls -A "$tmp/home")"
 [ "$(cat "$tmp/home/.bashrc")" = 'alias a=b' ] || fail '.bashrc is wrong'
-file=$(find "$tmp/home" -name 'astroneer-backup-*')
+file=$(find "$tmp/home/.astroneer/backup" -name 'worlds-*.tar.gz')
 [ "$(tar -xzOf "$file" pvc-1_astro-servers_saved-base-0/world/a.savegame)" = new ] || fail 'the backup is older than the last save'
+[ "$(tar -xzOf "$file" pvc-2_astro-servers_saved-moon-0/world/b.savegame)" = old ] || fail 'the backup misses the world in the old folder'
+[[ $out == *"stay in $tmp/home/.astroneer/backup."* && $out != *'has other files'* ]] || fail 'the place of the backup is not named'
 [ "$(stat -c %a "$file")" = 600 ] || fail 'other users can read the backup'
 
 # Whatever goes wrong before the removal, the worlds stay and the game runs again.
 resumed='k -n astro-servers scale statefulset base --replicas=1
 k -n astro-router scale deployment astro-router-control --replicas=1'
-for broken in 'back_up() { PART=$HOME/astroneer-backup-1.tar.gz.part; : > "$PART"; die backup_failed; }' \
+for broken in 'back_up() { mkdir -p "$ROOT/backup"; PART=$ROOT/backup/worlds-1.tar.gz.part; : > "$PART"; die backup_failed; }' \
   'sudo() { case $1 in find | du) "$@" ;; tar) return 2 ;; test) return 1 ;; esac; }' \
   'pods_gone() { [ "$2" != astro-servers ]; }'; do
   refuses 'Nothing was deleted.' "$broken"
@@ -113,7 +118,11 @@ done
 refuses_first 'namespaces: default shop.' "foreign=\$'shop\ndefault'"
 refuses_first 'K3s does not answer' 'answers() { return 1; }'
 refuses_first 'K3s does not answer' 'active=no; containers_run() { return 0; }'
-refuses_first 'The files of saved-moon-0' 'rm -r "$STORAGE/pvc-1_astro-servers_saved-moon-0"'
+new_home
+out=$(uninstall 'mv "$old_world" "$tmp/elsewhere"' --yes 2>&1) && fail 'a world without files was not noticed'
+[[ $out == *'The files of saved-moon-0 are not in'*'Nothing was deleted.'* ]] || fail "the missing world is not named: $out"
+if grep -qE 'scale|clean_up' "$tmp/log"; then fail 'a missing world changed something'; fi
+rm -r "$tmp/elsewhere"
 
 new_home
 out=$(BACKUP=maybe uninstall '' --yes 2>&1) && fail 'a wrong setting was accepted'
@@ -146,11 +155,16 @@ out=$(ask_run no yes y) || fail "the answers are not used: $out"
 grep -qF 'sudo rm -rf /usr/local/lib/node_modules/npm' "$tmp/log" || fail 'Node.js stays after a yes'
 
 # Only leftovers, for example after k3s-uninstall.sh.
-new_home; rm -r "$tmp/storage"
-out=$(uninstall 'active=no' --yes 2>&1) || fail "leftovers are not removed: $out"
+new_home; rm -r "$tmp/k3s" "$tmp/home/.astroneer/storage"
+out=$(uninstall 'active=no; clean_up() { :; }' --yes 2>&1) || fail "leftovers are not removed: $out"
 [[ $out != *World* && $out != *'K3s and everything'* && ! -e $tmp/home/.astroneer && ! -e $tmp/home/astro-pki ]] || fail "wrong removal of leftovers: $out"
 out=$(uninstall 'active=no' --yes 2>&1) || fail 'a second run fails'
 [[ $out == *'Nothing of the installation was found.'* ]] || fail "a second run finds something: $out"
+
+# K3s is gone, but the worlds are still in ~/.astroneer.
+new_home; rm -r "$tmp/k3s"
+out=$(uninstall 'active=no' --yes 2>&1) || fail "a world without K3s stops the removal: $out"
+[[ $out == *'World base ('*'after a backup'* && -n $(find "$tmp/home/.astroneer/backup" -name 'worlds-*.tar.gz') ]] || fail 'a world without K3s is not backed up'
 
 # Files of somebody else stay.
 new_home; echo mine > "$tmp/home/.astroneer/notes"
@@ -167,7 +181,7 @@ BACKUP=no uninstall '' --yes >/dev/null 2>&1 || fail 'the removal fails with sev
 [ "$(kubectl --kubeconfig "$tmp/home/.kube/config" config get-contexts -o name)" = work ] || fail 'the wrong context was removed'
 ! grep -qE 'default|current-context: astro' "$tmp/home/.kube/config" || fail 'settings of the cluster are left'
 grep -q KUBECONFIG "$tmp/home/.bashrc" || fail 'the kubeconfig in use is no longer set'
-[ "$(HOME=$tmp/home API_HOST=localhost; source $script; inspect_files; echo "$API_HOST")" = '' ] || fail 'the entry of localhost would be removed'
+[ "$(HOME=$tmp/home API_HOST=localhost; source scripts/k3s/ubuntu-uninstall.sh; inspect_files; echo "$API_HOST")" = '' ] || fail 'the entry of localhost would be removed'
 
 # WSL: the second distribution goes first, and both automatic starts end.
 wsl='WSL=yes CTX=astroneer WSL_DISTRO_NAME=Ubuntu

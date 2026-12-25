@@ -32,12 +32,14 @@ echo '== Install'
   # shellcheck source=scripts/k3s/ubuntu-setup.sh
   source scripts/k3s/ubuntu-setup.sh
   # No Playit account takes part, so its agent must never start.
+  # shellcheck disable=SC2034
   PLAYIT_IMAGE=registry.invalid/playit-agent:none
   k() { [[ $* == *'rollout status deploy/playit-agent '* ]] || kubectl --context "$CTX" "$@"; }
   main --yes --no-start
 )
 [ -d "$HOME/.astroneer/pki" ] && [ -x /usr/local/bin/astroctl ] && grep -q 'astro.cycle.test' /etc/hosts || fail 'the installation is incomplete'
 [ "$(k -n astro-servers get pvc -o name | wc -l)" = 2 ] || fail 'the worlds are missing'
+[ "$(ls "$HOME/.astroneer/storage" | sed 's/.*_saved-//' | sort | xargs)" = 'base-0 moon-0' ] || fail 'the worlds are not in ~/.astroneer/storage'
 
 echo '== A running game that saves when it stops'
 image=$(sed -n 's/^NODE_IMAGE=//p' scripts/k3s/ubuntu-setup.sh)
@@ -74,14 +76,15 @@ k delete namespace shop --timeout=60s
 
 echo '== Remove'
 REMOVE_NODE=yes uninstall
-file=$(find "$HOME" -maxdepth 1 -name 'astroneer-backup-*.tar.gz')
+file=$(find "$HOME/.astroneer/backup" -name 'worlds-*.tar.gz')
 [ "$(stat -c '%a %U' "$file")" = "600 $(id -un)" ] || fail 'the backup is not private'
 tar -tzf "$file"
 tar -xzOf "$file" --wildcards '*_astro-servers_saved-late-0/last.savegame' | grep -qx 'saved on exit' || fail 'the last save is not in the backup'
 tar -xzOf "$file" --wildcards '*_astro-servers_saved-base-0/world/Config/WindowsServer/AstroServerSettings.ini' | grep -q '^ServerName=Base' || fail 'the settings are not in the backup'
-rm "$file"
+[ "$(ls -A "$HOME/.astroneer")" = backup ] || fail 'more than the backup is left in ~/.astroneer'
+rm -r "$HOME/.astroneer"
 hash -r
-if pgrep -af 'k3s|containerd-shim-runc-v2 -namespace k8s.io'; then fail 'processes of K3s are left'; fi
+if pgrep -af '^/usr/local/bin/k3s|^k3s |/var/lib/rancher/k3s/data|-namespace k8s\.io'; then fail 'processes of K3s are left'; fi
 if sudo iptables-save | grep -E 'KUBE-|CNI-|flannel'; then fail 'firewall rules of K3s are left'; fi
 if grep -E '/k3s|/kubelet' /proc/mounts; then fail 'mounts of K3s are left'; fi
 

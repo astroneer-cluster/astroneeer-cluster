@@ -26,13 +26,14 @@ export LC_ALL=C.UTF-8
 
 if grep -qi microsoft /proc/sys/kernel/osrelease; then WSL=yes CTX=astro-wsl; else WSL=no CTX=astroneer; fi
 ROOT=$HOME/.astroneer
-STORAGE=/var/lib/rancher/k3s/storage
+# Where the worlds are. Earlier installers left them in the default folder of K3s.
+STORAGES=("$ROOT/storage" /var/lib/rancher/k3s/storage)
 ASSUME_YES=no
 # What inspect_cluster and inspect_files find.
 CLUSTER=none  # none, stopped or running
-WORLDS=() RUNNING=() FILES=() PATHS=() CONTROL=
+WORLDS=() RUNNING=() FILES=() PATHS=() CONTROL=''
 # What has to be undone when a run stops before the removal.
-PART= STOPPED=no BACKUP_FILE=
+PART='' STOPPED=no
 
 # ---------------------------------------------------------------- messages
 
@@ -54,7 +55,7 @@ Language
   curl -fsSL <address>/ubuntu-uninstall.sh | ASTROCTL_LANG=ja bash
 
 Setting keys
-  BACKUP                yes saves the worlds to a file in your home folder first (default yes)
+  BACKUP                yes first saves the worlds to a file in ~/.astroneer/backup (default yes)
   REMOVE_NODE           yes also removes Node.js from /usr/local (default no)
   NODE2_DISTRO          WSL distribution of node 2 (WSL only)
   API_HOST              host name of the management API. Looked up when empty.
@@ -114,7 +115,7 @@ messages_en() {
 
     [left]='These are still there: {1}'
     [finished]='Everything was removed'
-    [backup_note]='Backup of the worlds: {1}'
+    [backup_note]='The backups of worlds stay in {1}.'
     [node2_left]='Node 2 was not removed. Run this script in its distribution.'
     [wsl_note]='To clear the rest of the network settings, run wsl.exe --shutdown in PowerShell. It closes every WSL window.'
   )
@@ -136,7 +137,7 @@ usage_ko() {
   curl -fsSL <주소>/ubuntu-uninstall.sh | ASTROCTL_LANG=ko bash
 
 설정 키
-  BACKUP                yes면 먼저 월드를 홈 폴더의 파일로 백업 (기본 yes)
+  BACKUP                yes면 먼저 월드를 ~/.astroneer/backup에 파일로 백업 (기본 yes)
   REMOVE_NODE           yes면 /usr/local의 Node.js도 삭제 (기본 no)
   NODE2_DISTRO          노드 2의 WSL 배포판 (WSL 전용)
   API_HOST              관리 API 호스트 이름. 비우면 자동으로 찾습니다.
@@ -196,7 +197,7 @@ messages_ko() {
 
     [left]='아직 남아 있는 항목: {1}'
     [finished]='모두 삭제했습니다'
-    [backup_note]='월드 백업 파일: {1}'
+    [backup_note]='월드 백업은 남겨 두었습니다: {1}'
     [node2_left]='노드 2는 삭제하지 않았습니다. 그 배포판에서 이 스크립트를 실행하세요.'
     [wsl_note]='남은 네트워크 설정까지 정리하려면 PowerShell에서 wsl.exe --shutdown을 실행하세요. 열려 있는 WSL 창이 모두 닫힙니다.'
   )
@@ -218,7 +219,7 @@ usage_ja() {
   curl -fsSL <アドレス>/ubuntu-uninstall.sh | ASTROCTL_LANG=ja bash
 
 設定キー
-  BACKUP                yes なら先にワールドをホームフォルダーのファイルへバックアップ (既定値 yes)
+  BACKUP                yes なら先にワールドを ~/.astroneer/backup のファイルへバックアップ (既定値 yes)
   REMOVE_NODE           yes なら /usr/local の Node.js も削除 (既定値 no)
   NODE2_DISTRO          ノード 2 の WSL ディストリビューション (WSL 専用)
   API_HOST              管理 API のホスト名。空の場合は自動で調べます。
@@ -278,7 +279,7 @@ messages_ja() {
 
     [left]='まだ残っている項目: {1}'
     [finished]='すべて削除しました'
-    [backup_note]='ワールドのバックアップ: {1}'
+    [backup_note]='ワールドのバックアップは残してあります: {1}'
     [node2_left]='ノード 2 は削除していません。そのディストリビューションでこのスクリプトを実行してください。'
     [wsl_note]='残りのネットワーク設定も消すには、PowerShell で wsl.exe --shutdown を実行してください。開いている WSL のウィンドウはすべて閉じます。'
   )
@@ -337,7 +338,7 @@ inspect_cluster() {
     [ "$ASSUME_YES" = no ] || die start_k3s
   fi
   # local-path names a folder after the volume, the namespace and the claim.
-  mapfile -t WORLDS < <(sudo find "$STORAGE" -mindepth 1 -maxdepth 1 -type d -name '*_astro-servers_saved-*-0' 2>/dev/null | sort)
+  mapfile -t WORLDS < <(sudo find "${STORAGES[@]}" -mindepth 1 -maxdepth 1 -type d -name '*_astro-servers_saved-*-0' 2>/dev/null | sort)
 }
 
 other_kubernetes() {
@@ -369,7 +370,7 @@ inspect_files() {
 
 remaining_paths() {
   local path
-  for path in "${PATHS[@]}"; do if sudo test -e "$path"; then echo "$path"; fi; done
+  for path in "${PATHS[@]}" "$ROOT/storage"; do if sudo test -e "$path"; then echo "$path"; fi; done
 }
 
 has_host() { [ -n "$API_HOST" ] && grep -qxF "127.0.0.1 $API_HOST" /etc/hosts; }
@@ -444,7 +445,7 @@ questions() {
   if [ "$CLUSTER" = running ] && { [ "$BACKUP" = yes ] || [ ${#WORLDS[@]} = 0 ]; }; then
     claims=$(k -n astro-servers get persistentvolumeclaims -o jsonpath='{range .items[?(@.status.phase=="Bound")]}{.metadata.name} {end}') || die no_answer
     for claim in $claims; do
-      [[ $claim != saved-* || " ${WORLDS[*]} " == *"_astro-servers_$claim "* ]] || die world_elsewhere "$claim" "$STORAGE"
+      [[ $claim != saved-* || " ${WORLDS[*]} " == *"_astro-servers_$claim "* ]] || die world_elsewhere "$claim" "$ROOT/storage"
     done
   fi
   if has_node2; then ask_node2; else NODE2_DISTRO=; fi
@@ -514,15 +515,19 @@ resume_games() {
 }
 
 back_up() {
-  local file
-  file=$HOME/astroneer-backup-$(date +%Y%m%d-%H%M%S).tar.gz
+  local file dir worlds=()
+  file=$ROOT/backup/worlds-$(date +%Y%m%d-%H%M%S).tar.gz
+  for dir in "${WORLDS[@]}"; do worlds+=(-C "${dir%/*}" "${dir##*/}"); done
   say backup
+  (umask 077; mkdir -p "$ROOT/backup")
   PART=$file.part
-  (umask 077; sudo tar -C "$STORAGE" -cz -- "${WORLDS[@]##*/}" > "$PART") || die backup_failed
+  # The archive belongs to the user, only the reading needs root.
+  # shellcheck disable=SC2024
+  (umask 077; sudo tar -cz "${worlds[@]}" > "$PART") || die backup_failed
   # Read the archive back and compare it with the worlds.
-  sudo tar -C "$STORAGE" --compare -zf "$PART" >&2 || die backup_failed
+  sudo tar --compare -zf "$PART" "${worlds[@]}" >&2 || die backup_failed
   mv "$PART" "$file"
-  PART= BACKUP_FILE=$file
+  PART=''
   show "$file ($(du -h "$file" | cut -f1))"
 }
 
@@ -539,8 +544,8 @@ leave() {
 # ---------------------------------------------------------------- removal
 
 # Runs as root, also inside the second distribution.
-cleanup_script() {
-  printf 'PATHS=('; printf '%q ' "${PATHS[@]}"; printf ')\n'
+cleanup_script() {  # folders and files...
+  printf 'PATHS=('; printf '%q ' "$@"; printf ')\n'
   cat <<'EOF'
 set -eu
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -574,8 +579,11 @@ EOF
 }
 
 clean_up() {  # command that runs a root shell...
-  local log; log=$(mktemp)
-  if ! cleanup_script | "$@" > "$log" 2>&1; then
+  local log paths=("${PATHS[@]}")
+  # The worlds are only on the first node.
+  if [ "$1" = sudo ]; then paths+=("$ROOT/storage"); fi
+  log=$(mktemp)
+  if ! cleanup_script "${paths[@]}" | "$@" > "$log" 2>&1; then
     tail -n 15 "$log" >&2
     die cleanup_failed "$log"
   fi
@@ -604,7 +612,8 @@ remove_context() {
 remove_files() {
   local path
   for path in "${FILES[@]}"; do rm -rf -- "${path:?}"; done
-  if [ -d "$ROOT" ]; then rmdir "$ROOT" 2>/dev/null || note folder_left "$ROOT"; fi
+  # Backups always stay.
+  if [ -d "$ROOT" ] && ! rmdir "$ROOT" 2>/dev/null && [ "$(ls -A "$ROOT")" != backup ]; then note folder_left "$ROOT"; fi
   if has_kube_line && [ ! -e "$HOME/.kube/config" ]; then
     sed -i --follow-symlinks "\\|^$KUBE_LINE\$|d" "$HOME/.bashrc"
   fi
@@ -688,7 +697,7 @@ main() {
   remove_task "${WSL_DISTRO_NAME:-}"
   remove_task "$NODE2_DISTRO"
 
-  if [ -n "$BACKUP_FILE" ]; then note backup_note "$BACKUP_FILE"; fi
+  if [ -d "$ROOT/backup" ]; then note backup_note "$ROOT/backup"; fi
   left=$(leftovers | xargs)
   [ -z "$left" ] || die left "$left"
   say finished
