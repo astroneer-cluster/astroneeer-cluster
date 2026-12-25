@@ -394,11 +394,17 @@ remaining_paths() {
 
 has_host() { [ -n "$API_HOST" ] && grep -qxF "127.0.0.1 $API_HOST" /etc/hosts; }
 KUBE_LINE='export KUBECONFIG=~/.kube/config'
-has_kube_line() { grep -qxF "$KUBE_LINE" "$HOME/.bashrc" 2>/dev/null; }
 has_context() { grep -qxE "(- |  )name: $CTX" "$HOME/.kube/config" 2>/dev/null; }
 only_context() { has_context && [ "$(grep -c '^- context:' "$HOME/.kube/config")" = 1 ]; }
-# The line stays while the kubeconfig has other clusters.
-line_goes() { has_kube_line && { [ ! -e "$HOME/.kube/config" ] || only_context; }; }
+# The settings of the shells stay while the kubeconfig has other clusters.
+kube_unused() { [ ! -e "$HOME/.kube/config" ] || only_context; }
+kube_lines() {
+  local file
+  if ! kube_unused; then return; fi
+  for file in "$HOME/.bashrc" "$HOME/.zshrc"; do if grep -qsxF "$KUBE_LINE" "$file"; then echo "$file"; fi; done
+}
+FISH_FILE=${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/astroctl.fish
+fish_goes() { [ "$(cat "$FISH_FILE" 2>/dev/null)" = 'set -q KUBECONFIG; or set -gx KUBECONFIG ~/.kube/config' ] && kube_unused; }
 
 # The installer puts astroctl next to the Node.js in use, which may be outside of /usr/local. There can be two copies.
 NPM_ROOT=/usr/local
@@ -505,7 +511,8 @@ plan() {
   if [ -n "$NODE2_DISTRO" ]; then note plan_node2 "$NODE2_DISTRO"; fi
   for path in $(remaining_paths) "${FILES[@]}"; do show "$path"; done
   if has_context; then note plan_context "$HOME/.kube/config" "$CTX"; fi
-  if line_goes; then note plan_line "$HOME/.bashrc" "$KUBE_LINE"; fi
+  while read -r path; do note plan_line "$path" "$KUBE_LINE"; done < <(kube_lines)
+  if fish_goes; then show "$FISH_FILE"; fi
   if has_host; then note plan_line "/etc/hosts" "127.0.0.1 $API_HOST"; fi
   for path in "${ASTROCTL[@]}"; do show "$path"; done
   if [ "$REMOVE_NODE" = yes ]; then note plan_node; fi
@@ -659,9 +666,8 @@ remove_files() {
   for path in "${FILES[@]}"; do rm -rf -- "${path:?}"; done
   # Backups always stay.
   if [ -d "$ROOT" ] && ! rmdir "$ROOT" 2>/dev/null && [ "$(ls -A "$ROOT")" != backup ]; then note folder_left "$ROOT"; fi
-  if line_goes; then
-    sed -i --follow-symlinks "\\|^$KUBE_LINE\$|d" "$HOME/.bashrc"
-  fi
+  while read -r path; do sed -i --follow-symlinks "\\|^$KUBE_LINE\$|d" "$path"; done < <(kube_lines)
+  if fish_goes; then rm -f -- "$FISH_FILE"; fi
   if has_host; then sudo sed -i "/^127\\.0\\.0\\.1 ${API_HOST//./\\.}\$/d" /etc/hosts; fi
 }
 

@@ -164,6 +164,7 @@ messages_en() {
     [node_2]='Node 2'
     [old_context]='The {2} settings in {1} are out of date. Delete that context or move the file, then run this again.'
     [kubeconfig_kept]='Kept the previous kubeconfig: {1}'
+    [line_missing]='Could not write {1}. For kubectl, add this line to the settings of your shell: {2}'
 
     [stage]='Preparing deployment files'
     [stage_failed]='Could not prepare the site files.'
@@ -321,6 +322,7 @@ messages_ko() {
     [node_2]='노드 2'
     [old_context]='{1} 의 {2} 설정이 오래됐습니다. 그 컨텍스트를 지우거나 파일을 옮긴 뒤 다시 실행하세요.'
     [kubeconfig_kept]='이전 kubeconfig 보관: {1}'
+    [line_missing]='{1} 파일에 쓸 수 없습니다. kubectl을 쓰려면 셸 설정에 다음 줄을 추가하세요: {2}'
 
     [stage]='배포 파일 준비'
     [stage_failed]='사이트 파일을 준비하지 못했습니다.'
@@ -478,6 +480,7 @@ messages_ja() {
     [node_2]='ノード 2'
     [old_context]='{1} の {2} の設定が古くなっています。そのコンテキストを削除するかファイルを移動してから、もう一度実行してください。'
     [kubeconfig_kept]='以前の kubeconfig を保管しました: {1}'
+    [line_missing]='{1} に書き込めません。kubectl を使うには、シェルの設定に次の行を追加してください: {2}'
 
     [stage]='デプロイファイルの準備'
     [stage_failed]='サイトのファイルを準備できませんでした。'
@@ -954,7 +957,7 @@ install_k3s() {
     sudo systemctl start k3s
   fi
   sync_kubeconfig
-  grep -q 'KUBECONFIG=' "$HOME/.bashrc" || echo 'export KUBECONFIG=~/.kube/config' >> "$HOME/.bashrc"
+  set_kubeconfig
   note wait_nodes
   wait_for 180 "$(msg node_1)" node_ready "$NODE1_NAME"
   wait_for 300 'Traefik' k -n kube-system rollout status deploy/traefik --timeout=5s
@@ -965,6 +968,27 @@ install_k3s() {
     k -n kube-system rollout status deploy/local-path-provisioner --timeout=120s
   fi
   if [ -n "${NODE2_DISTRO:-}" ]; then sudo /usr/local/sbin/astro-bridge; fi
+}
+
+# Without this variable the kubectl of K3s reads only the file of root. A setting of the user stays.
+set_kubeconfig() {
+  local line='export KUBECONFIG=~/.kube/config' fish=${XDG_CONFIG_HOME:-$HOME/.config}/fish
+  if ! grep -qs 'KUBECONFIG=' "$HOME"/.{bashrc,bash_aliases,bash_profile,bash_login,profile}; then add_line "$HOME/.bashrc" "$line"; fi
+  if [ -e "$HOME/.zshrc" ] && ! grep -qs 'KUBECONFIG=' "$HOME/.zshenv" "$HOME/.zprofile" "$HOME/.zshrc"; then
+    add_line "$HOME/.zshrc" "$line"
+  fi
+  if [ -d "$fish" ] && ! grep -Rqs KUBECONFIG "$fish"; then
+    add_line "$fish/conf.d/astroctl.fish" 'set -q KUBECONFIG; or set -gx KUBECONFIG ~/.kube/config'
+  fi
+}
+# Other programs may manage the settings of a shell. That is no reason to stop, because astroctl works without them.
+add_line() {  # file line
+  if ! {
+    mkdir -p "${1%/*}" &&
+      # The last line of the file may have no end.
+      { [ ! -s "$1" ] || [ -z "$(tail -c 1 "$1")" ] || echo >> "$1"; } &&
+      echo "$2" >> "$1"
+  } 2>/dev/null; then note line_missing "$1" "$2"; fi
 }
 
 # A reinstalled K3s has a new CA, so an older copy of the kubeconfig stops working.

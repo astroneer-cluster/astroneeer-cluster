@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../../.."
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 export ASTROCTL_LANG=en
-unset BACKUP REMOVE_NODE NODE2_DISTRO API_HOST WSL_DISTRO_NAME
+unset BACKUP REMOVE_NODE NODE2_DISTRO API_HOST WSL_DISTRO_NAME XDG_CONFIG_HOME
 script=scripts/k3s/ubuntu-uninstall.sh
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -35,7 +35,9 @@ new_home() {
   echo old > "$new_world/world/a.savegame"
   echo old > "$old_world/world/b.savegame"
   echo '{"url":"https://astro.uninstall.test","tokenFile":"x"}' > "$tmp/home/.astroneer/auth.json"
-  printf 'alias a=b\nexport KUBECONFIG=~/.kube/config\n' > "$tmp/home/.bashrc"
+  printf 'alias a=b\nexport KUBECONFIG=~/.kube/config\n' | tee "$tmp/home/.bashrc" > "$tmp/home/.zshrc"
+  mkdir -p "$tmp/home/.config/fish/conf.d"
+  echo 'set -q KUBECONFIG; or set -gx KUBECONFIG ~/.kube/config' > "$tmp/home/.config/fish/conf.d/astroctl.fish"
   printf 'apiVersion: v1\ncontexts:\n- context:\n    cluster: default\n    user: default\n  name: astroneer\n' > "$tmp/home/.kube/config"
   : > "$tmp/log"
 }
@@ -110,8 +112,10 @@ sudo tar -cz
 sudo tar --compare
 clean_up sudo bash -s'
 [ "$(cat "$tmp/log")" = "$want" ] || fail "wrong order: $(cat "$tmp/log")"
-[ "$(cd "$tmp/home" && find . -mindepth 1 -maxdepth 2 | LC_ALL=C sort | tr '\n' ' ')" = './.astroneer ./.astroneer/backup ./.bashrc ' ] || fail "left in the home folder: $(ls -A "$tmp/home")"
-[ "$(cat "$tmp/home/.bashrc")" = 'alias a=b' ] || fail '.bashrc is wrong'
+[ "$(cd "$tmp/home" && find . -mindepth 1 -maxdepth 2 | LC_ALL=C sort | tr '\n' ' ')" = './.astroneer ./.astroneer/backup ./.bashrc ./.config ./.config/fish ./.zshrc ' ] || fail "left in the home folder: $(ls -A "$tmp/home")"
+[ "$(cat "$tmp/home/.bashrc" "$tmp/home/.zshrc")" = $'alias a=b\nalias a=b' ] || fail '.bashrc or .zshrc is wrong'
+[ -z "$(find "$tmp/home/.config" -type f)" ] || fail 'the setting for fish is left'
+[[ $out == *"in $tmp/home/.bashrc"*"in $tmp/home/.zshrc"*'conf.d/astroctl.fish'* ]] || fail "the settings of the shells are not in the plan: $out"
 file=$(find "$tmp/home/.astroneer/backup" -name 'worlds-*.tar.gz')
 [ "$(tar -xzOf "$file" pvc-1_astro-servers_saved-base-0/world/a.savegame)" = new ] || fail 'the backup is older than the last save'
 [ "$(tar -xzOf "$file" pvc-2_astro-servers_saved-moon-0/world/b.savegame)" = old ] || fail 'the backup misses the world in the old folder'
@@ -186,6 +190,9 @@ succeeds 'active=inactive' --yes
 new_home; echo mine > "$tmp/home/.astroneer/notes"
 BACKUP=no succeeds '' --yes
 [[ $out == *"$tmp/home/.astroneer has other files"* && $(ls -A "$tmp/home/.astroneer") = notes ]] || fail 'a file of the user is gone'
+new_home; echo 'set -gx EDITOR vi' >> "$tmp/home/.config/fish/conf.d/astroctl.fish"
+BACKUP=no succeeds '' --yes
+grep -q EDITOR "$tmp/home/.config/fish/conf.d/astroctl.fish" || fail 'a changed file for fish was removed'
 new_home
 export KUBECONFIG=$tmp/home/.kube/config
 kubectl config set-cluster work --server=https://work.test >/dev/null
@@ -196,7 +203,7 @@ unset KUBECONFIG
 BACKUP=no succeeds '' --yes
 [ "$(kubectl --kubeconfig "$tmp/home/.kube/config" config get-contexts -o name)" = work ] || fail 'the wrong context was removed'
 ! grep -qE 'default|current-context: astro' "$tmp/home/.kube/config" || fail 'settings of the cluster are left'
-[[ $out != *'The line "export'* ]] && grep -q KUBECONFIG "$tmp/home/.bashrc" || fail 'the kubeconfig in use is no longer set'
+[[ $out != *'The line "export'* ]] && [ "$(grep -rl KUBECONFIG "$tmp/home/.bashrc" "$tmp/home/.zshrc" "$tmp/home/.config" | wc -l)" = 3 ] || fail 'the kubeconfig in use is no longer set'
 # Here another context also uses the cluster, but not the user.
 new_home
 export KUBECONFIG=$tmp/home/.kube/config

@@ -60,6 +60,18 @@ jobs:
           astroctl cluster deploy --overlay single-node --context default --json | tee "$RUNNER_TEMP/preview.json"
           jq -e '.applied==false and (.resources|length)==21' "$RUNNER_TEMP/preview.json"
           test -z "$(kubectl --context default get ns astro-router astro-servers --ignore-not-found -o name)"
+      - name: Work without KUBECONFIG when only root can read the file of K3s
+        run: |
+          set -euo pipefail
+          sudo chmod 600 /etc/rancher/k3s/k3s.yaml
+          home="$RUNNER_TEMP/user"
+          mkdir -p "$home/.kube"
+          if env -u KUBECONFIG HOME="$home" astroctl cluster status --context default --json; then echo 'It worked without any readable file.'; exit 1; fi
+          install -m 600 "$KUBECONFIG" "$home/.kube/config"
+          # The kubectl of K3s ignores that file.
+          if env -u KUBECONFIG HOME="$home" kubectl --context default get nodes; then echo 'The kubectl of K3s has changed.'; exit 1; fi
+          env -u KUBECONFIG HOME="$home" astroctl cluster status --context default --json | jq -e '.ok and .nodes[0].ready'
+          rm -r "$home"
       - name: Apply once and verify both worlds remain stopped
         run: |
           set -euo pipefail

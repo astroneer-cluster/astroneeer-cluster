@@ -6,6 +6,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 # Keep kubectl away from the cluster of this computer.
 export ASTROCTL_LANG=en KUBECONFIG=/dev/null
+unset XDG_CONFIG_HOME
 # shellcheck source=scripts/k3s/ubuntu-setup.sh
 source scripts/k3s/ubuntu-setup.sh
 
@@ -461,6 +462,38 @@ out=$(k3s_test 2 "$storage")
 out=$(k3s_test 2 /var/lib/rancher/k3s/storage)
 [[ $out == *"config.yaml.d/astro-storage.yaml 644: default-local-storage-path: $storage"*'systemctl restart k3s'*'rollout status deploy/local-path-provisioner'* && -d $storage ]] ||
   fail 'new worlds are not kept in ~/.astroneer/storage'
+
+# Every shell in use gets the kubeconfig, and a setting of the user stays.
+shell_test() ( HOME=$tmp/shells; mkdir -p "$HOME"; set_kubeconfig; set_kubeconfig; cd "$HOME"; find . -type f | LC_ALL=C sort | xargs )
+line='export KUBECONFIG=~/.kube/config' fish=$tmp/shells/.config/fish
+[ "$(shell_test)" = ./.bashrc ] && [ "$(cat "$tmp/shells/.bashrc")" = "$line" ] || fail 'bash does not get the kubeconfig'
+printf 'alias a=b' > "$tmp/shells/.zshrc"; mkdir -p "$fish"
+[ "$(shell_test)" = './.bashrc ./.config/fish/conf.d/astroctl.fish ./.zshrc' ] || fail "wrong files for the shells: $(shell_test)"
+[ "$(cat "$tmp/shells/.zshrc")" = "alias a=b"$'\n'"$line" ] || fail 'zsh does not get the kubeconfig'
+grep -qx 'set -q KUBECONFIG; or set -gx KUBECONFIG ~/.kube/config' "$fish/conf.d/astroctl.fish" || fail 'fish does not get the kubeconfig'
+for shell in bash zsh fish; do
+  if command -v "$shell" >/dev/null; then
+    out=$(env -u KUBECONFIG HOME="$tmp/shells" "$shell" -ic 'echo "$KUBECONFIG"' 2>/dev/null) || true
+    [ "$out" = "$tmp/shells/.kube/config" ] || fail "$shell does not read the setting: $out"
+    echo "$shell reads the kubeconfig setting."
+  fi
+done
+echo 'export KUBECONFIG=/mine' | tee "$tmp/shells/.zshrc" > "$tmp/shells/.bashrc"
+shell_test >/dev/null
+[ "$(cat "$tmp/shells/.bashrc" "$tmp/shells/.zshrc" | sort -u)" = 'export KUBECONFIG=/mine' ] || fail 'a setting of the user was changed'
+echo 'export KUBECONFIG=/mine' > "$tmp/shells/.zshenv"; echo 'alias a=b' > "$tmp/shells/.zshrc"
+echo 'set -q KUBECONFIG; or set -gx KUBECONFIG /mine' > "$fish/config.fish"; rm "$fish/conf.d/astroctl.fish"
+[ "$(shell_test)" = './.bashrc ./.config/fish/config.fish ./.zshenv ./.zshrc' ] && [ "$(cat "$tmp/shells/.zshrc")" = 'alias a=b' ] ||
+  fail 'a setting of the user in another file is overridden'
+rm "$tmp/shells/.zshenv" "$fish/config.fish"; chmod 400 "$tmp/shells/.zshrc"; chmod 500 "$fish/conf.d"
+out=$(HOME=$tmp/shells; set_kubeconfig 2>&1) || fail "a file that cannot be written stops the installation: $out"
+[[ $out == *"Could not write $tmp/shells/.zshrc."*"$line"*"Could not write $fish/conf.d/astroctl.fish."* ]] || fail "a missing setting is not named: $out"
+chmod 700 "$fish/conf.d"
+(HOME=$tmp/shells XDG_CONFIG_HOME=$tmp/xdg; mkdir -p "$tmp/xdg/fish"; set_kubeconfig >/dev/null; [ -s "$tmp/xdg/fish/conf.d/astroctl.fish" ]) || fail 'XDG_CONFIG_HOME is ignored'
+(HOME=$tmp/linked; mkdir -p "$HOME/.config/fish" "$tmp/dotfiles"
+  echo 'export KUBECONFIG=/mine' > "$HOME/.profile"
+  echo 'set -gx KUBECONFIG /mine' > "$tmp/dotfiles/config.fish"; ln -s "$tmp/dotfiles/config.fish" "$HOME/.config/fish/config.fish"
+  set_kubeconfig; [ ! -e "$HOME/.bashrc" ] && [ ! -e "$HOME/.config/fish/conf.d" ]) || fail 'a setting in .profile or behind a link is overridden'
 
 # Names must be accepted in locales where letters do not sort between space and tilde.
 if locale -a | grep -qi '^en_US\.utf-\?8$'; then
