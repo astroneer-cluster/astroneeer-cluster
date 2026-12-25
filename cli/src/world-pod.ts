@@ -117,7 +117,13 @@ export function check(signal: AbortSignal) {
 export function cluster(context: string, run: Kubectl) {
   const base = ['--context', context, '--namespace', ns]
 
-  async function read<T>(type: z.ZodType<T>, target: string, ...flags: string[]): Promise<T | undefined> {
+  /** Reads a resource. Ctrl+C can end kubectl right after its start, so with a signal that is named first. */
+  async function read<T>(
+    type: z.ZodType<T>,
+    target: string,
+    signal?: AbortSignal,
+    ...flags: string[]
+  ): Promise<T | undefined> {
     const { code, stdout } = await run([
       ...base,
       '--request-timeout=10s',
@@ -127,7 +133,10 @@ export function cluster(context: string, run: Kubectl) {
       'json',
       ...flags,
     ])
-    if (code !== 0) throw Error(messages.world.read(target))
+    if (code !== 0) {
+      if (signal) check(signal)
+      throw Error(messages.world.read(target))
+    }
     if (!stdout.trim()) return undefined
     try {
       return type.parse(JSON.parse(stdout))
@@ -137,11 +146,11 @@ export function cluster(context: string, run: Kubectl) {
   }
 
   /** Checks that the claim belongs to a game server of this layout and tells whether something uses it. */
-  async function target(server: string): Promise<Target> {
+  async function target(server: string, signal?: AbortSignal): Promise<Target> {
     const name = folderOf(server)
-    const game = await read(workload, 'statefulsets.apps/' + server)
-    const saved = await read(claim, 'persistentvolumeclaims/' + name)
-    const pods = await read(z.object({ items: z.array(pod) }), 'pods')
+    const game = await read(workload, 'statefulsets.apps/' + server, signal)
+    const saved = await read(claim, 'persistentvolumeclaims/' + name, signal)
+    const pods = await read(z.object({ items: z.array(pod) }), 'pods', signal)
     const selector = game?.spec.selector.matchLabels ?? {}
     if (
       !game ||
@@ -182,7 +191,7 @@ export function cluster(context: string, run: Kubectl) {
   async function open(server: string, writable: boolean, node: string | undefined, { note, signal }: Tools) {
     const name = podName(server)
     const claimName = folderOf(server)
-    const existing = await read(pod, 'pods/' + name, '--ignore-not-found')
+    const existing = await read(pod, 'pods/' + name, signal, '--ignore-not-found')
     const finished = existing && over(existing) ? existing.metadata.labels?.[runLabel] : undefined
     if (existing && !(finished && (await remove(finished)))) throw Error(messages.world.busy(name))
     const id = randomUUID()
@@ -242,8 +251,10 @@ export function cluster(context: string, run: Kubectl) {
       // The Pod can exist although the answer was lost, so the cleanup starts here.
       const input = [Buffer.from(JSON.stringify(document))]
       check(signal)
-      if ((await run([...base, 'create', '-f', '-'], { input })).code !== 0)
+      if ((await run([...base, 'create', '-f', '-'], { input })).code !== 0) {
+        check(signal)
         throw Error(messages.world.create(name))
+      }
       if ((await step(ready, { timeout: 330_000 })).code !== 0) throw Error(messages.world.wait(name))
     } catch (error) {
       await close()

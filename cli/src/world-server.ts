@@ -165,7 +165,7 @@ export function lifecycle(
       stopping = 'accepted'
       const last = await ended(api(), server, receipt, 600, signal, pause)
       if (last.state !== 'succeeded') throw Error(messages.world.notStopped(server, last.reason))
-      for (let left = 30; (await kube.target(server)).state !== 'stopped'; left--) {
+      for (let left = 30; (await kube.target(server, signal)).state !== 'stopped'; left--) {
         if (!left) throw Error(messages.world.changing(server))
         check(signal)
         await pause(2000)

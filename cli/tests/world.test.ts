@@ -946,6 +946,30 @@ describe('restoring a world', () => {
     expect(l.replicas).toBe(1)
   })
 
+  // A signal can end kubectl right after its start, before it has a process group of its own.
+  const steps = [
+    ['the first look for a stopped server', 'stop', '--request-timeout=10s', 1],
+    ['the look for an older helper Pod', 'stop', '--request-timeout=10s', 4],
+    ['the start of the helper Pod', 'stop', 'create', 1],
+    ['the last look before the change', 'wait', '--request-timeout=10s', 1],
+  ] as const
+  it.each(steps)('names Ctrl+C that also ends kubectl during %s', async (_, after, during, nth) => {
+    const admin = (l: ReturnType<typeof lab>) =>
+      setAdmin('factory', '76561198000000001', { context, apply: true }, l.ports)
+    for (const command of [(l: ReturnType<typeof lab>) => restore(l, archive()), admin]) {
+      const l = lab(1)
+      let left: number = nth
+      l.intercept = (step) => {
+        if (step !== during || !l.events.includes(after) || --left) return undefined
+        process.emit('SIGINT', 'SIGINT')
+        return { code: null, stdout: '' }
+      }
+      await expect(command(l)).rejects.toThrow(/^The command was interrupted.*not changed.*starting again/)
+      expect(l.replicas).toBe(1)
+      unusedPod(l)
+    }
+  })
+
   it('cleans up and starts the server again after Ctrl+C', async () => {
     const l = lab(1)
     l.intercept = (step, run) => {

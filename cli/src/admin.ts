@@ -68,7 +68,7 @@ export async function setAdmin(
       await withPod(kube.open(server, true, undefined, life), async (pod) => {
         // A running game would write its own list over the change.
         const stopped = async (problem: string) => {
-          if ((await kube.target(server)).state !== 'stopped') throw Error(problem)
+          if ((await kube.target(server, life.signal)).state !== 'stopped') throw Error(problem)
         }
         await stopped(messages.world.started(server))
         check(life.signal)
