@@ -34,18 +34,19 @@ Use the **original publish run** SHA for the release, even when the verification
 
 ## Publish the notes
 
-Check `gh release view astroctl-vVERSION` and the remote tag target. Reuse a matching release. Stop on a tag pointing elsewhere. Read the reviewed notes and the Ubuntu installer at the exact published SHA in a clean checkout. When authorized, create the GitHub Release for that SHA with the reviewed notes and attach the installer, substituting the version and commit. README and the manual download it from `releases/latest/download/ubuntu-setup.sh`, so a release without the attachment breaks the documented installation.
+Check `gh release view astroctl-vVERSION` and the remote tag target. Reuse a matching release. Stop on a tag pointing elsewhere. Read the reviewed notes, the Ubuntu installer and the uninstaller at the exact published SHA in a clean checkout. When authorized, create the GitHub Release for that SHA with the reviewed notes and attach both scripts, substituting the version and commit. README and the manual download them from `releases/latest/download/`, so a release without an attachment breaks the documented installation or removal.
 
 ```sh
-gh release create astroctl-vVERSION -R astroneer-cluster/astroneeer-cluster --target FULL_PUBLISH_SHA --title "astroctl vVERSION" --notes-file cli/releases/VERSION.md scripts/k3s/ubuntu-setup.sh
+gh release create astroctl-vVERSION -R astroneer-cluster/astroneeer-cluster --target FULL_PUBLISH_SHA --title "astroctl vVERSION" --notes-file cli/releases/VERSION.md scripts/k3s/ubuntu-setup.sh scripts/k3s/ubuntu-uninstall.sh
 ```
 
-Download the attachment from the public address, compare it with the file at that SHA and run it through a pipe with `--help` only.
+Download both attachments from the public address, compare them with the files at that SHA and run them through a pipe with `--help` only.
 
 ```sh
 curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh | bash -s -- --help
+curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-uninstall.sh | bash -s -- --help
 ```
 
-If only the installer needs a fix after the release, merge it first and keep its astroctl version. Then replace the attachment with `gh release upload astroctl-vVERSION scripts/k3s/ubuntu-setup.sh --clobber -R astroneer-cluster/astroneeer-cluster` and state in `cli/releases/VERSION.md` and the published notes that the attachment is newer than the tag.
+If only these scripts need a fix after the release, merge it first and keep the astroctl version of the installer. Then replace the attachments with `gh release upload astroctl-vVERSION scripts/k3s/ubuntu-setup.sh scripts/k3s/ubuntu-uninstall.sh --clobber -R astroneer-cluster/astroneeer-cluster` and state in `cli/releases/VERSION.md` and the published notes that the attachments are newer than the tag.
 
 Verify the tag resolves to the original SHA and the release has the intended notes. Link the workflow, npm package, GitHub Release and verification evidence in the tracking issue. Close accepted work and verify the board. Report the install command and any outstanding prerequisites or untested environments.

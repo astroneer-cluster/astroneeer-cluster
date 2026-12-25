@@ -172,7 +172,7 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 | 순서 | 내용 | 만들어지는 것 |
 | --- | --- | --- |
 | 1 | 환경 점검, Playit 터널 조회 | |
-| 2 | K3s v1.35.5 설치 | `~/.kube/config` |
+| 2 | K3s v1.35.5 설치 | `~/.kube/config`, `~/.astroneer/storage` |
 | 3 | Node.js 24, astroctl 0.6.0 설치 | `/usr/local/bin/astroctl` |
 | 4 | 배포 파일, 인증서, 토큰 생성 | `~/.astroneer/site`, `~/.astroneer/pki` |
 | 5 | 노드 2 연결 | 브리지 `astro-br0`, 네임스페이스 `astro-node2` |
@@ -182,7 +182,18 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 
 중간에 실패하면 원인을 고친 뒤 같은 명령을 다시 실행하세요. 끝난 단계는 건너뜁니다. 실행 중인 게임 서버와 이미 있는 월드, 인증서, Secret은 바꾸지 않습니다. 중지된 게임 서버에는 새 배포 설정을 적용하고 다시 시작합니다. 중지 상태로 두려면 `--no-start`를 붙이세요. `astroctl cluster upgrade`로 바꾼 게임 이미지는 유지합니다.
 
-배포 파일, 인증서, 작업 파일은 `~/.astroneer`에 있습니다. 이전 스크립트가 홈 폴더에 만든 `~/astro-setup`, `~/astro-pki`, `~/astro-site`는 다시 실행할 때 이 폴더로 옮기고 `astroctl` 로그인 설정의 경로도 고칩니다. 직접 옮기거나 지우지 마세요. 옮긴 뒤에는 전에 받아 둔 스크립트를 쓰지 마세요. 인증서를 새로 만들어 관리 API 로그인이 실패합니다.
+설치와 운영에 쓰는 파일은 모두 `~/.astroneer`에 있습니다.
+
+| 폴더 | 내용 |
+| --- | --- |
+| `storage` | 월드. 서버마다 `pvc-<UID>_astro-servers_saved-<ID>-0` 폴더가 하나씩 있고, 게임 저장 파일과 설정은 그 안의 `world`에 있습니다. |
+| `backup` | 월드 백업 |
+| `pki` | 인증서와 관리 토큰 |
+| `site`, `setup` | 배포 파일과 설치 작업 파일 |
+
+월드의 위치는 월드를 처음 만들 때 정해집니다. 이전 스크립트로 만든 월드는 다시 실행해도 `/var/lib/rancher/k3s/storage`에 그대로 있고, 그 뒤에 추가한 서버의 월드만 `storage`에 만듭니다. 서버를 실행하는 동안에는 `storage`의 파일을 옮기거나 고치지 마세요.
+
+이전 스크립트가 홈 폴더에 만든 `~/astro-setup`, `~/astro-pki`, `~/astro-site`와 매뉴얼의 `~/astro-backup`은 다시 실행할 때 이 폴더로 옮기고 `astroctl` 로그인 설정의 경로도 고칩니다. 직접 옮기거나 지우지 마세요. 옮긴 뒤에는 전에 받아 둔 스크립트를 쓰지 마세요. 인증서를 새로 만들어 관리 API 로그인이 실패합니다.
 
 다시 실행하면 지난번 서버 수와 관리용 ID를 기본값으로 보여 줍니다. 월드가 있는 서버나 이미 연결한 노드 2가 입력에서 빠지면 중단합니다. 서버를 추가하려면 더 큰 수를 입력하세요. 기존 서버의 포트는 그대로 유지됩니다. 터널 주소가 바뀐 서버는 `astroctl stop <ID> --wait`로 중지한 뒤 다시 실행합니다.
 
@@ -244,13 +255,34 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 
 ## 삭제
 
-> 월드와 백업하지 않은 저장 파일이 모두 사라집니다. 먼저 백업하세요.
-
-두 노드를 모두 삭제할 때만 사용하세요. WSL 배포판은 네트워크를 함께 쓰므로 노드 2만 제거해도 노드 1의 Pod 네트워크가 지워집니다. 노드 2만 제거하는 절차는 아직 검증하지 않았습니다.
+직접 설치한 Ubuntu와 WSL에서 같은 명령을 사용합니다. `sudo`를 쓸 수 있는 일반 사용자로 실행하세요.
 
 ```sh
-sudo k3s-agent-uninstall.sh      # 노드 2
-sudo k3s-uninstall.sh            # 노드 1
+curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-uninstall.sh | ASTROCTL_LANG=ko bash
 ```
 
-Windows 자동 시작은 작업 스케줄러에서 `Astroneer WSL <배포판>` 작업을 지우면 해제됩니다.
+스크립트는 설치된 항목을 확인하고 필요한 것을 먼저 모두 묻습니다. 그다음 삭제할 항목을 보여 주고, 확인을 받은 뒤에만 삭제를 시작합니다.
+
+| 질문 | 기본값 | 설명 |
+| --- | --- | --- |
+| 월드를 백업할까요? | `yes` | 실행 중인 게임을 종료해 월드를 저장한 뒤 `~/.astroneer/backup`에 백업하고 원본과 비교합니다. 여기까지 실패하면 아무것도 삭제하지 않고 게임을 다시 시작합니다. |
+| 노드 2의 WSL 배포판 이름 | 그대로 둠 | 노드가 2대일 때만 묻습니다. 비워 두면 노드 1만 삭제하며, 노드 2는 나중에 그 배포판에서 같은 명령으로 삭제할 수 있습니다. |
+| Node.js도 삭제할까요? | `no` | `/usr/local`에 설치된 Node.js가 있을 때만 묻습니다. 다른 프로그램이 쓰고 있을 수 있습니다. `yes`면 `/root/.npm`의 npm 파일도 지웁니다. |
+
+> `no`로 답하면 월드는 백업 없이 사라지며 되돌릴 수 없습니다.
+
+묻지 않고 기본값으로 삭제하려면 `ASTROCTL_LANG=ko bash -s -- --yes`로 실행합니다. 답은 `BACKUP`, `REMOVE_NODE`, `NODE2_DISTRO` 환경 변수로도 정할 수 있습니다.
+
+| 삭제하는 것 | 남기는 것 |
+| --- | --- |
+| K3s와 게임 서버, Playit 에이전트, 월드 | `~/.astroneer/backup`의 백업 |
+| `~/.astroneer`의 나머지 설치 파일, 인증서, 토큰 | `~/.astroneer`에 직접 넣은 다른 파일 |
+| kubeconfig의 이 클러스터 설정과 `.bashrc`의 `KUBECONFIG` 줄 | kubeconfig의 다른 클러스터 설정과 `.bak` 파일. 다른 클러스터 설정이 있으면 `KUBECONFIG` 줄도 남깁니다. |
+| `/etc/hosts`의 관리 API 호스트 이름 | `/etc/wsl.conf`의 `generateHosts=false` |
+| `astroctl` | `curl`, `openssl` 같은 Ubuntu 패키지와 직접 추가한 `ufw` 규칙 |
+| Windows 자동 시작 작업, 노드 2와 브리지(WSL) | Playit 계정의 에이전트와 터널 |
+
+- 이 스크립트로 설치하지 않은 프로그램이 K3s에 있으면 아무것도 바꾸지 않고 멈춥니다.
+- `k3s-uninstall.sh`를 이미 실행했거나 삭제가 중간에 끊겼다면 스크립트를 다시 실행하세요. 남은 항목만 정리합니다.
+- 게임 서버 하나나 노드 2만 삭제하는 기능은 없습니다. WSL 배포판은 네트워크를 함께 쓰므로 노드 2만 지워도 노드 1의 Pod 네트워크가 끊깁니다.
+- 백업에서 월드를 되돌리는 절차는 아직 검증하지 않았습니다.

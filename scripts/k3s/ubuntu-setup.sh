@@ -31,6 +31,8 @@ if grep -qi microsoft /proc/sys/kernel/osrelease; then WSL=yes CTX=astro-wsl; el
 WORK=$HOME/.astroneer/setup
 PKI=$HOME/.astroneer/pki
 SITE_HOME=$HOME/.astroneer/site
+# K3s keeps the worlds of new servers here. A world that exists stays in its folder.
+STORAGE=$HOME/.astroneer/storage
 API_IMAGE=ghcr.io/astroneer-cluster/astro-api
 API_DIGEST=sha256:8250164e8e637541d823d44c3eaae2954268bd4fa63bce5477b0c325e14a4f3f
 ROUTER_IMAGE=ghcr.io/astroneer-cluster/astro-router
@@ -609,7 +611,7 @@ use_old_names() {
 # Earlier installers kept these folders directly in the home folder.
 move_old_folders() {
   local name old root=$HOME/.astroneer
-  for name in setup pki site; do
+  for name in setup pki site backup; do
     old=$HOME/astro-$name
     if [ -d "$old" ] && [ ! -e "$root/$name" ]; then
       (umask 077; mkdir -p "$root")
@@ -908,6 +910,8 @@ put() {  # path mode; content on stdin. Returns 1 when unchanged.
   sudo install -D -m "$2" -o root -g root "$tmp" "$1"; rm "$tmp"
 }
 
+storage_set() { [[ $(k -n kube-system get configmap local-path-config -o jsonpath='{.data.config\.json}') == *"\"$STORAGE\""* ]]; }
+
 install_k3s() {
   local restart=no config=/etc/rancher/k3s/config.yaml
   local wanted=$'node-ip: 10.77.0.1\nflannel-iface: astro-br0\ntls-san: [10.77.0.1]'
@@ -924,8 +928,10 @@ install_k3s() {
     sudo systemctl enable --now astro-bridge.service 2>/dev/null
     if printf '%s\n' "$wanted" | put "$config" 600; then restart=yes; fi
   fi
-  # Every game server is a Pod on this node, and K3s allows 110 Pods by default.
   # kubectl of K3s warns on every use when it cannot read a file in this folder.
+  (umask 077; mkdir -p "$STORAGE")
+  echo "default-local-storage-path: $STORAGE" | put /etc/rancher/k3s/config.yaml.d/astro-storage.yaml 644 || true
+  # Every game server is a Pod on this node, and K3s allows 110 Pods by default.
   if [ "$SERVER_COUNT" -gt 80 ] && echo 'kubelet-arg+: [max-pods=250]' | put /etc/rancher/k3s/config.yaml.d/astro-max-pods.yaml 644; then
     restart=yes
   fi
@@ -933,9 +939,12 @@ install_k3s() {
     say install "K3s $K3S_VERSION"
     curl -fsSL https://get.k3s.io -o "$WORK/k3s-install.sh"
     sudo env INSTALL_K3S_VERSION="$K3S_VERSION" sh "$WORK/k3s-install.sh" server
-  elif [ "$restart" = yes ]; then
+    restart=no
+  # Ask K3s itself, because an earlier run may have stopped before the restart.
+  elif [ "$restart" = yes ] || ! storage_set 2>/dev/null; then
     say k3s_restart
     sudo systemctl restart k3s
+    restart=yes
   else
     sudo systemctl start k3s
   fi
@@ -944,6 +953,12 @@ install_k3s() {
   note wait_nodes
   wait_for 180 "$(msg node_1)" node_ready "$NODE1_NAME"
   wait_for 300 'Traefik' k -n kube-system rollout status deploy/traefik --timeout=5s
+  wait_for 120 'local-path' storage_set
+  # A running provisioner notices a new folder late and would create the next world in the old one.
+  if [ "$restart" = yes ]; then
+    k -n kube-system rollout restart deploy/local-path-provisioner >/dev/null
+    k -n kube-system rollout status deploy/local-path-provisioner --timeout=120s
+  fi
   if [ -n "${NODE2_DISTRO:-}" ]; then sudo /usr/local/sbin/astro-bridge; fi
 }
 

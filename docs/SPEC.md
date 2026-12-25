@@ -297,7 +297,7 @@ For an orphan investigation, freeze new requests and writers, drain in-flight re
 
 - Select each game destination by the ingress `IP:port` or by the dedicated relay listener port to which the load balancer maps it. Distinct DNS names that resolve to the same IP and UDP port are indistinguishable. Each game Pod can keep its internal port at `8777/UDP` in its own network namespace.
 - Each server's dedicated PVC holds the game's `Astro/Saved` directory. Worlds use separate volumes. Retain PVCs when scaling StatefulSets down and manage operator-initiated volume deletion and backups independently.
-- Single-node K3s uses `local-path` for restarts on the same node. Multi-node clusters use movable, replicated CSI volumes. Fence writes from the previous game Pod before attaching the volume to another node. The controller uses a Kubernetes `Lease` to prevent duplicate execution.
+- Single-node K3s uses `local-path` for restarts on the same node. The Ubuntu installer creates new volumes in `~/.astroneer/storage` of the installing user. Existing volumes keep their folder. Multi-node clusters use movable, replicated CSI volumes. Fence writes from the previous game Pod before attaching the volume to another node. The controller uses a Kubernetes `Lease` to prevent duplicate execution.
 
 For detailed topology, see the [HTML architecture diagram](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/astroneer-k3s-architecture.html), [routing design](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/server-routing-and-lifecycle.md), and [multi-node operations guide](kubernetes-multinode.md).
 

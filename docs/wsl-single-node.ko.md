@@ -66,21 +66,25 @@ generateHosts=false
 
 ## 2. K3s 설치
 
-이 매뉴얼에서 만드는 파일은 `~/.astroneer`에 모읍니다. 이전 매뉴얼대로 `~/astro-setup`, `~/astro-pki`, `~/astro-site`를 만들었다면 새 경로로 옮긴 뒤 [8단계](#8-배포와-https-확인)의 `astroctl auth login`을 다시 실행하세요.
+이 매뉴얼에서 만드는 파일은 `~/.astroneer`에 모읍니다. 이전 매뉴얼대로 `~/astro-setup`, `~/astro-pki`, `~/astro-site`, `~/astro-backup`을 만들었다면 새 경로로 옮긴 뒤 [8단계](#8-배포와-https-확인)의 `astroctl auth login`을 다시 실행하세요.
 
 ```sh
 (umask 077; mkdir -p ~/.astroneer)
-for d in setup pki site; do mv -nT ~/astro-$d ~/.astroneer/$d; done
+for d in setup pki site backup; do mv -nT ~/astro-$d ~/.astroneer/$d; done
 ```
 
 설치 스크립트를 받아 내용을 확인한 뒤 버전을 고정해 실행합니다.
 
 ```sh
-(umask 077; mkdir -p ~/.astroneer/setup) && cd ~/.astroneer/setup
+(umask 077; mkdir -p ~/.astroneer/setup ~/.astroneer/storage) && cd ~/.astroneer/setup
+sudo mkdir -p /etc/rancher/k3s/config.yaml.d
+echo "default-local-storage-path: $HOME/.astroneer/storage" | sudo tee /etc/rancher/k3s/config.yaml.d/astro-storage.yaml
 curl -sfL https://get.k3s.io -o k3s-install.sh
 less k3s-install.sh
 sudo env INSTALL_K3S_VERSION='v1.35.5+k3s1' sh k3s-install.sh server
 ```
+
+`astro-storage.yaml`은 월드를 `~/.astroneer/storage`에 저장하게 합니다. 이미 만든 월드의 위치는 바뀌지 않습니다.
 
 관리자 kubeconfig를 본인만 읽을 수 있게 복사하고 컨텍스트 이름을 정합니다. 다른 클러스터의 설정 파일이 이미 있으면 이름을 바꿔 보관합니다.
 
@@ -518,8 +522,8 @@ astroctl save factory --wait
 astroctl saves factory
 pv=$(kubectl --context astro-wsl -n astro-servers get pvc saved-factory-0 -o jsonpath='{.spec.volumeName}')
 dir=$(kubectl --context astro-wsl get pv "$pv" -o jsonpath='{.spec.local.path}{.spec.hostPath.path}')
-mkdir -p -m 700 ~/astro-backup
-sudo cp -a "$dir/world" ~/astro-backup/factory-$(date +%Y%m%d-%H%M%S)
+(umask 077; mkdir -p ~/.astroneer/backup)
+sudo cp -a "$dir/world" ~/.astroneer/backup/factory-$(date +%Y%m%d-%H%M%S)
 ```
 
 `save`가 `unknown · save_could_be_automatic`과 종료 코드 1을 반환할 수 있습니다. 자동 저장과 시점이 겹쳐 어느 쪽이 저장했는지 구분하지 못했다는 뜻입니다. `saves`의 `date`가 마지막 접속자가 나간 시각보다 뒤인지 확인하세요. 이 시각은 UTC입니다.

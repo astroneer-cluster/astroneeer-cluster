@@ -27,6 +27,10 @@ jobs:
           sudo locale-gen en_US.UTF-8
           shellcheck -S warning scripts/k3s/ubuntu-setup.sh scripts/k3s/tests/test-ubuntu-setup.sh
           bash scripts/k3s/tests/test-ubuntu-setup.sh
+      - name: Verify the Ubuntu uninstaller
+        run: |
+          shellcheck -S warning scripts/k3s/ubuntu-uninstall.sh scripts/k3s/tests/test-ubuntu-uninstall.sh scripts/k3s/tests/test-ubuntu-cycle.sh
+          bash scripts/k3s/tests/test-ubuntu-uninstall.sh
       - name: Test the game-only shutdown hook with real Linux process descriptors
         run: |
           set -euo pipefail
@@ -34,3 +38,12 @@ jobs:
           docker run --rm --entrypoint /bin/sh "$image" -ec 'cat "$(command -v deno)"' > "$RUNNER_TEMP/deno"
           chmod +x "$RUNNER_TEMP/deno"
           DENO_BIN="$RUNNER_TEMP/deno" timeout 35 node scripts/k3s/tests/stop-hook.mjs
+  ubuntu-cycle:
+    name: Install and uninstall on Ubuntu
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash scripts/k3s/tests/test-ubuntu-cycle.sh
