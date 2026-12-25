@@ -270,19 +270,17 @@ unset SERVER_100_PASSWORD
 
 choose "$one"
 # shellcheck disable=SC2034
-SERVER_1_NAME=Test SERVER_1_PASSWORD="" SERVER_1_OWNER="" SERVER_1_MAX_PLAYERS=8
 check_values
 rejects eval 'PLAYIT_KEY_1=short; check_values'
 rejects eval 'SERVER_1_PORT=70000; check_values'
 rejects eval 'SERVER_1_ORIGIN=192.168.0.2; check_values'
-rejects eval 'SERVER_1_MAX_PLAYERS=9; check_values'
 rejects eval 'choose "$one" "${two/35770/35769}"; check_values'
 rejects eval 'choose "$one" "$two" "moon 192.0.2.57 35771 192.168.0.2"; check_values'
 rejects eval 'API_HOST="bad host"; check_values'
 rejects use_tunnel SERVER_1 'example.invalid 35769 10.43.0.77 8777'
 
 for id in a my-base-2 abcdefghijklmno true n; do valid_id "$id" || fail "refused ID: $id"; done
-for id in '' A 1a a- -a a--b a_b 'a b' abcdefghijklmnop servers game; do rejects valid_id "$id"; done
+for id in '' A 1a a- -a a--b a_b 'a b' abcdefghijklmnop; do rejects valid_id "$id"; done
 
 # The number of servers and their IDs come from the answers, then from the last run.
 servers_test() (  # expected settings...
@@ -325,8 +323,49 @@ answers_test() (  # expected answers...
   ask_servers > /dev/null
   [ "${SERVERS[*]}" = "$want" ] || fail "servers are '${SERVERS[*]}', not '$want'"
 )
-answers_test 'base moon' two 2 Base base base moon
+answers_test 'base moon' two 2 Base game base base moon
 answers_test 'factory second server-3' 3 '' '' ''
+(
+  SERVERS=(base)
+  for id in servers game; do [[ $(id_problem "$id") == *" $id is reserved"* ]] || fail "the reserved ID $id is not explained"; done
+  [[ $(id_problem moon-) == *'come last'* && $(id_problem base) == *'already used'* && -z $(id_problem moon) ]] || fail 'a wrong ID is not explained'
+)
+game_test() (  # expected-result given-settings answers...
+  want=$1 given=$2; shift 2
+  answers=("$@")
+  forget; SERVERS=(factory) ASSUME_YES=no
+  eval "$given"
+  # Give the answers in order. An empty one takes the default.
+  ask() { [ -z "${!1:-}" ] || return 0; [ ${#answers[@]} -gt 0 ] || exit 3; printf -v "$1" %s "${answers[0]:-$3}"; answers=("${answers[@]:1}"); }
+  ask_game 1 > "$tmp/asked"
+  got="$SERVER_1_NAME|$SERVER_1_PASSWORD|$SERVER_1_OWNER|$SERVER_1_MAX_PLAYERS"
+  [ "$got" = "$want" ] && [ ${#answers[@]} = 0 ] || fail "the game settings are '$got', not '$want'"
+)
+game_test 'Astroneer factory|||8' '' '' '' '' ''
+game_test 'Base|join me|me|4' '' '서버' Base '암호' 'join me' me 9 0 four 4
+[ "$(grep -c SERVER_1_ "$tmp/asked")" = 5 ] || fail 'a wrong answer is not explained'
+if grep -q '암호' "$tmp/asked"; then fail 'a password is shown'; fi
+game_test 'Base|||4' 'SERVER_1_NAME=Base SERVER_1_MAX_PLAYERS=4' '' ''
+rejects game_test '' SERVER_1_MAX_PLAYERS=9 '' '' '' 8
+rejects game_test '' SERVER_1_NAME='서버' Base '' '' 8
+
+# The questions already look at the cluster, also in a shell opened before the first installation.
+found=$(unset KUBECONFIG; HOME=$tmp WORK=$tmp/main; preflight() { :; }; collect() { bash -c 'echo "$KUBECONFIG"'; exit; }; main)
+[ "$found" = "$tmp/.kube/config" ] || fail "the questions use the kubeconfig '$found'"
+# Without node 2 its tunnel is missing, so name the cause before asking for tunnels.
+(
+  k() { [[ $* == *'get deployment playit-agent-2'* ]]; }
+  ask_servers() { :; }
+  check_node2() { :; }
+  PLAYIT_KEY_1=$key API_HOST=astro.example.test WSL=yes NODE2_DISTRO=
+  [[ $( (ASSUME_YES=yes; collect) 2>&1) == *'NODE2_DISTRO and PLAYIT_KEY_2'* ]] || fail 'a run without questions does not name node 2'
+  answers=('' node-2)
+  ask() { printf -v "$1" %s "${answers[0]}"; answers=("${answers[@]:1}"); }
+  ASSUME_YES=no
+  ask_valid NODE2_DISTRO question '' node2_problem > "$tmp/node2"
+  [ "$NODE2_DISTRO" = node-2 ] && grep -q 'NODE2_DISTRO and PLAYIT_KEY_2' "$tmp/node2" || fail 'node 2 is not asked again'
+)
+(k() { return 1; }; [ -z "$(node2_problem '')" ]) || fail 'a new installation needs node 2'
 
 # Servers take UDP ports: from several tunnels, or from one tunnel with a range.
 tunnel() { printf '{"port_type":"%s","port_count":%s,"display_address":"%s","agent_config":{"fields":[{"name":"local_ip","value":"%s"},{"name":"local_port","value":"%s"}]}}' "$@"; }
@@ -357,7 +396,7 @@ tunnels_test '3000 10.43.0.3' a "$single" "$other"
 rejects tunnels_test '' 'a b' "$single"
 rejects tunnels_test '' 'a b' "$single" "$(tunnel udp 1 b.test:3000 10.43.0.4 3000)"
 rejects tunnels_test '' a "$(tunnel tcp 1 a.test:3000 10.43.0.3 3000)"
-[[ $( (tunnels_test '' 'a b c' "$range") 2>&1) == *'3 UDP ports'*'has 2.'* ]] || fail 'the missing ports are not counted'
+[[ $( (tunnels_test '' 'a b c' "$range") 2>&1) == *'3 UDP ports'*'has 2.'*SERVER_COUNT* ]] || fail 'the missing ports are not counted'
 # A given address is used as it is, and its port is not given to another server.
 preset='SERVER_2_IP=192.0.2.9 SERVER_2_PORT=3000 SERVER_2_ORIGIN=10.43.0.9' \
   tunnels_test '3001 10.43.0.3 3000 10.43.0.9' 'a b' "$range"
@@ -410,22 +449,22 @@ touch "$tmp/.bashrc"
 
 # Names must be accepted in locales where letters do not sort between space and tilde.
 if locale -a | grep -qi '^en_US\.utf-\?8$'; then
-  LC_ALL=en_US.UTF-8 bash -c 'source scripts/k3s/ubuntu-setup.sh; PLAYIT_KEY_1=$1 API_HOST=astro.example.test
-    SERVER_COUNT=1 SERVERS=(factory) SERVER_1_IP=192.0.2.55 SERVER_1_PORT=35769 SERVER_1_ORIGIN=10.43.0.77 SERVER_1_NAME="Astroneer factory"; check_values' _ "$key" ||
+  [ -z "$(LC_ALL=en_US.UTF-8 bash -c 'source scripts/k3s/ubuntu-setup.sh; text_problem "Astroneer factory" SERVER_1_NAME')" ] ||
     fail 'the default name was refused under en_US.UTF-8'
 fi
 
 # A rerun must refuse a layout that drops what is already deployed. k() stands in for the cluster.
-deployed() (  # objects "running game args"
+deployed() (  # objects "running game args". An object pvc is the world of second, world=ID another one.
   objects=$1 live_args=$2
   k() {
     case "$*" in
       *'get namespace'*) echo namespace/astro-servers ;;
-      *'get pvc saved-second-0'*) [[ $objects != *pvc* ]] || echo pvc/saved-second-0 ;;
-      *'get pvc saved-moon-0'*) [[ $objects != *moon* ]] || echo pvc/saved-moon-0 ;;
+      *'get pvc'*)
+        [[ $objects != *pvc* ]] || printf 'saved-second-0 '
+        [[ $objects != *world=* ]] || printf 'saved-%s-0 ' "${objects##*world=}"
+        printf 'saved-factory-0 other-data ' ;;
       *'get deployment'*) [[ $objects != *agent-2* ]] || echo deployment/playit-agent-2 ;;
       *'get statefulsets'*replicas*) [[ $objects != *running* ]] || printf 'second ' ;;
-      *'get statefulsets'*) printf 'factory second %s ' "${objects##*world=}" ;;
       *'get statefulset second'*) printf '%s' "$live_args" ;;
     esac
   }
@@ -441,6 +480,7 @@ two 'pvc running' '["--public-ip","$(PUBLIC_IP)"] [{"name":"PUBLIC_IP","value":"
   fail 'an address kept in env was refused'
 rejects deployed pvc ''
 rejects two 'pvc world=moon' ''
+[[ $( (deployed world=my-base-2 '') 2>&1) == *'server my-base-2 is missing'* ]] || fail 'a world without a StatefulSet is not named'
 rejects deployed agent-2 ''
 rejects two 'pvc running' '["--public-ip","192.0.2.56","--public-port","8777"]'
 

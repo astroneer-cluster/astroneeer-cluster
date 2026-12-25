@@ -122,7 +122,8 @@ messages_en() {
     [ports_equal]='The servers {1} and {2} have the same port ({3}).'
     [count_format]='SERVER_COUNT must be a whole number of 1 or more.'
     [count_router]='This version of astro-router can serve {2} game servers, not {1}.'
-    [id_format]='The management ID {1} cannot be used. Use 1-15 lowercase letters, digits or single hyphens and start with a letter.'
+    [id_format]='The management ID {1} cannot be used. Start with a letter and use 1-15 lowercase letters, digits or hyphens. Hyphens cannot be repeated or come last.'
+    [id_reserved]='The management ID {1} is reserved. Enter another one.'
     [id_used]='The management ID {1} is already used by another server.'
 
     [tunnel_lookup]='Could not look up the tunnels from Playit. Check the key and the internet connection.'
@@ -130,7 +131,7 @@ messages_en() {
     [tunnel_ip]='Tunnel {1}: change the Local IP ({2}) to an unused address in 10.43.0.0/16.'
     [tunnel_host]='Could not find the public address of {1}.'
     [no_tunnel]='No UDP tunnel was found for the agent. See how to prepare the Playit tunnels in the manual.'
-    [tunnel_count]='{1} UDP ports with different numbers are needed, one for each game server, but Playit has {2}. Raise the Port count of a UDP tunnel or add another UDP tunnel.'
+    [tunnel_count]='{1} UDP ports with different numbers are needed, one for each game server, but Playit has {2}. Raise the Port count of a UDP tunnel, add another UDP tunnel or install fewer servers (SERVER_COUNT).'
 
     [check]='Checking this computer'
     [not_root]='Run this as a regular user, not as root.'
@@ -277,6 +278,7 @@ messages_ko() {
     [count_format]='SERVER_COUNT에는 1 이상의 정수를 입력하세요.'
     [count_router]='이 버전의 astro-router는 게임 서버를 {2}대까지 처리합니다. {1}대는 설치할 수 없습니다.'
     [id_format]='관리용 ID {1} 은 쓸 수 없습니다. 영문 소문자로 시작하고 소문자, 숫자, 하이픈으로 1-15자를 입력하세요. 하이픈은 연달아 쓰거나 끝에 쓸 수 없습니다.'
+    [id_reserved]='관리용 ID {1} 은 예약되어 있어 쓸 수 없습니다. 다른 ID를 입력하세요.'
     [id_used]='관리용 ID {1} 은 다른 서버가 쓰고 있습니다.'
 
     [tunnel_lookup]='Playit에서 터널을 조회하지 못했습니다. 키와 인터넷 연결을 확인하세요.'
@@ -284,7 +286,7 @@ messages_ko() {
     [tunnel_ip]='{1} 터널의 Local IP({2})를 10.43.0.0/16의 비어 있는 주소로 바꾸세요.'
     [tunnel_host]='{1} 의 공인 주소를 찾지 못했습니다.'
     [no_tunnel]='에이전트에 UDP 터널이 없습니다. 매뉴얼의 Playit 터널 준비 단계를 확인하세요.'
-    [tunnel_count]='게임 서버마다 번호가 다른 UDP 포트가 하나씩, 모두 {1}개 필요하지만 Playit에는 {2}개 있습니다. UDP 터널의 Port count를 늘리거나 UDP 터널을 추가하세요.'
+    [tunnel_count]='게임 서버마다 번호가 다른 UDP 포트가 하나씩, 모두 {1}개 필요하지만 Playit에는 {2}개 있습니다. UDP 터널의 Port count를 늘리거나, UDP 터널을 추가하거나, 서버 수(SERVER_COUNT)를 줄이세요.'
 
     [check]='환경 확인'
     [not_root]='root가 아닌 일반 사용자로 실행하세요.'
@@ -431,6 +433,7 @@ messages_ja() {
     [count_format]='SERVER_COUNT には 1 以上の整数を指定してください。'
     [count_router]='このバージョンの astro-router が扱えるゲームサーバーは {2} 台までです。{1} 台はインストールできません。'
     [id_format]='管理用 ID {1} は使えません。英小文字で始め、英小文字、数字、ハイフンで 1-15 文字にしてください。ハイフンは連続して使ったり末尾に置いたりできません。'
+    [id_reserved]='管理用 ID {1} は予約されているため使えません。別の ID を入力してください。'
     [id_used]='管理用 ID {1} は別のサーバーが使っています。'
 
     [tunnel_lookup]='Playit からトンネルを取得できませんでした。キーとインターネット接続を確認してください。'
@@ -438,7 +441,7 @@ messages_ja() {
     [tunnel_ip]='トンネル {1} の Local IP ({2}) を 10.43.0.0/16 の未使用のアドレスに変更してください。'
     [tunnel_host]='{1} の公開アドレスが見つかりませんでした。'
     [no_tunnel]='エージェントに UDP トンネルがありません。マニュアルの Playit トンネルの準備手順を確認してください。'
-    [tunnel_count]='ゲームサーバーごとに番号の異なる UDP ポートが 1 つずつ、合計 {1} 個必要ですが、Playit には {2} 個しかありません。UDP トンネルの Port count を増やすか、UDP トンネルを追加してください。'
+    [tunnel_count]='ゲームサーバーごとに番号の異なる UDP ポートが 1 つずつ、合計 {1} 個必要ですが、Playit には {2} 個しかありません。UDP トンネルの Port count を増やすか、UDP トンネルを追加するか、サーバーの台数 (SERVER_COUNT) を減らしてください。'
 
     [check]='環境の確認'
     [not_root]='root ではなく一般ユーザーで実行してください。'
@@ -576,10 +579,8 @@ valid_key() { [[ $1 =~ ^[0-9a-f]{64}$ ]]; }
 valid_port() { [[ $1 =~ ^[1-9][0-9]{0,4}$ ]] && [ "$1" -le 65535 ]; }
 valid_ip() { [[ $1 =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; }
 
-# The ID becomes a port name (15 characters) and must not match a name in use.
-valid_id() {
-  [[ $1 =~ ^[a-z]([a-z0-9-]*[a-z0-9])?$ ]] && [ ${#1} -le 15 ] && [[ $1 != *--* ]] && [[ ! $1 =~ ^(servers|game)$ ]]
-}
+# The ID becomes a port name, which has at most 15 characters.
+valid_id() { [[ $1 =~ ^[a-z]([a-z0-9-]*[a-z0-9])?$ ]] && [ ${#1} -le 15 ] && [[ $1 != *--* ]]; }
 
 setting() { local key=SERVER_$1_$2; printf %s "${!key:-}"; }  # server-number key
 
@@ -645,15 +646,23 @@ count_problem() {
 }
 id_problem() {
   if ! valid_id "$1"; then msg id_format "$1"
+  # The API and the port of the game already use these names.
+  elif [[ $1 =~ ^(servers|game)$ ]]; then msg id_reserved "$1"
   elif [ -n "$(number_of "$1")" ]; then msg id_used "$1"; fi
 }
 
+node2_problem() {
+  if [ -z "$1" ] && k -n astro-router get deployment playit-agent-2 >/dev/null 2>&1; then msg node2_missing; fi
+}
+text_problem() { [[ $1 =~ ^[\ -~]*$ ]] || msg ascii_only "$2"; }
+players_problem() { [[ $1 =~ ^[1-8]$ ]] || msg players_range "$2"; }
+
 # Ask again after a wrong answer. A wrong value from the settings stops the run.
-ask_valid() {  # variable prompt default check
+ask_valid() {  # variable prompt default check [secret]
   local given=${!1:-} problem
   while true; do
-    ask "$1" "$2" "$3"
-    problem=$("$4" "${!1}")
+    ask "$1" "$2" "$3" "${5:-}"
+    problem=$("$4" "${!1}" "$1")
     [ -n "$problem" ] || return 0
     if [ -n "$given" ] || [ "$ASSUME_YES" = yes ]; then stop "$problem"; fi
     show "$problem"
@@ -771,19 +780,15 @@ check_values() {
     [ -z "${ports[${!v}]:-}" ] || die ports_equal "${ports[${!v}]}" "${SERVERS[n - 1]}" "${!v}"
     ports[${!v}]=${SERVERS[n - 1]}
     v=${p}_ORIGIN; [[ ${!v:-} == 10.43.* ]] && valid_ip "${!v}" || die origin_range "$v"
-    v=${p}_MAX_PLAYERS; [[ ${!v:-8} =~ ^[1-8]$ ]] || die players_range "$v"
-    for v in "${p}_NAME" "${p}_PASSWORD" "${p}_OWNER"; do
-      [[ ${!v:-} =~ ^[\ -~]*$ ]] || die ascii_only "$v"
-    done
   done
 }
 
 ask_game() {  # server-number
   local p=SERVER_$1 id=${SERVERS[$1 - 1]}
-  ask "${p}_NAME" "$(msg ask_name "$id")" "Astroneer $id"
-  ask "${p}_PASSWORD" "$(msg ask_password "$id")" '' secret
-  ask "${p}_OWNER" "$(msg ask_owner "$id")" ''
-  ask "${p}_MAX_PLAYERS" "$(msg ask_players "$id")" 8
+  ask_valid "${p}_NAME" "$(msg ask_name "$id")" "Astroneer $id" text_problem
+  ask_valid "${p}_PASSWORD" "$(msg ask_password "$id")" '' text_problem secret
+  ask_valid "${p}_OWNER" "$(msg ask_owner "$id")" '' text_problem
+  ask_valid "${p}_MAX_PLAYERS" "$(msg ask_players "$id")" 8 players_problem
 }
 
 # ---------------------------------------------------------------- host
@@ -926,7 +931,6 @@ install_k3s() {
 # A reinstalled K3s has a new CA, so an older copy of the kubeconfig stops working.
 sync_kubeconfig() {
   local ca backup
-  export KUBECONFIG=$HOME/.kube/config
   mkdir -p "$HOME/.kube"
   wait_for 60 'K3s kubeconfig' sudo test -s /etc/rancher/k3s/k3s.yaml
   ca=$(sudo awk '/certificate-authority-data:/{print $2; exit}' /etc/rancher/k3s/k3s.yaml)
@@ -1440,15 +1444,15 @@ EOF
 # Refuse a run that would take away something the cluster already serves.
 # A failed lookup must stop the run: treating it as "absent" would scale live games to 0.
 check_deployed() {
-  local s n ip port init args namespace world agent live
+  local s n ip port init args namespace worlds agent
   RUNNING=
   namespace=$(k get namespace astro-servers --ignore-not-found -o name) || die cluster_lookup
   [ -n "$namespace" ] || return 0
-  live=$(k -n astro-servers get statefulsets -o jsonpath='{range .items[*]}{.metadata.name} {end}') || die cluster_lookup
-  for s in $live factory second; do
-    [ -z "$(number_of "$s")" ] || continue
-    world=$(k -n astro-servers get pvc "saved-$s-0" --ignore-not-found -o name) || die cluster_lookup
-    [ -z "$world" ] || die world_left "$s"
+  worlds=$(k -n astro-servers get pvc -o jsonpath='{range .items[*]}{.metadata.name} {end}') || die cluster_lookup
+  for s in $worlds; do
+    [[ $s =~ ^saved-(.+)-0$ ]] || continue
+    s=${BASH_REMATCH[1]}
+    [ -n "$(number_of "$s")" ] || die world_left "$s"
   done
   agent=$(k -n astro-router get deployment playit-agent-2 --ignore-not-found -o name) || die cluster_lookup
   if [ -z "${NODE2_DISTRO:-}" ] && [ -n "$agent" ]; then
@@ -1687,7 +1691,7 @@ collect() {
   use_old_names
   if [ "$ASSUME_YES" = no ] && ! { : </dev/tty; } 2>/dev/null; then die no_terminal; fi
   ask PLAYIT_KEY_1 "$(msg ask_key_1)" '' secret
-  if [ "$WSL" = yes ]; then ask NODE2_DISTRO "$(msg ask_node2)" ''; fi
+  if [ "$WSL" = yes ]; then ask_valid NODE2_DISTRO "$(msg ask_node2)" '' node2_problem; fi
   if [ -n "${NODE2_DISTRO:-}" ]; then ask PLAYIT_KEY_2 "$(msg ask_key_2)" '' secret
   else PLAYIT_KEY_2=; fi
   ask API_HOST "$(msg ask_host)" astro.example.test
@@ -1712,6 +1716,8 @@ main() {
   set -E
   trap 'printf "\n%s: %s\n" "${MESSAGES[error]}" "$(msg line_failed "$LINENO")" >&2' ERR
   (umask 077; mkdir -p "$WORK")
+  # A shell opened before the first installation does not have it, and the questions already look at the cluster.
+  export KUBECONFIG=$HOME/.kube/config
   preflight
   collect
   install_node
