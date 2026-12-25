@@ -403,8 +403,8 @@ kube_lines() {
   if ! kube_unused; then return; fi
   for file in "$HOME/.bashrc" "$HOME/.zshrc"; do if grep -qsxF "$KUBE_LINE" "$file"; then echo "$file"; fi; done
 }
-FISH_FILE=$HOME/.config/fish/conf.d/astroctl.fish
-fish_goes() { [ -e "$FISH_FILE" ] && kube_unused; }
+FISH_FILE=${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/astroctl.fish
+fish_goes() { [ "$(cat "$FISH_FILE" 2>/dev/null)" = 'set -q KUBECONFIG; or set -gx KUBECONFIG ~/.kube/config' ] && kube_unused; }
 
 # The installer puts astroctl next to the Node.js in use, which may be outside of /usr/local. There can be two copies.
 NPM_ROOT=/usr/local

@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../../.."
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 export ASTROCTL_LANG=en
-unset BACKUP REMOVE_NODE NODE2_DISTRO API_HOST WSL_DISTRO_NAME
+unset BACKUP REMOVE_NODE NODE2_DISTRO API_HOST WSL_DISTRO_NAME XDG_CONFIG_HOME
 script=scripts/k3s/ubuntu-uninstall.sh
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -190,6 +190,9 @@ succeeds 'active=inactive' --yes
 new_home; echo mine > "$tmp/home/.astroneer/notes"
 BACKUP=no succeeds '' --yes
 [[ $out == *"$tmp/home/.astroneer has other files"* && $(ls -A "$tmp/home/.astroneer") = notes ]] || fail 'a file of the user is gone'
+new_home; echo 'set -gx EDITOR vi' >> "$tmp/home/.config/fish/conf.d/astroctl.fish"
+BACKUP=no succeeds '' --yes
+grep -q EDITOR "$tmp/home/.config/fish/conf.d/astroctl.fish" || fail 'a changed file for fish was removed'
 new_home
 export KUBECONFIG=$tmp/home/.kube/config
 kubectl config set-cluster work --server=https://work.test >/dev/null

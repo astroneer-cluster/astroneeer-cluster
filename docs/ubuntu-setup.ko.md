@@ -283,7 +283,7 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 | `노드 2가 연결된 클러스터입니다` | `NODE2_DISTRO`와 `PLAYIT_KEY_2`를 입력합니다. |
 | `실행 중인 ... 서버의 주소가 터널과 다릅니다` | 저장하고 `astroctl stop <ID> --wait`로 중지한 뒤 다시 실행합니다. |
 | `두 배포판의 호스트 이름이 같습니다` | 1단계의 `hostname`을 서로 다르게 지정합니다. |
-| `Unable to read /etc/rancher/k3s/k3s.yaml` 또는 `... 조회 실패. 컨텍스트와 권한을 확인하세요` | `KUBECONFIG`가 없는 셸입니다. 새 터미널을 열거나 `export KUBECONFIG=$HOME/.kube/config`를 실행합니다. astroctl 0.7.1부터 astroctl 명령은 이 설정 없이도 됩니다. 그래도 나오면 `astroctl list`에서 서버 ID를 확인합니다. |
+| `Unable to read /etc/rancher/k3s/k3s.yaml`, `Could not read ... Check the context and its permissions` 또는 `... 조회 실패. 컨텍스트와 권한을 확인하세요` | `KUBECONFIG`가 없는 셸입니다. 지금 터미널에서는 `export KUBECONFIG=$HOME/.kube/config`를 실행합니다. 0.7.1 이상의 설치 스크립트를 다시 실행하면 bash, zsh, fish에 계속 적용되며, astroctl 0.7.1부터 astroctl 명령은 이 설정 없이도 됩니다. 그래도 나오면 `astroctl list`에서 서버 ID를 확인합니다. |
 | WSL 창을 닫은 뒤 서버가 꺼짐 | 스크립트를 다시 실행하고 자동 시작 질문에 `yes`로 답합니다. 설정 파일을 쓴다면 `AUTOSTART=yes`를 넣습니다. |
 | `cp: cannot create regular file '/hook/deno'` | 이 스크립트를 쓰지 않고 astroctl 0.2.0 이하로 배포한 클러스터에서 나옵니다. [싱글 노드 매뉴얼의 문제 해결](wsl-single-node.ko.md#wsl-재시작-후-게임-pod가-error일-때)대로 고칩니다. |
 

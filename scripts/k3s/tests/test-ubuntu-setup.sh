@@ -6,6 +6,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 # Keep kubectl away from the cluster of this computer.
 export ASTROCTL_LANG=en KUBECONFIG=/dev/null
+unset XDG_CONFIG_HOME
 # shellcheck source=scripts/k3s/ubuntu-setup.sh
 source scripts/k3s/ubuntu-setup.sh
 
@@ -472,13 +473,23 @@ printf 'alias a=b' > "$tmp/shells/.zshrc"; mkdir -p "$fish"
 grep -qx 'set -q KUBECONFIG; or set -gx KUBECONFIG ~/.kube/config' "$fish/conf.d/astroctl.fish" || fail 'fish does not get the kubeconfig'
 for shell in bash zsh fish; do
   if command -v "$shell" >/dev/null; then
-    [ "$(env -u KUBECONFIG HOME="$tmp/shells" "$shell" -ic 'echo "$KUBECONFIG"' 2>/dev/null)" = "$tmp/shells/.kube/config" ] || fail "$shell does not read the setting"
+    out=$(env -u KUBECONFIG HOME="$tmp/shells" "$shell" -ic 'echo "$KUBECONFIG"' 2>/dev/null) || true
+    [ "$out" = "$tmp/shells/.kube/config" ] || fail "$shell does not read the setting: $out"
     echo "$shell reads the kubeconfig setting."
   fi
 done
 echo 'export KUBECONFIG=/mine' | tee "$tmp/shells/.zshrc" > "$tmp/shells/.bashrc"
 shell_test >/dev/null
 [ "$(cat "$tmp/shells/.bashrc" "$tmp/shells/.zshrc" | sort -u)" = 'export KUBECONFIG=/mine' ] || fail 'a setting of the user was changed'
+echo 'export KUBECONFIG=/mine' > "$tmp/shells/.zshenv"; echo 'alias a=b' > "$tmp/shells/.zshrc"
+echo 'set -q KUBECONFIG; or set -gx KUBECONFIG /mine' > "$fish/config.fish"; rm "$fish/conf.d/astroctl.fish"
+[ "$(shell_test)" = './.bashrc ./.config/fish/config.fish ./.zshenv ./.zshrc' ] && [ "$(cat "$tmp/shells/.zshrc")" = 'alias a=b' ] ||
+  fail 'a setting of the user in another file is overridden'
+rm "$tmp/shells/.zshenv" "$fish/config.fish"; chmod 400 "$tmp/shells/.zshrc"; chmod 500 "$fish/conf.d"
+out=$(HOME=$tmp/shells; set_kubeconfig 2>&1) || fail "a file that cannot be written stops the installation: $out"
+[[ $out == *"Could not write $tmp/shells/.zshrc."*"$line"*"Could not write $fish/conf.d/astroctl.fish."* ]] || fail "a missing setting is not named: $out"
+chmod 700 "$fish/conf.d"
+(HOME=$tmp/shells XDG_CONFIG_HOME=$tmp/xdg; mkdir -p "$tmp/xdg/fish"; set_kubeconfig >/dev/null; [ -s "$tmp/xdg/fish/conf.d/astroctl.fish" ]) || fail 'XDG_CONFIG_HOME is ignored'
 
 # Names must be accepted in locales where letters do not sort between space and tilde.
 if locale -a | grep -qi '^en_US\.utf-\?8$'; then
