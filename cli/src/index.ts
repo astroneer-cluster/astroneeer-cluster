@@ -10,11 +10,16 @@ import { setAdmin } from './admin.js'
 import { bootstrap, deploy, install, playit, upgrade } from './deploy.js'
 import { layout, text } from './help.js'
 import { inventory } from './inventory/index.js'
+import { kubeconfig } from './kubeconfig.js'
 import { messages } from './messages/index.js'
 import { issue, reservations } from './provisioning.js'
 import { storage } from './storage.js'
 import { usageError } from './usage.js'
 import { backupWorld, restoreWorld } from './world.js'
+
+// Every kubectl that a command starts inherits this.
+const config = kubeconfig()
+if (config) process.env.KUBECONFIG = config
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 const cli = new Command()
