@@ -10,7 +10,7 @@ tmp=$(mktemp -d)
 export ASTRONEER_HOME=$tmp/home
 fail() { echo "FAIL: $*" >&2; exit 1; }
 k() { kubectl --context "$context" -n astro-servers "$@"; }
-game() { k exec "$server-0" -- sh -ec "cd /saved; $1"; }
+game() { k exec "$server-0" -c game -- sh -ec "cd /saved; $1"; }
 start() { k scale statefulset "$server" --replicas=1; k rollout status "statefulset/$server" --timeout=120s; }
 stop() {
   k scale statefulset "$server" --replicas=0
@@ -88,7 +88,14 @@ volume=$(k get pvc "saved-$server-0" -o jsonpath='{.spec.volumeName}')
 folder=$(k get pv "$volume" -o jsonpath='{.spec.local.path}{.spec.hostPath.path}')
 sudo tar -cz -C "$(dirname "$folder")" "$(basename "$folder")" | cat > "$tmp/worlds.tar.gz"
 
-change() { game "rm SaveGames/*; echo newer > 'SaveGames/OTHER\$2026.12.26-00.00.00.savegame'; sed -i 's/=SAVE_1/=OTHER/' Config/WindowsServer/AstroServerSettings.ini"; }
+# Another world with another active save. The settings are changed in place, so that they keep their owner.
+change() {
+  game "umask 002
+    rm SaveGames/*
+    echo newer > 'SaveGames/OTHER\$2026.12.26-00.00.00.savegame'
+    sed 's/=SAVE_1/=OTHER/' Config/WindowsServer/AstroServerSettings.ini > /tmp/settings
+    cat /tmp/settings > Config/WindowsServer/AstroServerSettings.ini"
+}
 for archive in "$file" "$tmp/worlds.tar.gz"; do
   echo "== Restore $(basename "$archive")"
   change
