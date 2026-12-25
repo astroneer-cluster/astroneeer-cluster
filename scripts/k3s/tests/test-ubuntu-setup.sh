@@ -424,11 +424,11 @@ render relays "base ${one#* }" "moon ${two#* }"
 [ "$(relays shared factory-relay=10.43.0.77 second-relay=10.43.0.79)" = second-relay ] || fail 'an unused relay stays'
 
 # The environment check must pass on a clean host, where no port is in use.
-check_host() (  # listening sockets, WSL, network links
-  listening=$1 WSL=${2:-no} links=${3:-}
+check_host() (  # listening sockets, WSL, network links, K3s unit
+  listening=$1 WSL=${2:-no} links=${3:-} unit=${4:-}
   HOME=$tmp
   ps() { echo systemd; }
-  systemctl() { return 3; }
+  systemctl() { [ "$1 $unit" = 'cat installed' ]; }
   sudo() { :; }
   ss() { printf '%s' "$listening"; }
   ip() { [[ " $links " == *" ${!#} "* ]]; }
@@ -438,7 +438,8 @@ check_host '' || fail 'clean host was refused'
 rejects check_host $'LISTEN 0 4096 *:6443 *:*\n'
 # A WSL distribution deleted with its K3s leaves rules that send port 443 to a Pod that is gone.
 check_host '' yes 'lo eth0' || fail 'a clean WSL distribution was refused'
-rejects check_host '' yes 'lo eth0 cni0'
+[[ $(check_host '' yes 'lo eth0 cni0' 2>&1) == *'wsl.exe --shutdown'* ]] || fail 'the network of a deleted distribution is not found'
+check_host '' yes 'lo eth0 cni0' installed || fail 'a stopped K3s cannot be started again'
 check_host '' no 'lo eth0 cni0' || fail 'the check for deleted distributions runs outside WSL'
 
 # K3s has to allow more Pods only when there are many servers, and to keep new worlds in ~/.astroneer/storage.
