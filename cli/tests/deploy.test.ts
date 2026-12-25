@@ -111,12 +111,29 @@ it('preserves router intent and fails closed on conflicting lifecycle ownership'
   expect(() => bootstrap(home, { context: ctx, apply: true }, run)).toThrow()
   expect(calls).toHaveLength(2)
 })
+it('previews and applies requests to a stopped game preserving other resources', () => {
+  const opts = { context: ctx, image: 'ghcr.io/owner/app@sha256:' + 'a'.repeat(64), gameCpu: '1000m' }
+  const old = JSON.stringify(resources[2]).replace(
+    '"image":"old"',
+    '"image":"old","resources":{"requests":{"memory":"1Gi"},"limits":{"memory":"4Gi"}}',
+  )
+  replies = [old, '{"items":[]}', old, '{"items":[]}']
+  expect(upgrade('factory', opts, run).requests).toEqual({ cpu: '1', memory: '1Gi' })
+  expect(calls.some((c) => c.args.includes('patch'))).toBe(false)
+  upgrade('factory', { ...opts, apply: true }, run)
+  const ops = JSON.parse(calls.at(-1)!.args.at(-1)!)
+  expect(ops.at(-1)).toEqual({
+    op: 'add',
+    path: '/spec/template/spec/containers/0/resources',
+    value: { requests: { cpu: '1', memory: '1Gi' }, limits: { memory: '4Gi' } },
+  })
+})
 it('upgrades one stopped static game with a version precondition and never changes replicas or PVCs', () => {
   const opts = { context: ctx, image: 'ghcr.io/owner/app@sha256:' + 'a'.repeat(64), apply: true }
   replies = [JSON.stringify(resources[2]).replace('"replicas":0', '"replicas":1')]
   expect(() => upgrade('factory', opts, run)).toThrow()
   replies = [JSON.stringify(resources[2]), '{"items":[]}']
-  upgrade('factory', opts, run)
+  expect(upgrade('factory', opts, run).restart).toBeTruthy()
   const patch = calls.find((c) => c.args.includes('patch'))!
   const ops = JSON.parse(patch.args[patch.args.indexOf('-p') + 1])
   expect(ops).toEqual([

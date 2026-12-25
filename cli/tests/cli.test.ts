@@ -34,6 +34,22 @@ it('rejects missing context before using kubectl and gives actionable diagnostic
   }
 })
 
+it('fails when the diagnosis could not measure the game and still prints the report', () => {
+  const empty = mkdtempSync(join(tmpdir(), 'no-kubectl-'))
+  try {
+    execFileSync(
+      process.execPath,
+      ['dist/index.js', '--json', 'doctor', '--context', 'absent', '--performance', 'factory'],
+      { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, PATH: empty, Path: empty } },
+    )
+    throw Error('should fail')
+  } catch (e: any) {
+    expect(e.status).toBe(1)
+    expect(JSON.parse(e.stdout).discovery).toBe('unavailable')
+  } finally {
+    rmSync(empty, { recursive: true, force: true })
+  }
+})
 it('refuses a name that the game console cannot read', () => {
   try {
     cli('category', 'factory', '나', 'admin')

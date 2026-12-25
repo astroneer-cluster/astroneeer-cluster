@@ -1,6 +1,25 @@
 import type { Messages } from './en.js'
 
 export const ko: Messages = {
+  performance: {
+    profile: '같은 사이트인지 확인 후 활성 API 프로필의 FPS도 조회',
+    unavailable: '컨텍스트와 파드 읽기 권한, 게임 컨테이너 실행 여부를 확인하세요.',
+    not_local: '게임 노드에서 프로세스 cgroup을 읽을 수 있는 계정으로 실행하세요.',
+    cpu: '게임 CPU 요청량을 정수 코어나 밀리코어로 지정하세요 (예시 500m)',
+    memory: '게임 메모리 요청량을 Mi 또는 Gi 단위로 지정하세요 (예시 1Gi)',
+    restart: '다음 시작 시 파드를 다시 만듭니다. 실행 중 템플릿을 바꾸면 접속이 끊깁니다.',
+    help: '로컬 K3s 게임 서버를 10초간 진단합니다',
+    ping: 'ping으로 측정할 터널 또는 Direct IPv4 주소',
+    tick: '서버 틱',
+    path: '서버 내부 경로',
+    external: '외부 지연',
+    thermal: '호스트 발열',
+    ok: '정상',
+    warning: '주의',
+    unknown: '측정 불가',
+    partial: '일부만 측정',
+    target: '--performance와 함께 유효한 유니캐스트 IPv4 주소를 입력하세요.',
+  },
   cli: {
     home: '--home 경로를 입력하세요.',
     failed: '명령 실패. 경로, 파일 형식 및 접근 권한을 확인하세요.',

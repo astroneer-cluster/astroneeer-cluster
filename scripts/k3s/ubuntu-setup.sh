@@ -137,6 +137,9 @@ messages_en() {
     [tunnel_count]='{1} UDP ports with different numbers are needed, one for each game server, but Playit has {2}. Raise the Port count of a UDP tunnel, add another UDP tunnel or install fewer servers (SERVER_COUNT).'
 
     [check]='Checking this computer'
+    [heat]='Warning. Package throttling exceeds 1% of uptime. Check cooling and fan control.'
+    [swap]='Warning. Swap is in use. Check available memory.'
+    [docker]='Warning. Running Docker containers share resources with K3s.'
     [not_root]='Run this as a regular user, not as root.'
     [moved]='Moved {1} to {2}'
     [wsl_systemd]='Set systemd=true under [boot] in /etc/wsl.conf and restart the distribution.'
@@ -296,6 +299,9 @@ messages_ko() {
     [tunnel_count]='게임 서버마다 번호가 다른 UDP 포트가 하나씩, 모두 {1}개 필요하지만 Playit에는 {2}개 있습니다. UDP 터널의 Port count를 늘리거나, UDP 터널을 추가하거나, 서버 수(SERVER_COUNT)를 줄이세요.'
 
     [check]='환경 확인'
+    [heat]='주의. CPU 열 스로틀 누적 시간이 가동 시간의 1%를 넘습니다. 냉각과 팬 제어를 확인하세요.'
+    [swap]='주의. 스왑을 사용 중입니다. 여유 메모리를 확인하세요.'
+    [docker]='주의. 실행 중인 Docker 컨테이너가 K3s와 자원을 공유합니다.'
     [not_root]='root가 아닌 일반 사용자로 실행하세요.'
     [moved]='폴더를 옮겼습니다: {1} → {2}'
     [wsl_systemd]='/etc/wsl.conf에 [boot] systemd=true를 설정하고 배포판을 다시 시작하세요.'
@@ -455,6 +461,9 @@ messages_ja() {
     [tunnel_count]='ゲームサーバーごとに番号の異なる UDP ポートが 1 つずつ、合計 {1} 個必要ですが、Playit には {2} 個しかありません。UDP トンネルの Port count を増やすか、UDP トンネルを追加するか、サーバーの台数 (SERVER_COUNT) を減らしてください。'
 
     [check]='環境の確認'
+    [heat]='注意。熱による CPU の速度制限が稼働時間の 1% を超えています。冷却とファン制御を確認してください。'
+    [swap]='注意。スワップを使用中です。空きメモリーを確認してください。'
+    [docker]='注意。実行中の Docker コンテナは K3s とリソースを共有します。'
     [not_root]='root ではなく一般ユーザーで実行してください。'
     [moved]='フォルダーを移動しました: {1} → {2}'
     [wsl_systemd]='/etc/wsl.conf の [boot] に systemd=true を設定し、ディストリビューションを再起動してください。'
@@ -823,9 +832,26 @@ ask_game() {  # server-number
 
 # ---------------------------------------------------------------- host
 
+host_warnings() {
+  local root=$1 file
+  for file in "$root"/sys/devices/system/cpu/cpu*/thermal_throttle/package_throttle_total_time_ms; do
+    if [ -r "$file" ] && awk 'NR == 1 {uptime = $1} NR == 2 {hot = uptime > 0 && $1 > uptime * 10} END {exit !hot}' "$root/proc/uptime" "$file" 2>/dev/null; then
+      note heat
+      break
+    fi
+  done
+  if awk '/^SwapTotal:/ {total = $2} /^SwapFree:/ {used = total > $2} END {exit !used}' "$root/proc/meminfo" 2>/dev/null; then
+    note swap
+  fi
+  if command -v docker >/dev/null && [ -n "$(docker --context default ps -q 2>/dev/null || true)" ]; then
+    note docker
+  fi
+}
+
 preflight() {
   local port tool missing=no
   say check
+  host_warnings ''
   if [ "$(ps -p 1 -o comm=)" != systemd ]; then
     [ "$WSL" = no ] || die wsl_systemd
     die no_systemd

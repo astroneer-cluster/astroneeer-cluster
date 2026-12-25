@@ -13,7 +13,14 @@ import {
 } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import { assets } from './assets.js'
-import { prepareSite, checkSite, chooseSite, type InstallOptions } from './site.js'
+import {
+  prepareSite,
+  checkSite,
+  chooseSite,
+  stageRequests,
+  gameRequests,
+  type InstallOptions,
+} from './site.js'
 import { parseAllDocuments } from 'yaml'
 import { serverId } from './contract.js'
 import { messages } from './messages/index.js'
@@ -63,12 +70,18 @@ function checkBundle(path: string) {
 function bundle(home: string) {
   return checkBundle(join(home, 'cluster'))
 }
-export function stage(home: string, source: string, site?: ReturnType<typeof chooseSite>) {
+export function stage(
+  home: string,
+  source: string,
+  site?: ReturnType<typeof chooseSite>,
+  options: InstallOptions = {},
+) {
   const root = realpathSync(checkBundle(resolve(source)))
   mkdirSync(home, { recursive: true, mode: 0o700 })
   const target = join(home, 'cluster')
   if (lstatSync(target, { throwIfNoEntry: false })) {
     checkSite(bundle(home), site)
+    stageRequests(target, options, false)
     return { path: target, created: false }
   }
   const tmp = mkdtempSync(join(home, '.staging-'))
@@ -89,6 +102,7 @@ export function stage(home: string, source: string, site?: ReturnType<typeof cho
       })
     }
     if (site) prepareSite(tmp, site)
+    stageRequests(tmp, options, true)
     checkBundle(tmp)
     renameSync(tmp, target)
     return { path: target, created: true }
@@ -98,7 +112,7 @@ export function stage(home: string, source: string, site?: ReturnType<typeof cho
 }
 export function install(home: string, opts: InstallOptions) {
   const site = chooseSite(opts)
-  const result = stage(home, opts.source ?? assets, site)
+  const result = stage(home, opts.source ?? assets, site, opts)
   return site
     ? { ...result, ingress: 'playit', site: join(result.path, deployRoot, 'overlays/site') }
     : result
@@ -151,7 +165,11 @@ export function deploy(home: string, opts: Target & { overlay: string }, run: Ru
   }
   return { context: opts.context, overlay: opts.overlay, applied: !!opts.apply, resources: names }
 }
-export function upgrade(server: string, opts: Target & { image: string }, run: Run = kubectl) {
+export function upgrade(
+  server: string,
+  opts: Target & { image: string; gameCpu?: string; gameMemory?: string },
+  run: Run = kubectl,
+) {
   const k = client(opts, run)
   if (!/^[a-z0-9][a-z0-9./:_-]*@sha256:[0-9a-f]{64}$/.test(opts.image)) throw Error(messages.deploy.image)
   const ns = ['-n', 'astro-servers']
@@ -180,15 +198,26 @@ export function upgrade(server: string, opts: Target & { image: string }, run: R
     )
   )
     throw Error(messages.deploy.running)
-  const patch = [
+  const requested = gameRequests(opts)
+  const resources = containers[i].resources
+  const requests = requested && { ...resources?.requests, ...requested }
+  const patch: { op: string; path: string; value: unknown }[] = [
     { op: 'test', path: '/metadata/resourceVersion', value: m.resourceVersion },
     { op: 'replace', path: `/spec/template/spec/containers/${i}/image`, value: opts.image },
   ]
+  if (requests)
+    patch.push({
+      op: 'add',
+      path: `/spec/template/spec/containers/${i}/resources`,
+      value: { ...resources, requests },
+    })
   if (opts.apply) k([...ns, 'patch', 'statefulset', server, '--type=json', '-p', JSON.stringify(patch)])
   return {
     context: opts.context,
     server,
+    requests,
     previous: containers[i].image,
+    restart: messages.performance.restart,
     image: opts.image,
     applied: !!opts.apply,
   }

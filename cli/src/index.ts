@@ -11,6 +11,7 @@ import { agentFiles } from './agent-files.js'
 import { bootstrap, deploy, install, playit, upgrade } from './deploy.js'
 import { layout, text } from './help.js'
 import { inventory } from './inventory/index.js'
+import { diagnose } from './performance.js'
 import { kubeconfig } from './kubeconfig.js'
 import { messages } from './messages/index.js'
 import { issue, reservations } from './provisioning.js'
@@ -182,7 +183,18 @@ for (const [mode, label] of Object.entries({
 })) {
   const cmd = (mode === 'doctor' ? cli : cluster).command(mode).description(label)
   if (mode !== 'explain') target(cmd).option('--namespace <name>', text.namespace)
+  if (mode === 'doctor')
+    cmd
+      .option('--performance <server>', messages.performance.help)
+      .option('--profile-fps', messages.performance.profile)
+      .option('--tunnel <ipv4>', messages.performance.ping)
   cmd.action(async (opts) => {
+    if (opts.performance !== undefined) {
+      const report = await diagnose(home(), opts)
+      if (report.data.discovery !== 'verified') process.exitCode = 1
+      return print(report.data, report.text)
+    }
+    if (opts.tunnel !== undefined || opts.profileFps) throw Error(messages.performance.target)
     const report = await inventory(mode, opts)
     if (!report.ok) process.exitCode = 1
     print(report.data, report.text)
@@ -196,6 +208,8 @@ cluster
   .option('--public-ip <ip>', text.publicIp)
   .option('--public-port <port>', text.publicPort)
   .option('--origin-ip <ip>', text.originIp)
+  .option('--game-cpu <quantity>', messages.performance.cpu)
+  .option('--game-memory <quantity>', messages.performance.memory)
   .action((opts) => print(install(home(), opts)))
 apply(cluster.command('deploy'))
   .requiredOption('--overlay <name>', text.overlay)
@@ -203,6 +217,8 @@ apply(cluster.command('deploy'))
   .action((opts) => print(deploy(home(), opts)))
 apply(cluster.command('upgrade <server>'))
   .requiredOption('--image <digest>', text.image)
+  .option('--game-cpu <quantity>', messages.performance.cpu)
+  .option('--game-memory <quantity>', messages.performance.memory)
   .description(text.upgrade)
   .action((server, opts) => print(upgrade(server, opts)))
 apply(cluster.command('bootstrap'))

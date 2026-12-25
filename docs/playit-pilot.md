@@ -91,3 +91,7 @@ Later that day, the static production server `new-world` stopped and restarted t
 The launcher logged a fresh PlayFab registration at 16:03:05 KST. The game logged a join at 16:07:05 and departure at 16:10:23 KST. The operator confirmed reconnecting through Steam at the existing endpoint and playing during the session. The server remained ready after departure. [Live verification record](https://github.com/astroneer-cluster/astroneeer-cluster/issues/4#issuecomment-7882415744)
 
 The broader two-world checks remain open. [#4](https://github.com/astroneer-cluster/astroneeer-cluster/issues/4) covers restoring gameplay progress and settings across Pod replacement while verifying that the other world's claim and data stay independent. [#5](https://github.com/astroneer-cluster/astroneeer-cluster/issues/5) covers concurrent PlayFab registrations and Steam joins, retries against a stopped or unregistered server, and the launcher UDP self-check before readiness. The single-world pilot used `CheckNetwork=false`.
+
+## Latency
+
+Playit adds a round trip between the host and its tunnel server. One home connection in Korea measured a 37 ms median and 250 ms peak in a 15-minute trial. Compare Direct under the same player load if the site can expose the approved UDP endpoint. Measure gateway and external latency together to distinguish local congestion from delays further along the route.

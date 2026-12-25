@@ -87,3 +87,7 @@ The following variables apply to legacy projects using the original image entryp
 | `FORCE_CHOWN` | `false` | When `true`, the startup script recursively changes ownership of all of `/astrotux` to the container user. This includes host files bind-mounted under that path, such as `./saved`. |
 
 [Upstream Compose file](https://github.com/birdhimself/astroneer-docker/blob/756ff3e7c45b1b8faa6e0f40a60979fead3d68d3/compose.yml), [Image startup script](https://github.com/birdhimself/astroneer-docker/blob/756ff3e7c45b1b8faa6e0f40a60979fead3d68d3/entrypoint.sh), [Launcher TOML defaults](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/AstroTuxLauncher.py#L123)
+
+## Save pauses and server ticks
+
+A 490 KB world paused outgoing updates for about 155 ms during automatic saves in one trial. Longer `AutoSaveGameInterval` values reduce the frequency of these pauses and increase the progress at risk after a crash. Higher `MaxServerFramerate` settings allow more simulation ticks per second and can increase CPU demand. Compare loaded worlds under the same player activity before changing either setting.
