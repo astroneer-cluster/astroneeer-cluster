@@ -135,7 +135,7 @@ set +m
 
 echo '== Make a player an admin in the settings'
 settings=$folder/world/Config/WindowsServer/AstroServerSettings.ini
-sudo cat "$settings" > "$tmp/settings"
+sudo cat "$settings" | cat > "$tmp/settings"
 owner=$(sudo stat -c '%u:%g %a' "$settings")
 same() { sudo cat "$settings" | diff "$tmp/settings" -; }
 number=76561198000000001
