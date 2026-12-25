@@ -242,5 +242,5 @@ mkdir -p "$module/dist" "$tmp/node/bin"; printf '#!/bin/sh\n' > "$module/dist/cl
 ln -s ../lib/node_modules/@mirolab/astroctl/dist/cli.js "$tmp/node/bin/astroctl"
 BACKUP=no PATH=$tmp/node/bin:$PATH succeeds 'has_astroctl() { [ -e "$ASTROCTL" ]; }
   sudo() { case "$1 ${!#}" in "rm $tmp/node/"* | "rmdir $tmp/node/"*) "$@" ;; du*) "$@" ;; find*) "$@" ;; test*) on_test_files "$@" ;; esac; }' --yes
-[[ $out == *"    $module"* && -z $(ls -A "$tmp/node/bin" "$tmp/node/lib/node_modules" | grep -E 'astroctl|mirolab') ]] || fail "astroctl of another Node.js is left: $out"
+[[ $out == *"    $module"* && ! -e ${module%/*} && ! -L $tmp/node/bin/astroctl ]] || fail "astroctl of another Node.js is left: $out"
 echo 'Ubuntu uninstall checks passed.'
