@@ -25,7 +25,7 @@ export ASTROCTL_LANG
 export LC_ALL=C.UTF-8
 
 K3S_VERSION='v1.35.5+k3s1'
-ASTROCTL_VERSION='0.8.0'
+ASTROCTL_VERSION='0.9.0'
 if grep -qi microsoft /proc/sys/kernel/osrelease; then WSL=yes CTX=astro-wsl; else WSL=no CTX=astroneer; fi
 # The home folder of astroctl also holds the files of this installer.
 WORK=$HOME/.astroneer/setup
@@ -34,11 +34,11 @@ SITE_HOME=$HOME/.astroneer/site
 # K3s keeps the worlds of new servers here. A world that exists stays in its folder.
 STORAGE=$HOME/.astroneer/storage
 API_IMAGE=ghcr.io/astroneer-cluster/astro-api
-API_DIGEST=sha256:8250164e8e637541d823d44c3eaae2954268bd4fa63bce5477b0c325e14a4f3f
+API_DIGEST=sha256:37fc9b74214e5fd4772286fabf45c6b848e441dca3e0d8757555b0cfb3e0cf29
 ROUTER_IMAGE=ghcr.io/astroneer-cluster/astro-router
-ROUTER_DIGEST=sha256:4c3d9ded2c4d91861d5b213a3d3e1c4d8e498dd84238e2465665340c8cbc02e2
+ROUTER_DIGEST=sha256:de774d1b33ee499a73a13c1090241739e4d1c46d26239face4cb1886627d9046
 CHECKER_IMAGE=ghcr.io/astroneer-cluster/astro-checker
-CHECKER_DIGEST=sha256:229737fccb670c651fa014bdbcd735bb067c91574a72f5cb5d1a9961aedca4df
+CHECKER_DIGEST=sha256:7cc15aaa3ac55abbb5d7c5e28b334373b739736a95ce8e1dac33da9c0bf7febc
 NODE_IMAGE=docker.io/library/node@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
 PLAYIT_IMAGE=ghcr.io/playit-cloud/playit-agent@sha256:aa410c5bc0df8228d32c41adcd20572e9702ba08fcabf55b40aeafac5c1d0958
 

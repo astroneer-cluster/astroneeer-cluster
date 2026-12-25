@@ -113,7 +113,7 @@ f=$(awk '/linux-x64\.tar\.xz$/{print $2}' SHASUMS256.txt)
 curl -fsS "$base/$f" -o "$f"
 grep " $f\$" SHASUMS256.txt | sha256sum -c -
 sudo tar -xJf "$f" -C /usr/local --strip-components=1 --no-same-owner
-sudo npm install -g @mirolab/astroctl@0.8.0
+sudo npm install -g @mirolab/astroctl@0.9.0
 echo "export ASTROCTL_LANG=ko" >> ~/.bashrc   # 한국어로 표시
 export ASTROCTL_LANG=ko
 astroctl --version
@@ -158,20 +158,20 @@ cd ~/.astroneer/site/cluster
 site=deploy/k3s/overlays/site
 ```
 
-생성된 파일은 `astro-api:local` 같은 자리표시자 이미지를 씁니다. 공개된 v0.1.0 이미지로 바꿉니다.
+생성된 파일은 `astro-api:local` 같은 자리표시자 이미지를 씁니다. 공개된 v0.2.0 이미지로 바꿉니다.
 
 ```sh
 cat >> "$site/kustomization.yaml" <<'YAML'
 images:
   - name: astro-api
     newName: ghcr.io/astroneer-cluster/astro-api
-    digest: sha256:8250164e8e637541d823d44c3eaae2954268bd4fa63bce5477b0c325e14a4f3f
+    digest: sha256:37fc9b74214e5fd4772286fabf45c6b848e441dca3e0d8757555b0cfb3e0cf29
   - name: astro-router
     newName: ghcr.io/astroneer-cluster/astro-router
-    digest: sha256:4c3d9ded2c4d91861d5b213a3d3e1c4d8e498dd84238e2465665340c8cbc02e2
+    digest: sha256:de774d1b33ee499a73a13c1090241739e4d1c46d26239face4cb1886627d9046
   - name: astro-checker
     newName: ghcr.io/astroneer-cluster/astro-checker
-    digest: sha256:229737fccb670c651fa014bdbcd735bb067c91574a72f5cb5d1a9961aedca4df
+    digest: sha256:7cc15aaa3ac55abbb5d7c5e28b334373b739736a95ce8e1dac33da9c0bf7febc
 YAML
 sed -i '/^patches:/r /dev/stdin' "$site/kustomization.yaml" <<'YAML'
   - target: {kind: StatefulSet, name: factory|second, namespace: astro-servers}
