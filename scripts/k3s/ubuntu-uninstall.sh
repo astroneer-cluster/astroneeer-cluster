@@ -73,7 +73,9 @@ messages_en() {
 
     [check]='Checking what is installed'
     [nothing]='Nothing of the installation was found.'
-    [no_answer]='The game servers may be running, but K3s does not answer. Run sudo systemctl restart k3s and start again. Nothing was deleted.'
+    [no_answer]='The game servers may be running, but K3s does not answer. Run sudo systemctl restart k3s and start again. If K3s cannot start any more, run sudo k3s-killall.sh first. Nothing was deleted.'
+    [foreign_agent]='K3s on this computer belongs to a cluster of somebody else. Nothing was deleted.'
+    [k3s_started]='K3s started in the meantime. Run the same command again. Nothing was deleted.'
     [other_programs]='K3s also has programs that this installation did not create, in these namespaces: {1}. Remove them first. Nothing was deleted.'
     [k3s_stopped]='K3s is not running, so it is unknown whether it also has other programs. They would be deleted too.'
     [start_k3s]='K3s is not running. Run sudo systemctl start k3s first, or run this without --yes. Nothing was deleted.'
@@ -117,7 +119,7 @@ messages_en() {
     [left]='These are still there: {1}'
     [finished]='Everything was removed'
     [backup_note]='The backups of worlds stay in {1}.'
-    [node2_left]='Node 2 was not removed. Run this script in its distribution.'
+    [node2_left]='This run did not remove node 2. If it still exists, run this script in its distribution.'
     [wsl_note]='To clear the rest of the network settings, run wsl.exe --shutdown in PowerShell. It closes every WSL window.'
   )
 }
@@ -156,7 +158,9 @@ messages_ko() {
 
     [check]='설치된 항목 확인'
     [nothing]='설치된 항목을 찾지 못했습니다.'
-    [no_answer]='게임 서버가 실행 중일 수 있는데 K3s가 응답하지 않습니다. sudo systemctl restart k3s를 실행한 뒤 다시 시작하세요. 아무것도 삭제하지 않았습니다.'
+    [no_answer]='게임 서버가 실행 중일 수 있는데 K3s가 응답하지 않습니다. sudo systemctl restart k3s를 실행한 뒤 다시 시작하세요. K3s가 더는 켜지지 않으면 먼저 sudo k3s-killall.sh를 실행하세요. 아무것도 삭제하지 않았습니다.'
+    [foreign_agent]='이 컴퓨터의 K3s는 다른 클러스터에 속해 있습니다. 아무것도 삭제하지 않았습니다.'
+    [k3s_started]='그사이 K3s가 켜졌습니다. 같은 명령을 다시 실행하세요. 아무것도 삭제하지 않았습니다.'
     [other_programs]='K3s에 이 설치에서 만들지 않은 프로그램이 있습니다. 네임스페이스: {1}. 먼저 삭제하세요. 아무것도 삭제하지 않았습니다.'
     [k3s_stopped]='K3s가 꺼져 있어 다른 프로그램이 들어 있는지 확인할 수 없습니다. 있다면 함께 삭제됩니다.'
     [start_k3s]='K3s가 꺼져 있습니다. 먼저 sudo systemctl start k3s를 실행하거나 --yes 없이 실행하세요. 아무것도 삭제하지 않았습니다.'
@@ -200,7 +204,7 @@ messages_ko() {
     [left]='아직 남아 있는 항목: {1}'
     [finished]='모두 삭제했습니다'
     [backup_note]='월드 백업은 남겨 두었습니다: {1}'
-    [node2_left]='노드 2는 삭제하지 않았습니다. 그 배포판에서 이 스크립트를 실행하세요.'
+    [node2_left]='이번 실행에서는 노드 2를 삭제하지 않았습니다. 아직 남아 있다면 그 배포판에서 이 스크립트를 실행하세요.'
     [wsl_note]='남은 네트워크 설정까지 정리하려면 PowerShell에서 wsl.exe --shutdown을 실행하세요. 열려 있는 WSL 창이 모두 닫힙니다.'
   )
 }
@@ -239,7 +243,9 @@ messages_ja() {
 
     [check]='インストール済みの項目を確認'
     [nothing]='インストールされた項目は見つかりませんでした。'
-    [no_answer]='ゲームサーバーが実行中の可能性がありますが、K3s が応答しません。sudo systemctl restart k3s を実行してから、もう一度開始してください。何も削除していません。'
+    [no_answer]='ゲームサーバーが実行中の可能性がありますが、K3s が応答しません。sudo systemctl restart k3s を実行してから、もう一度開始してください。K3s が起動しなくなった場合は、先に sudo k3s-killall.sh を実行してください。何も削除していません。'
+    [foreign_agent]='このコンピューターの K3s は別のクラスターに属しています。何も削除していません。'
+    [k3s_started]='その間に K3s が起動しました。同じコマンドをもう一度実行してください。何も削除していません。'
     [other_programs]='このインストールで作成していないプログラムが K3s にあります。ネームスペース: {1}。先に削除してください。何も削除していません。'
     [k3s_stopped]='K3s が停止しているため、ほかのプログラムが入っているか確認できません。ある場合は一緒に削除されます。'
     [start_k3s]='K3s が停止しています。先に sudo systemctl start k3s を実行するか、--yes を付けずに実行してください。何も削除していません。'
@@ -283,7 +289,7 @@ messages_ja() {
     [left]='まだ残っている項目: {1}'
     [finished]='すべて削除しました'
     [backup_note]='ワールドのバックアップは残してあります: {1}'
-    [node2_left]='ノード 2 は削除していません。そのディストリビューションでこのスクリプトを実行してください。'
+    [node2_left]='今回はノード 2 を削除していません。まだ残っている場合は、そのディストリビューションでこのスクリプトを実行してください。'
     [wsl_note]='残りのネットワーク設定も消すには、PowerShell で wsl.exe --shutdown を実行してください。開いている WSL のウィンドウはすべて閉じます。'
   )
 }
@@ -308,9 +314,12 @@ k() { sudo k3s kubectl --cache-dir=/run/k3s/kubectl --request-timeout=20s "$@"; 
 
 # ---------------------------------------------------------------- state
 
+# K3s is "activating" for a while after the computer starts.
+k3s_on() { case $(systemctl is-active k3s 2>/dev/null || true) in active | activating | reloading) ;; *) return 1 ;; esac; }
+
 answers() {
-  local n
-  for ((n = 0; n < 10; n++)); do
+  local end=$((SECONDS + 90))
+  while [ "$SECONDS" -lt "$end" ]; do
     if k get --raw /readyz >/dev/null 2>&1; then return; fi
     sleep 3
   done
@@ -325,7 +334,7 @@ world_ids() { local dir; for dir in "${WORLDS[@]}"; do world_id "$dir"; done | s
 
 inspect_cluster() {
   local kinds others running dir found
-  if systemctl is-active --quiet k3s; then
+  if k3s_on; then
     answers || die no_answer
     CLUSTER=running
     kinds=deployments,statefulsets,daemonsets,replicasets,jobs,cronjobs,pods,persistentvolumeclaims
@@ -336,7 +345,8 @@ inspect_cluster() {
     read -ra RUNNING <<< "$running"
     CONTROL=$(k -n astro-router get deployment astro-router-control --ignore-not-found -o jsonpath='{.spec.replicas}') || die no_answer
     API_HOST=${API_HOST:-$(k -n astro-router get ingress astro-api --ignore-not-found -o jsonpath='{.spec.rules[0].host}')}
-  elif containers_run; then die no_answer
+  elif has_agent && ! is_node2; then die foreign_agent
+  elif containers_run && ! is_node2; then die no_answer
   elif [ -e /etc/systemd/system/k3s.service ]; then
     CLUSTER=stopped
     [ "$ASSUME_YES" = no ] || die start_k3s
@@ -360,10 +370,11 @@ other_kubernetes() {
 inspect_files() {
   local path host
   PATHS=(/etc/rancher/k3s /var/lib/rancher/k3s /root/k3s-install.sh /mnt/wsl/astro-join-token
-    /etc/systemd/system/astro-bridge.service /usr/local/sbin/astro-bridge
-    /etc/systemd/system/astro-node-net.service /usr/local/sbin/astro-node-net /etc/systemd/system/k3s-agent.service.d)
+    /usr/local/sbin/astro-bridge /usr/local/sbin/astro-node-net /etc/systemd/system/k3s-agent.service.d)
   # K3s leaves these. Another Kubernetes would use the same folders.
   other_kubernetes || PATHS+=(/etc/rancher/node /var/lib/kubelet /var/log/pods /var/log/containers)
+  # The next run recognizes the nodes by these, so they go last.
+  PATHS+=(/etc/systemd/system/astro-bridge.service /etc/systemd/system/astro-node-net.service)
   FILES=()
   for path in "$ROOT"/{setup,pki,pki.tmp,site,cluster,auth.json,README.txt} "$HOME"/astro-{setup,pki,pki.tmp,site}; do
     if [ -e "$path" ] || [ -L "$path" ]; then FILES+=("$path"); fi
@@ -385,8 +396,21 @@ has_host() { [ -n "$API_HOST" ] && grep -qxF "127.0.0.1 $API_HOST" /etc/hosts; }
 KUBE_LINE='export KUBECONFIG=~/.kube/config'
 has_kube_line() { grep -qxF "$KUBE_LINE" "$HOME/.bashrc" 2>/dev/null; }
 has_context() { grep -qxE "(- |  )name: $CTX" "$HOME/.kube/config" 2>/dev/null; }
+only_context() { has_context && [ "$(grep -c '^- context:' "$HOME/.kube/config")" = 1 ]; }
+# The line stays while the kubeconfig has other clusters.
+line_goes() { has_kube_line && { [ ! -e "$HOME/.kube/config" ] || only_context; }; }
 
-has_astroctl() { [ -e /usr/local/lib/node_modules/@mirolab/astroctl ]; }
+# npm puts astroctl next to the Node.js that was there before the installation.
+find_astroctl() {
+  local link file
+  ASTROCTL_LINK=/usr/local/bin/astroctl ASTROCTL=/usr/local/lib/node_modules/@mirolab/astroctl
+  link=$(command -v astroctl) || return 0
+  file=$(readlink -f -- "$link") || return 0
+  if [[ $file == */node_modules/@mirolab/astroctl/* ]]; then
+    ASTROCTL_LINK=$link ASTROCTL=${file%/node_modules/@mirolab/astroctl/*}/node_modules/@mirolab/astroctl
+  fi
+}
+has_astroctl() { [ -e "$ASTROCTL" ]; }
 # Node.js from the archive of nodejs.org, as the installer unpacks it.
 has_node() { [ -f /usr/local/bin/node ] && [ -f /usr/local/include/node/node_version.h ]; }
 other_packages() {
@@ -406,7 +430,8 @@ has_task() {  # distribution
 }
 
 in_node2() { wsl.exe -d "$NODE2_DISTRO" -u root --cd / -- "$@"; }
-is_node2() { [ -e /etc/systemd/system/k3s-agent.service ] || [ -e /etc/systemd/system/astro-node-net.service ]; }
+has_agent() { [ -e /etc/systemd/system/k3s-agent.service ]; }
+is_node2() { [ -e /etc/systemd/system/astro-node-net.service ]; }
 # The installer creates the bridge only for a second node.
 has_node2() { [ "$WSL" = yes ] && [ -e /etc/systemd/system/astro-bridge.service ]; }
 
@@ -434,8 +459,10 @@ ask_node2() {
     if [ -z "${NODE2_DISTRO:-}" ] && [ "$ASSUME_YES" = no ]; then read -rp "$(msg ask_node2): " NODE2_DISTRO </dev/tty; fi
     if [ -z "${NODE2_DISTRO:-}" ]; then NODE2_DISTRO=; return; fi
     if in_node2 test -e /etc/systemd/system/astro-node-net.service </dev/null >/dev/null 2>&1; then return; fi
-    [ -z "$given" ] || die node2_wrong "$NODE2_DISTRO"
+    # An earlier run may have removed it already.
+    [ -z "$given" ] || in_node2 true </dev/null >/dev/null 2>&1 || die node2_wrong "$NODE2_DISTRO"
     note node2_wrong "$NODE2_DISTRO"; NODE2_DISTRO=
+    [ -z "$given" ] || return 0
   done
 }
 
@@ -456,7 +483,7 @@ questions() {
       [[ $claim != saved-* || " ${WORLDS[*]} " == *"_astro-servers_$claim "* ]] || die world_elsewhere "$claim" "$ROOT/storage"
     done
   fi
-  if has_node2; then ask_node2; else NODE2_DISTRO=; fi
+  if has_node2 || { [ "$WSL" = yes ] && [ -n "${NODE2_DISTRO:-}" ]; }; then ask_node2; else NODE2_DISTRO=; fi
   if has_node; then
     packages=$(other_packages)
     if [ -n "$packages" ]; then note node_packages "$packages"; fi
@@ -476,9 +503,9 @@ plan() {
   if [ -n "$NODE2_DISTRO" ]; then note plan_node2 "$NODE2_DISTRO"; fi
   for path in $(remaining_paths) "${FILES[@]}"; do show "$path"; done
   if has_context; then note plan_context "$HOME/.kube/config" "$CTX"; fi
-  if has_kube_line; then note plan_line "$HOME/.bashrc" "$KUBE_LINE"; fi
+  if line_goes; then note plan_line "$HOME/.bashrc" "$KUBE_LINE"; fi
   if has_host; then note plan_line "/etc/hosts" "127.0.0.1 $API_HOST"; fi
-  if has_astroctl; then show /usr/local/lib/node_modules/@mirolab/astroctl; fi
+  if has_astroctl; then show "$ASTROCTL"; fi
   if [ "$REMOVE_NODE" = yes ]; then note plan_node; fi
   for name in "${WSL_DISTRO_NAME:-}" "$NODE2_DISTRO"; do
     if [ -n "$name" ] && has_task "$name"; then note plan_task "$(task_name "$name")"; fi
@@ -599,10 +626,10 @@ clean_up() {  # command that runs a root shell...
 }
 
 remove_context() {
-  local file=$HOME/.kube/config kind
+  local file=$HOME/.kube/config kind others
   local -A used=()
   has_context || return 0
-  if [ "$(grep -c '^- context:' "$file")" = 1 ]; then
+  if only_context; then
     rm "$file"
     rm -rf "${HOME:?}/.kube/cache"
     rmdir "$HOME/.kube" 2>/dev/null || true
@@ -616,8 +643,9 @@ remove_context() {
     kubectl --kubeconfig "$file" config delete-context "$CTX" >/dev/null
     # Another context may use the same cluster or user.
     for kind in cluster user; do
-      if ! kubectl --kubeconfig "$file" config view -o jsonpath="{range .contexts[*]}{.context.$kind}{'\\n'}{end}" | grep -qxF -- "${used[$kind]}" &&
-        kubectl --kubeconfig "$file" config "get-${kind}s" | grep -qxF -- "${used[$kind]}"; then
+      others=$(kubectl --kubeconfig "$file" config view -o jsonpath="{range .contexts[*]}{.context.$kind}{'\\n'}{end}")
+      if ! grep -qxF -- "${used[$kind]}" <<< "$others" &&
+        kubectl --kubeconfig "$file" config "get-${kind}s" | grep -xF -- "${used[$kind]}" >/dev/null; then
         kubectl --kubeconfig "$file" config "delete-$kind" "${used[$kind]}" >/dev/null
       fi
     done
@@ -629,7 +657,7 @@ remove_files() {
   for path in "${FILES[@]}"; do rm -rf -- "${path:?}"; done
   # Backups always stay.
   if [ -d "$ROOT" ] && ! rmdir "$ROOT" 2>/dev/null && [ "$(ls -A "$ROOT")" != backup ]; then note folder_left "$ROOT"; fi
-  if has_kube_line && [ ! -e "$HOME/.kube/config" ]; then
+  if line_goes; then
     sed -i --follow-symlinks "\\|^$KUBE_LINE\$|d" "$HOME/.bashrc"
   fi
   if has_host; then sudo sed -i "/^127\\.0\\.0\\.1 ${API_HOST//./\\.}\$/d" /etc/hosts; fi
@@ -638,9 +666,9 @@ remove_files() {
 remove_node() {
   local file
   if has_astroctl; then
-    sudo rm -rf /usr/local/lib/node_modules/@mirolab/astroctl
-    if [ -L /usr/local/bin/astroctl ]; then sudo rm /usr/local/bin/astroctl; fi
-    sudo rmdir /usr/local/lib/node_modules/@mirolab 2>/dev/null || true
+    sudo rm -rf "${ASTROCTL:?}"
+    if [ -L "$ASTROCTL_LINK" ]; then sudo rm "$ASTROCTL_LINK"; fi
+    sudo rmdir "${ASTROCTL%/*}" 2>/dev/null || true
   fi
   [ "$REMOVE_NODE" = yes ] || return 0
   sudo rm -f /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/share/man/man1/node.1
@@ -661,7 +689,7 @@ remove_task() {  # distribution
 leftovers() {
   local path link
   for path in /usr/local/bin/k3s /etc/systemd/system/k3s.service /etc/systemd/system/k3s-agent.service \
-    /usr/local/lib/node_modules/@mirolab/astroctl "${FILES[@]}"; do
+    "$ASTROCTL" "${FILES[@]}"; do
     if [ -e "$path" ]; then echo "$path"; fi
   done
   remaining_paths
@@ -690,6 +718,7 @@ main() {
   sudo -v
   inspect_cluster
   inspect_files
+  find_astroctl
   if has_node2; then has_second=yes; fi
   questions
   items=$(plan)
@@ -699,10 +728,12 @@ main() {
   if [ "$CLUSTER" = stopped ]; then note k3s_stopped; fi
   confirm ask_continue || { note cancelled; return; }
 
+  # K3s may have started while the questions were open.
+  if [ "$CLUSTER" != running ] && { k3s_on || { containers_run && ! is_node2; }; }; then die k3s_started; fi
   if [ "$BACKUP" = yes ]; then stop_games; back_up; fi
   # From here on, a stopped run is continued by running the script again.
   STOPPED=no
-  if [ -n "$NODE2_DISTRO" ]; then say remove_node2 "$NODE2_DISTRO"; clean_up in_node2 bash -s; fi
+  if [ -n "$NODE2_DISTRO" ]; then say remove_node2 "$NODE2_DISTRO"; clean_up in_node2 bash -s; remove_task "$NODE2_DISTRO"; fi
   remove_context  # may need the kubectl of K3s
   say remove_k3s
   clean_up sudo bash -s
@@ -710,7 +741,6 @@ main() {
   remove_files
   remove_node
   remove_task "${WSL_DISTRO_NAME:-}"
-  remove_task "$NODE2_DISTRO"
 
   if [ -d "$ROOT/backup" ]; then note backup_note "$ROOT/backup"; fi
   left=$(leftovers | xargs)

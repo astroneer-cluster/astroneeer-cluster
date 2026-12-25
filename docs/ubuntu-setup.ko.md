@@ -266,7 +266,7 @@ curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/late
 | 질문 | 기본값 | 설명 |
 | --- | --- | --- |
 | 월드를 백업할까요? | `yes` | 실행 중인 게임을 종료해 월드를 저장한 뒤 `~/.astroneer/backup`에 백업하고 원본과 비교합니다. 여기까지 실패하면 아무것도 삭제하지 않고 게임을 다시 시작합니다. |
-| 노드 2의 WSL 배포판 이름 | 그대로 둠 | 노드가 2대일 때만 묻습니다. |
+| 노드 2의 WSL 배포판 이름 | 그대로 둠 | 노드가 2대일 때만 묻습니다. 비워 두면 노드 1만 삭제하며, 노드 2는 나중에 그 배포판에서 같은 명령으로 삭제할 수 있습니다. |
 | Node.js도 삭제할까요? | `no` | `/usr/local`에 설치된 Node.js가 있을 때만 묻습니다. 다른 프로그램이 쓰고 있을 수 있습니다. `yes`면 `/root/.npm`의 npm 파일도 지웁니다. |
 
 > `no`로 답하면 월드는 백업 없이 사라지며 되돌릴 수 없습니다.
@@ -277,7 +277,7 @@ curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/late
 | --- | --- |
 | K3s와 게임 서버, Playit 에이전트, 월드 | `~/.astroneer/backup`의 백업 |
 | `~/.astroneer`의 나머지 설치 파일, 인증서, 토큰 | `~/.astroneer`에 직접 넣은 다른 파일 |
-| kubeconfig의 이 클러스터 설정과 `.bashrc`의 `KUBECONFIG` 줄 | kubeconfig의 다른 클러스터 설정과 `.bak` 파일 |
+| kubeconfig의 이 클러스터 설정과 `.bashrc`의 `KUBECONFIG` 줄 | kubeconfig의 다른 클러스터 설정과 `.bak` 파일. 다른 클러스터 설정이 있으면 `KUBECONFIG` 줄도 남깁니다. |
 | `/etc/hosts`의 관리 API 호스트 이름 | `/etc/wsl.conf`의 `generateHosts=false` |
 | `astroctl` | `curl`, `openssl` 같은 Ubuntu 패키지와 직접 추가한 `ufw` 규칙 |
 | Windows 자동 시작 작업, 노드 2와 브리지(WSL) | Playit 계정의 에이전트와 터널 |

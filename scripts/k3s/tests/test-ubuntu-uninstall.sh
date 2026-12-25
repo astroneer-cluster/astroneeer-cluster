@@ -44,7 +44,7 @@ uninstall() (  # stubs options...
   HOME=$tmp/home
   source scripts/k3s/ubuntu-uninstall.sh
   STORAGES=("$ROOT/storage" "$tmp/k3s") WSL=no CTX=astroneer
-  foreign='' active=yes
+  foreign='' active=active
   id() { echo 1000; }
   sudo() {
     case $1 in
@@ -55,10 +55,11 @@ uninstall() (  # stubs options...
       *) echo "sudo $*" >> "$tmp/log" ;;
     esac
   }
-  systemctl() { [ $active = yes ]; }
+  systemctl() { echo "$active"; [ "$active" = active ]; }
   containers_run() { return 1; }
   has_node() { return 1; }
   has_astroctl() { return 1; }
+  has_agent() { return 1; }
   other_kubernetes() { return 0; }
   clean_up() { echo "clean_up $*" >> "$tmp/log"; if [ "$1" = sudo ]; then rm -r "$tmp/home/.astroneer/storage"; fi; }
   k() {
@@ -128,7 +129,11 @@ for broken in 'back_up() { mkdir -p "$ROOT/backup"; PART=$ROOT/backup/worlds-1.t
 done
 refuses_first 'namespaces: default shop.' "foreign=\$'shop\ndefault'"
 refuses_first 'K3s does not answer' 'answers() { return 1; }'
-refuses_first 'K3s does not answer' 'active=no; containers_run() { return 0; }'
+refuses_first 'K3s does not answer' 'active=inactive; containers_run() { return 0; }'
+# K3s takes a while after the computer started, and may come up while the questions are open.
+refuses_first 'namespaces: shop.' 'active=activating; foreign=shop'
+refuses_first 'K3s started in the meantime' 'active=inactive; confirm() { active=activating; }'
+refuses_first 'belongs to a cluster of somebody else' 'active=inactive; has_agent() { return 0; }; containers_run() { return 0; }'
 new_home
 is_refused 'mv "$old_world" "$tmp/elsewhere"' --yes
 [[ $out == *'The files of saved-moon-0 are not in'*'Nothing was deleted.'* ]] || fail "the missing world is not named: $out"
@@ -167,14 +172,14 @@ grep -qF 'sudo rm -rf /usr/local/lib/node_modules/npm' "$tmp/log" || fail 'Node.
 
 # Only leftovers, for example after k3s-uninstall.sh.
 new_home; rm -r "$tmp/k3s" "$tmp/home/.astroneer/storage"
-succeeds 'active=no; clean_up() { :; }' --yes
+succeeds 'active=inactive; clean_up() { :; }' --yes
 [[ $out != *World* && $out != *'K3s and everything'* && ! -e $tmp/home/.astroneer && ! -e $tmp/home/astro-pki ]] || fail "wrong removal of leftovers: $out"
-succeeds 'active=no' --yes
+succeeds 'active=inactive' --yes
 [[ $out == *'Nothing of the installation was found.'* ]] || fail "a second run finds something: $out"
 
 # K3s is gone, but the worlds are still in ~/.astroneer.
 new_home; rm -r "$tmp/k3s"
-succeeds 'active=no' --yes
+succeeds 'active=inactive' --yes
 [[ $out == *'World base ('*'after a backup'* && -n $(find "$tmp/home/.astroneer/backup" -name 'worlds-*.tar.gz') ]] || fail 'a world without K3s is not backed up'
 
 # Files of somebody else stay.
@@ -191,7 +196,7 @@ unset KUBECONFIG
 BACKUP=no succeeds '' --yes
 [ "$(kubectl --kubeconfig "$tmp/home/.kube/config" config get-contexts -o name)" = work ] || fail 'the wrong context was removed'
 ! grep -qE 'default|current-context: astro' "$tmp/home/.kube/config" || fail 'settings of the cluster are left'
-grep -q KUBECONFIG "$tmp/home/.bashrc" || fail 'the kubeconfig in use is no longer set'
+[[ $out != *'The line "export'* ]] && grep -q KUBECONFIG "$tmp/home/.bashrc" || fail 'the kubeconfig in use is no longer set'
 # Here another context also uses the cluster, but not the user.
 new_home
 export KUBECONFIG=$tmp/home/.kube/config
@@ -213,12 +218,29 @@ new_home
 BACKUP=no NODE2_DISTRO=Node2 succeeds "$wsl" --yes
 [[ $out == *'Node 2 in the distribution Node2'*'Astroneer WSL Ubuntu'*'Astroneer WSL Node2'*'wsl.exe --shutdown'* ]] || fail "the plan on WSL is incomplete: $out"
 [ "$(grep clean_up "$tmp/log")" = $'clean_up in_node2 bash -s\nclean_up sudo bash -s' ] || fail 'the nodes are removed in the wrong order'
-[ "$(grep -c "Unregister-ScheduledTask" "$tmp/log")" = 2 ] || fail 'an automatic start is left'
+[ "$(grep -oE "clean_up [a-z_0-9]+|'[^']+'; .t . Stop" "$tmp/log" | sed "s/; .*//" | xargs)" = 'clean_up in_node2 Astroneer WSL Node2 clean_up sudo Astroneer WSL Ubuntu' ] || fail "an automatic start is left: $(cat "$tmp/log")"
 new_home
 BACKUP=no succeeds "$wsl" --yes
-[[ $out == *'Node 2 was not removed.'* ]] || fail 'the remaining node 2 is not mentioned'
+[[ $out == *'did not remove node 2.'* ]] || fail 'the remaining node 2 is not mentioned'
 new_home
 NODE2_DISTRO=Other is_refused "$wsl" --yes
 [[ $out == *'Other is not a distribution with node 2.'* ]] || fail 'the wrong distribution is not named'
 untouched 'a wrong distribution'
+# The same command again, after node 2 is gone.
+new_home
+BACKUP=no NODE2_DISTRO=Node2 succeeds "$wsl"'; wsl.exe() { [ "$2 $8" = "Node2 true" ]; }' --yes
+[[ $out == *'Node2 is not a distribution with node 2.'* && $(grep clean_up "$tmp/log") = 'clean_up sudo bash -s' ]] || fail "a removed node 2 is wrong: $out"
+# In the distribution of node 2 the containers of the agent still run.
+new_home; rm -r "$tmp/k3s" "$tmp/home/.astroneer/storage"
+succeeds 'active=inactive; has_agent() { return 0; }; is_node2() { return 0; }; clean_up() { echo cleaned >> "$tmp/log"; }; containers_run() { ! grep -q cleaned "$tmp/log"; }' --yes
+[ "$(cat "$tmp/log")" = cleaned ] || fail 'node 2 is not removed from its own distribution'
+
+# npm of another Node.js puts astroctl somewhere else.
+new_home
+module=$tmp/node/lib/node_modules/@mirolab/astroctl
+mkdir -p "$module/dist" "$tmp/node/bin"; printf '#!/bin/sh\n' > "$module/dist/cli.js"; chmod +x "$module/dist/cli.js"
+ln -s ../lib/node_modules/@mirolab/astroctl/dist/cli.js "$tmp/node/bin/astroctl"
+BACKUP=no PATH=$tmp/node/bin:$PATH succeeds 'has_astroctl() { [ -e "$ASTROCTL" ]; }
+  sudo() { case "$1 ${!#}" in "rm $tmp/node/"* | "rmdir $tmp/node/"*) "$@" ;; du*) "$@" ;; find*) "$@" ;; test*) on_test_files "$@" ;; esac; }' --yes
+[[ $out == *"    $module"* && -z $(ls -A "$tmp/node/bin" "$tmp/node/lib/node_modules" | grep -E 'astroctl|mirolab') ]] || fail "astroctl of another Node.js is left: $out"
 echo 'Ubuntu uninstall checks passed.'
