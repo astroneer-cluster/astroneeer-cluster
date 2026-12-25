@@ -176,7 +176,7 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 | --- | --- | --- |
 | 1 | 환경 점검, Playit 터널 조회 | |
 | 2 | K3s v1.35.5 설치 | `~/.kube/config`, `~/.astroneer/storage` |
-| 3 | Node.js 24, astroctl 0.9.0 설치 | `/usr/local/bin/astroctl` |
+| 3 | Node.js 24, astroctl 0.10.0 설치 | `/usr/local/bin/astroctl` |
 | 4 | 배포 파일, 인증서, 토큰 생성 | `~/.astroneer/site`, `~/.astroneer/pki` |
 | 5 | 노드 2 연결 | 브리지 `astro-br0`, 네임스페이스 `astro-node2` |
 | 6 | 서비스와 Playit 에이전트 배포, 관리 API 로그인 | 네임스페이스 `astro-router`, `astro-servers` |
@@ -226,7 +226,7 @@ Playit 키는 클러스터에서 읽지 않으므로 처음 쓴 키를 다시 �
 
 월드가 있는 서버는 이름, 접속 암호, 소유자, 최대 인원을 물어도 기존 설정을 유지하므로 Enter를 누르세요.
 
-같은 명령은 항상 최신 릴리스의 스크립트를 받습니다. 서버를 추가하거나 새 버전에서 배포 설정이 바뀌면 릴레이나 Playit 에이전트가 재시작되어 접속이 잠시 끊길 수 있으니 접속자가 없을 때 실행하세요. 특정 버전을 쓰려면 주소의 `latest/download`를 `download/astroctl-v0.9.0`처럼 바꿉니다.
+같은 명령은 항상 최신 릴리스의 스크립트를 받습니다. 서버를 추가하거나 새 버전에서 배포 설정이 바뀌면 릴레이나 Playit 에이전트가 재시작되어 접속이 잠시 끊길 수 있으니 접속자가 없을 때 실행하세요. 특정 버전을 쓰려면 주소의 `latest/download`를 `download/astroctl-v0.10.0`처럼 바꿉니다.
 
 ## 4. 게임 접속
 
