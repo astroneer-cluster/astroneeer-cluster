@@ -58,7 +58,7 @@ uninstall() (  # stubs options...
   systemctl() { echo "$active"; [ "$active" = active ]; }
   containers_run() { return 1; }
   has_node() { return 1; }
-  has_astroctl() { return 1; }
+  NPM_ROOT=$tmp/usr-local
   has_agent() { return 1; }
   other_kubernetes() { return 0; }
   clean_up() { echo "clean_up $*" >> "$tmp/log"; if [ "$1" = sudo ]; then rm -r "$tmp/home/.astroneer/storage"; fi; }
@@ -235,12 +235,18 @@ new_home; rm -r "$tmp/k3s" "$tmp/home/.astroneer/storage"
 succeeds 'active=inactive; has_agent() { return 0; }; is_node2() { return 0; }; clean_up() { echo cleaned >> "$tmp/log"; }; containers_run() { ! grep -q cleaned "$tmp/log"; }' --yes
 [ "$(cat "$tmp/log")" = cleaned ] || fail 'node 2 is not removed from its own distribution'
 
-# npm of another Node.js puts astroctl somewhere else.
+# A copy of the installer in /usr/local, and one of another Node.js that comes first in the PATH.
 new_home
-module=$tmp/node/lib/node_modules/@mirolab/astroctl
-mkdir -p "$module/dist" "$tmp/node/bin"; printf '#!/bin/sh\n' > "$module/dist/cli.js"; chmod +x "$module/dist/cli.js"
-ln -s ../lib/node_modules/@mirolab/astroctl/dist/cli.js "$tmp/node/bin/astroctl"
-BACKUP=no PATH=$tmp/node/bin:$PATH succeeds 'has_astroctl() { [ -e "$ASTROCTL" ]; }
-  sudo() { case "$1 ${!#}" in "rm $tmp/node/"* | "rmdir $tmp/node/"*) "$@" ;; du*) "$@" ;; find*) "$@" ;; test*) on_test_files "$@" ;; esac; }' --yes
-[[ $out == *"    $module"* && ! -e ${module%/*} && ! -L $tmp/node/bin/astroctl ]] || fail "astroctl of another Node.js is left: $out"
+for root in usr-local node; do
+  module=$tmp/$root/lib/node_modules/@mirolab/astroctl
+  mkdir -p "$module/dist" "$tmp/$root/bin"; printf '#!/bin/sh\n' > "$module/dist/cli.js"; chmod +x "$module/dist/cli.js"
+  ln -s ../lib/node_modules/@mirolab/astroctl/dist/cli.js "$tmp/$root/bin/astroctl"
+done
+BACKUP=no PATH=$tmp/node/bin:$PATH succeeds 'sudo() {
+  case "$1 ${!#}" in "rm $tmp/node/"* | "rm $tmp/usr-local/"* | "rmdir $tmp/node/"* | "rmdir $tmp/usr-local/"* | du* | find*) "$@" ;; test*) on_test_files "$@" ;; esac
+}' --yes
+for root in usr-local node; do
+  [[ $out == *"    $tmp/$root/lib/node_modules/@mirolab/astroctl"* && ! -e $tmp/$root/lib/node_modules/@mirolab && ! -L $tmp/$root/bin/astroctl ]] ||
+    fail "astroctl in $root is left: $out"
+done
 echo 'Ubuntu uninstall checks passed.'

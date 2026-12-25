@@ -400,17 +400,19 @@ only_context() { has_context && [ "$(grep -c '^- context:' "$HOME/.kube/config")
 # The line stays while the kubeconfig has other clusters.
 line_goes() { has_kube_line && { [ ! -e "$HOME/.kube/config" ] || only_context; }; }
 
-# npm puts astroctl next to the Node.js that was there before the installation.
+# The installer puts astroctl next to the Node.js in use, which may be outside of /usr/local. There can be two copies.
+NPM_ROOT=/usr/local
 find_astroctl() {
   local link file
-  ASTROCTL_LINK=/usr/local/bin/astroctl ASTROCTL=/usr/local/lib/node_modules/@mirolab/astroctl
+  ASTROCTL=()
+  if [ -e "$NPM_ROOT/lib/node_modules/@mirolab/astroctl" ]; then ASTROCTL+=("$NPM_ROOT/lib/node_modules/@mirolab/astroctl"); fi
+  if [ -L "$NPM_ROOT/bin/astroctl" ]; then ASTROCTL+=("$NPM_ROOT/bin/astroctl"); fi
   link=$(command -v astroctl) || return 0
   file=$(readlink -f -- "$link") || return 0
-  if [[ $file == */node_modules/@mirolab/astroctl/* ]]; then
-    ASTROCTL_LINK=$link ASTROCTL=${file%/node_modules/@mirolab/astroctl/*}/node_modules/@mirolab/astroctl
+  if [[ $link != "$NPM_ROOT/bin/astroctl" && -L $link && $file == */node_modules/@mirolab/astroctl/* ]]; then
+    ASTROCTL+=("${file%/node_modules/@mirolab/astroctl/*}/node_modules/@mirolab/astroctl" "$link")
   fi
 }
-has_astroctl() { [ -e "$ASTROCTL" ]; }
 # Node.js from the archive of nodejs.org, as the installer unpacks it.
 has_node() { [ -f /usr/local/bin/node ] && [ -f /usr/local/include/node/node_version.h ]; }
 other_packages() {
@@ -505,7 +507,7 @@ plan() {
   if has_context; then note plan_context "$HOME/.kube/config" "$CTX"; fi
   if line_goes; then note plan_line "$HOME/.bashrc" "$KUBE_LINE"; fi
   if has_host; then note plan_line "/etc/hosts" "127.0.0.1 $API_HOST"; fi
-  if has_astroctl; then show "$ASTROCTL"; fi
+  for path in "${ASTROCTL[@]}"; do show "$path"; done
   if [ "$REMOVE_NODE" = yes ]; then note plan_node; fi
   for name in "${WSL_DISTRO_NAME:-}" "$NODE2_DISTRO"; do
     if [ -n "$name" ] && has_task "$name"; then note plan_task "$(task_name "$name")"; fi
@@ -664,12 +666,11 @@ remove_files() {
 }
 
 remove_node() {
-  local file
-  if has_astroctl; then
-    sudo rm -rf "${ASTROCTL:?}"
-    if [ -L "$ASTROCTL_LINK" ]; then sudo rm "$ASTROCTL_LINK"; fi
-    sudo rmdir "${ASTROCTL%/*}" 2>/dev/null || true
-  fi
+  local file path
+  for path in "${ASTROCTL[@]}"; do
+    sudo rm -rf "${path:?}"
+    if [[ $path == */@mirolab/astroctl ]]; then sudo rmdir "${path%/*}" 2>/dev/null || true; fi
+  done
   [ "$REMOVE_NODE" = yes ] || return 0
   sudo rm -f /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/share/man/man1/node.1
   sudo rm -rf /usr/local/include/node /usr/local/share/doc/node /root/.npm
@@ -689,7 +690,7 @@ remove_task() {  # distribution
 leftovers() {
   local path link
   for path in /usr/local/bin/k3s /etc/systemd/system/k3s.service /etc/systemd/system/k3s-agent.service \
-    "$ASTROCTL" "${FILES[@]}"; do
+    "${ASTROCTL[@]}" "${FILES[@]}"; do
     if [ -e "$path" ]; then echo "$path"; fi
   done
   remaining_paths
