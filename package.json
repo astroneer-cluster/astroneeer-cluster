@@ -1,6 +1,6 @@
 {
   "name": "@mirolab/astroctl",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Authenticated Astroneer management and K3s operator CLI",
   "type": "module",
   "bin": {
