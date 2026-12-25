@@ -72,7 +72,7 @@ On the computer that runs the game, run `astroctl doctor --context CONTEXT --per
 
 Read `tick` for the game, `path` for the internal network, `external` for delay outside the server and `thermal` for heat. Each is `ok`, `warning`, `partial` or `unknown`. On WSL, expect `external` to be `partial` when Windows does not answer the ping but a target beyond it does.
 
-A default installation sets no resource requests, so `tick` is always `warning` there. Read `qos`, `thread_percent`, `throttled` and `oom_kill` with `--json`, and do not report `BestEffort` alone as the cause of lag.
+A default installation sets no resource requests. Its `qos` is `BestEffort`, and then a measured `tick` is `warning` even without lag. Read `qos`, `thread_percent`, `throttled` and `oom_kill` with `--json`, and do not report `BestEffort` alone as the cause of lag.
 
 ## Report
 
