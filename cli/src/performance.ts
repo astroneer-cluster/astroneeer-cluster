@@ -250,6 +250,30 @@ export function discover(game: string | undefined, router: string | undefined) {
   return { ids, slots, qos }
 }
 
+export async function probe(run: typeof output, tunnel?: string): Promise<Latency> {
+  const hop = async (host?: string) => host && nextHop(await run('ip', ['-4', 'route', 'get', host]))
+  const [gateway, dnsHop, tunnelHop] = await Promise.all([
+    run('ip', ['-4', 'route', 'show', 'default']).then(nextHop),
+    hop('1.1.1.1'),
+    hop(tunnel),
+  ])
+  const ping = async (host?: string, device?: string) => {
+    if (!host || !isIPv4(host)) return pingStats('')
+    const from = device ? ['-I', device] : []
+    return pingStats((await run('ping', ['-n', '-c', '10', '-w', '11', ...from, host])) ?? '')
+  }
+  // A VPN can route the address of the gateway to itself, so its ping has to leave through the default interface.
+  const [address, , device] = gateway?.split(' ') ?? []
+  const [local, dns, remote] = await Promise.all([ping(address, device), ping('1.1.1.1'), ping(tunnel)])
+  return {
+    gateway: local.max,
+    dns: dns.max,
+    ...(tunnel && { tunnel: remote.max }),
+    loss: { gateway: local.loss, dns: dns.loss, ...(tunnel && { tunnel: remote.loss }) },
+    hops: { gateway, dns: dnsHop, tunnel: tunnelHop },
+  }
+}
+
 export async function diagnose(
   home: string,
   opts: { context: string; performance: string; tunnel?: string; profileFps?: boolean },
@@ -289,20 +313,7 @@ export async function diagnose(
   const before = collect(target, hz)
   if (!before.localGame) return report('not_local')
   const start = performance.now()
-  const hop = async (host?: string) => host && nextHop(await run('ip', ['-4', 'route', 'get', host]))
-  const [gateway, dnsHop, tunnelHop] = await Promise.all([
-    run('ip', ['-4', 'route', 'show', 'default']).then(nextHop),
-    hop('1.1.1.1'),
-    hop(tunnel),
-  ])
-  const ping = async (host?: string) =>
-    pingStats(host && isIPv4(host) ? ((await run('ping', ['-n', '-c', '10', '-w', '11', host])) ?? '') : '')
-  const [local, dns, remote] = await Promise.all([
-    ping(gateway?.split(' ')[0]),
-    ping('1.1.1.1'),
-    ping(tunnel),
-    delay(10000),
-  ])
+  const [latency] = await Promise.all([probe(run, tunnel), delay(10000)])
   const after = collect(target, hz)
   if (!after.localGame) return report('not_local')
   const elapsed = (performance.now() - start) / 1000
@@ -316,13 +327,7 @@ export async function diagnose(
       /* The API profile is independent of the Kubernetes context. */
     }
   }
-  const groups = summarize(before, after, elapsed, tick, {
-    gateway: local.max,
-    dns: dns.max,
-    ...(tunnel && { tunnel: remote.max }),
-    loss: { gateway: local.loss, dns: dns.loss, ...(tunnel && { tunnel: remote.loss }) },
-    hops: { gateway, dns: dnsHop, tunnel: tunnelHop },
-  })
+  const groups = summarize(before, after, elapsed, tick, latency)
   if (opts.profileFps && groups.tick.profile_fps === undefined && groups.tick.state === 'ok')
     groups.tick.state = 'partial'
   return report('verified', elapsed, groups)

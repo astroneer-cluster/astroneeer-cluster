@@ -8,6 +8,7 @@ import {
   discover,
   pingStats,
   nextHop,
+  probe,
 } from '../src/performance.js'
 
 it('keeps a slot for pending agents and a missing relay, with no agent slot on Direct', () => {
@@ -81,6 +82,30 @@ it('keeps the loss of a gateway when the replies came over another route', () =>
     expect(result.state).toBe('warning')
     expect(result.loss_percent).toEqual(loss)
   }
+})
+it('pings the gateway through the interface of the default route', async () => {
+  // A VPN routes the address of the local gateway and 1.1.1.1 to itself while the local gateway is down.
+  const pings: string[][] = []
+  const latency = await probe(async (file, args) => {
+    if (file === 'ip')
+      return args.includes('show')
+        ? 'default via 192.0.2.1 dev eth0 proto dhcp metric 100 \n'
+        : '1.1.1.1 dev tun0 src 10.0.0.2 uid 0 \n    cache \n'
+    pings.push(args)
+    return args.includes('eth0')
+      ? '10 packets transmitted, 0 received, 100% packet loss'
+      : '10 packets transmitted, 10 received, 0% packet loss\nrtt min/avg/max/mdev = 2/3/5/1 ms'
+  })
+  expect(pings.find((args) => args.at(-1) === '192.0.2.1')?.join(' ')).toContain('-I eth0')
+  expect(pings.find((args) => args.at(-1) === '1.1.1.1')).not.toContain('-I')
+  expect(pings).toHaveLength(2)
+  const { external } = summarize({ udp: {} }, { udp: {} }, 10, {}, latency)
+  expect(external.state).toBe('warning')
+  expect(external.loss_percent).toEqual({ gateway: 100, dns: 0 })
+})
+it('reports nothing about a gateway without a default route', async () => {
+  const latency = await probe(async () => undefined, '198.51.100.7')
+  expect(summarize({ udp: {} }, { udp: {} }, 10, {}, latency).external.state).toBe('unknown')
 })
 it('reads the next hop of a route and none for a target on the same link', () => {
   expect(nextHop('default via 192.0.2.1 dev eth0 proto kernel onlink \n')).toBe('192.0.2.1 dev eth0')
