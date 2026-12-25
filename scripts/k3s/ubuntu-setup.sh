@@ -833,7 +833,7 @@ ask_game() {  # server-number
 # ---------------------------------------------------------------- host
 
 host_warnings() {
-  local root=${1:-} file
+  local root=$1 file
   for file in "$root"/sys/devices/system/cpu/cpu*/thermal_throttle/package_throttle_total_time_ms; do
     if [ -r "$file" ] && awk 'NR == 1 {uptime = $1} NR == 2 {hot = uptime > 0 && $1 > uptime * 10} END {exit !hot}' "$root/proc/uptime" "$file" 2>/dev/null; then
       note heat
@@ -851,7 +851,7 @@ host_warnings() {
 preflight() {
   local port tool missing=no
   say check
-  host_warnings
+  host_warnings ''
   if [ "$(ps -p 1 -o comm=)" != systemd ]; then
     [ "$WSL" = no ] || die wsl_systemd
     die no_systemd
