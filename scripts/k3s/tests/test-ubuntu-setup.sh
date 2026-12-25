@@ -509,6 +509,17 @@ openssl x509 -in "$tmp/pki/moon-checker.crt" -noout -checkhost moon-checker.astr
 [ "$(stat -c %a "$tmp/pki")" = 700 ] && [ "$(stat -c %a "$tmp/pki/ingress.key")" = 600 ] || fail 'key files are readable'
 openssl x509 -in "$tmp/pki/ingress.crt" -noout -checkhost astro.example.test | grep -q 'does match' || fail 'ingress name'
 
+# The first request after an update of the API may still go to the old Pod.
+login_test() (  # number of failing requests
+  left=$1 PKI=$tmp API_HOST=astro.example.test
+  curl() { :; }
+  sleep() { :; }
+  astroctl() { [ "$1" = list ] || left=$((left - 1)); [ $left -lt 0 ]; }  # list works only after signing in
+  login > /dev/null
+)
+login_test 0 && login_test 1 || fail 'one failed request stops the installation'
+rejects login_test 2
+
 # The final check reports every address, also when one of them is silent.
 node -e 'const s = require("dgram").createSocket("udp4"); s.on("message", (m, r) => s.send(m, r.port, r.address)); s.bind(0, "127.0.0.1", () => console.log(s.address().port)); setTimeout(() => process.exit(), 15000)' > "$tmp/echo" &
 until [ -s "$tmp/echo" ]; do sleep 0.1; done

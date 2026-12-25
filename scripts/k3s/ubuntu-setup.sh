@@ -1516,11 +1516,16 @@ deploy() {
   done
 }
 
+sign_in() {
+  astroctl auth login --url "https://$API_HOST" --token-file "$PKI/operator.token" --ca "$PKI/ingress-ca.crt" >/dev/null &&
+    astroctl list
+}
+
 login() {
   say login
   wait_for 90 'HTTPS' curl -s -o /dev/null --cacert "$PKI/ingress-ca.crt" "https://$API_HOST/api/me"
-  astroctl auth login --url "https://$API_HOST" --token-file "$PKI/operator.token" --ca "$PKI/ingress-ca.crt" >/dev/null
-  astroctl list
+  # Requests may go to the replaced API Pod for a moment after an update.
+  sign_in 2>/dev/null || { sleep 5; sign_in; }
 }
 
 # Runs in the settings Pod. A game started before the settings were written leaves a
