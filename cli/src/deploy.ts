@@ -12,6 +12,7 @@ import {
   rmSync,
 } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { assets } from './assets.js'
 import {
   prepareSite,
@@ -165,6 +166,18 @@ export function deploy(home: string, opts: Target & { overlay: string }, run: Ru
   }
   return { context: opts.context, overlay: opts.overlay, applied: !!opts.apply, resources: names }
 }
+// Servers of the installers before 0.10.0 start the entrypoint of the earlier image, which our own image does not have.
+// With the new command either image starts, so a server can change its image and go back.
+const copyConfig = 'cp /config/launcher.toml /astrotux/launcher.toml\n'
+const launcher = '/usr/local/bin/astro-game-launcher'
+function startCommand({ command, args }: { command?: string[]; args?: string[] }) {
+  const known =
+    isDeepStrictEqual(command, ['/bin/bash', '-ec']) &&
+    args?.length === 1 &&
+    args[0].replace(/\n$/, '') === copyConfig + 'exec /entrypoint.sh'
+  if (!known) return
+  return [`${copyConfig}if [ -x ${launcher} ]; then exec ${launcher} serve; fi\nexec /entrypoint.sh\n`]
+}
 export function upgrade(
   server: string,
   opts: Target & { image: string; gameCpu?: string; gameMemory?: string },
@@ -211,12 +224,16 @@ export function upgrade(
       path: `/spec/template/spec/containers/${i}/resources`,
       value: { ...resources, requests },
     })
+  const previous = containers[i].image
+  const args = opts.image === previous ? undefined : startCommand(containers[i])
+  if (args) patch.push({ op: 'replace', path: `/spec/template/spec/containers/${i}/args`, value: args })
   if (opts.apply) k([...ns, 'patch', 'statefulset', server, '--type=json', '-p', JSON.stringify(patch)])
   return {
     context: opts.context,
     server,
     requests,
-    previous: containers[i].image,
+    ...(args && { args }),
+    previous,
     restart: messages.performance.restart,
     image: opts.image,
     applied: !!opts.apply,

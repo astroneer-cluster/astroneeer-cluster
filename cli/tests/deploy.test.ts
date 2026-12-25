@@ -128,6 +128,40 @@ it('previews and applies requests to a stopped game preserving other resources',
     value: { requests: { cpu: '1', memory: '1Gi' }, limits: { memory: '4Gi' } },
   })
 })
+it('changes the start command of an installed game together with its image so that both launchers work', () => {
+  const bash = ['/bin/bash', '-ec']
+  const legacy = 'cp /config/launcher.toml /astrotux/launcher.toml\nexec /entrypoint.sh\n'
+  const own = '/usr/local/bin/astro-game-launcher'
+  const both = legacy.replace('exec', 'if [ -x ' + own + ' ]; then exec ' + own + ' serve; fi\nexec')
+  const image = 'ghcr.io/owner/app@sha256:' + 'a'.repeat(64)
+  function change(
+    start: string,
+    { command = bash, current = 'old', more = [] as string[], apply = false } = {},
+  ) {
+    const container = JSON.stringify({ image: current, command, args: [start, ...more] }).slice(1, -1)
+    replies = [JSON.stringify(resources[2]).replace('"image":"old"', () => container), '{"items":[]}']
+    return upgrade('factory', { context: ctx, image, apply }, run).args
+  }
+  expect(change(legacy)).toEqual([both])
+  // Kustomize drops the last line break of the command that the installer writes.
+  expect(change(legacy.trimEnd())).toEqual([both])
+  change(legacy, { apply: true })
+  expect(JSON.parse(calls.at(-1)!.args.at(-1)!)).toEqual([
+    { op: 'test', path: '/metadata/resourceVersion', value: '12' },
+    { op: 'replace', path: '/spec/template/spec/containers/0/image', value: image },
+    { op: 'replace', path: '/spec/template/spec/containers/0/args', value: [both] },
+  ])
+  // The way back, a change of the requests alone and every command of somebody else keep the command.
+  expect(change(both)).toBeUndefined()
+  expect(change(legacy, { current: image })).toBeUndefined()
+  expect(change(legacy, { command: ['/custom'] })).toBeUndefined()
+  expect(change(legacy, { more: ['more'] })).toBeUndefined()
+  expect(change('if false; then\nexec /entrypoint.sh\nfi\nexec /custom.sh\n')).toBeUndefined()
+  for (const end of ['\r', '\u00a0', '\n\n']) expect(change(legacy.trimEnd() + end)).toBeUndefined()
+  expect(change('serve')).toBeUndefined()
+  // The installer writes the same command.
+  expect(readFileSync('scripts/k3s/ubuntu-setup.sh', 'utf8').replace(/^ +/gm, '')).toContain(both)
+})
 it('upgrades one stopped static game with a version precondition and never changes replicas or PVCs', () => {
   const opts = { context: ctx, image: 'ghcr.io/owner/app@sha256:' + 'a'.repeat(64), apply: true }
   replies = [JSON.stringify(resources[2]).replace('"replicas":0', '"replicas":1')]

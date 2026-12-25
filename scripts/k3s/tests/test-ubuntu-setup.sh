@@ -190,6 +190,10 @@ if grep -q factory "$tmp/one.json"; then fail 'a default ID is left'; fi
 render two "$one" "$two"
 check two "$sets | length == 2 and all(.spec.replicas == 0)"
 check two "$sets"' | map(.spec.template.spec.initContainers[] | select(.name == "stage-stop") | .command[2]) | length == 2 and all(startswith("cp -f "))'
+# New servers get our own game image. The command also starts the earlier image, which a server may keep.
+check two "$sets"' | map(.spec.template.spec.containers[] | select(.name == "game")) | length == 2 and all(
+  (.image | startswith("ghcr.io/astroneer-cluster/astroneer-game-server@sha256:")) and .command == ["/bin/bash", "-ec"] and
+  (.args | length == 1 and (.[0] | test("^cp /config/launcher.toml .*\nif \\[ -x /usr/local/bin/astro-game-launcher \\]; then exec /usr/local/bin/astro-game-launcher serve; fi\nexec /entrypoint.sh\n?$"))))'
 check two "$sets"' | map([.metadata.name, .spec.serviceName, .spec.selector.matchLabels["app.kubernetes.io/instance"], .spec.template.metadata.labels["app.kubernetes.io/instance"],
   (.spec.template.spec.volumes[] | select(.name == "checker-health-tls") | .secret.secretName),
   (.spec.template.spec.containers[] | select(.name == "game") | .ports[].containerPort),
@@ -253,8 +257,8 @@ kept() { drop_objects "$tmp/nodes.json" StatefulSet "$@" | jq -r '.items[] | sel
 
 # A stopped game keeps the image it was upgraded to; the other one is left alone.
 images() { keep_images "$tmp/nodes.json" "$@" | jq -r '.items[] | select(.kind == "StatefulSet") | .spec.template.spec.containers[] | select(.name == "game") | .image | sub("@.*"; "")' | xargs; }
-[ "$(images)" = 'ghcr.io/birdhimself/astroneer-server ghcr.io/birdhimself/astroneer-server' ] || fail 'game images changed on a fresh install'
-[ "$(images second=example.test/upgraded@sha256:1 factory=)" = 'ghcr.io/birdhimself/astroneer-server example.test/upgraded' ] ||
+[ "$(images)" = 'ghcr.io/astroneer-cluster/astroneer-game-server ghcr.io/astroneer-cluster/astroneer-game-server' ] || fail 'game images changed on a fresh install'
+[ "$(images second=example.test/upgraded@sha256:1 factory=)" = 'ghcr.io/astroneer-cluster/astroneer-game-server example.test/upgraded' ] ||
   fail 'an upgraded game image was reverted'
 [ "$(keep_images "$tmp/nodes.json" x=y | cksum)" = "$(drop_objects "$tmp/nodes.json" StatefulSet | cksum)" ] || fail 'keep_images changed something else'
 
@@ -552,15 +556,22 @@ rejects two 'pvc running' '["--public-ip","192.0.2.56","--public-port","8777"]'
     case "$*" in
       *'get namespace'*) echo namespace/astro-servers ;;
       *'get statefulsets'*replicas*) printf 'second ' ;;
-      *'get statefulsets'*) printf 'factory=upgraded second=upgraded ' ;;
+      *'get statefulsets'*) printf 'factory=%s second=%s ' "$old" "$other" ;;
       *'get statefulset second'*) printf '%s' "$same" ;;
       'apply -f '*) cp "$3" "$WORK/applied.json" ;;
     esac
   }
+  old=ghcr.io/birdhimself/astroneer-server@sha256:1 other=upgraded
   deploy > "$WORK/log"
-  [ "$(node -p 'JSON.parse(fs.readFileSync(process.argv[1])).items.map((o) => o.metadata.name + "=" + o.spec.template.spec.containers[0].image).join()' "$WORK/applied.json")" = factory=upgraded ] ||
+  [ "$(node -p 'JSON.parse(fs.readFileSync(process.argv[1])).items.map((o) => o.metadata.name + "=" + o.spec.template.spec.containers[0].image).join()' "$WORK/applied.json")" = "factory=$old" ] ||
     fail 'a running game is applied again or an upgraded image is lost'
   grep -q 'servers (second).*disconnected' "$WORK/log" || fail 'the players of a running game are not mentioned'
+  [ "$(grep -c "astroctl cluster upgrade factory --context $CTX --image $GAME_IMAGE@$GAME_DIGEST --apply" "$WORK/log")" = 1 ] ||
+    fail 'the replacement of the earlier game image is not explained'
+  ! grep -q 'upgrade second' "$WORK/log" || fail 'an image that the user chose is reported as an earlier one'
+  other=$old
+  deploy > "$WORK/log"
+  grep -q "upgrade second --context $CTX --image $GAME_IMAGE@$GAME_DIGEST --apply" "$WORK/log" || fail 'the image of a running game is not mentioned'
 )
 
 # An unreachable API must not look like an empty cluster.
