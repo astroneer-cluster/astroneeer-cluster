@@ -599,25 +599,26 @@ clean_up() {  # command that runs a root shell...
 }
 
 remove_context() {
-  local file=$HOME/.kube/config kind name cluster user
+  local file=$HOME/.kube/config kind
+  local -A used=()
   has_context || return 0
   if [ "$(grep -c '^- context:' "$file")" = 1 ]; then
     rm "$file"
     rm -rf "${HOME:?}/.kube/cache"
     rmdir "$HOME/.kube" 2>/dev/null || true
   elif command -v kubectl >/dev/null; then
-    cluster=$(kubectl --kubeconfig "$file" config view -o jsonpath="{.contexts[?(@.name==\"$CTX\")].context.cluster}")
-    user=$(kubectl --kubeconfig "$file" config view -o jsonpath="{.contexts[?(@.name==\"$CTX\")].context.user}")
+    for kind in cluster user; do
+      used[$kind]=$(kubectl --kubeconfig "$file" config view -o jsonpath="{.contexts[?(@.name==\"$CTX\")].context.$kind}")
+    done
     if [ "$(kubectl --kubeconfig "$file" config current-context 2>/dev/null)" = "$CTX" ]; then
       kubectl --kubeconfig "$file" config unset current-context >/dev/null
     fi
     kubectl --kubeconfig "$file" config delete-context "$CTX" >/dev/null
     # Another context may use the same cluster or user.
     for kind in cluster user; do
-      name=${!kind}
-      if ! kubectl --kubeconfig "$file" config view -o jsonpath="{range .contexts[*]}{.context.$kind}{'\\n'}{end}" | grep -qxF -- "$name" &&
-        kubectl --kubeconfig "$file" config "get-${kind}s" | grep -qxF -- "$name"; then
-        kubectl --kubeconfig "$file" config "delete-$kind" "$name" >/dev/null
+      if ! kubectl --kubeconfig "$file" config view -o jsonpath="{range .contexts[*]}{.context.$kind}{'\\n'}{end}" | grep -qxF -- "${used[$kind]}" &&
+        kubectl --kubeconfig "$file" config "get-${kind}s" | grep -qxF -- "${used[$kind]}"; then
+        kubectl --kubeconfig "$file" config "delete-$kind" "${used[$kind]}" >/dev/null
       fi
     done
   else note context_left "$file" "$CTX"; fi
