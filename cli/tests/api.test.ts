@@ -222,6 +222,14 @@ it('read output only includes public response fields', async () => {
     access: null,
     world: null,
     average_fps: null,
+    fps_history: {
+      window_seconds: 3600,
+      sample_count: 1,
+      min_fps: 28,
+      average_fps: 28,
+      recent: [{ timestamp: '2026-12-25T10:00:00Z', fps: 28, online_players: 2 }],
+    },
+    last_saved_at: null,
   }
   replies = [
     [200, { ...status, debug: 'sensitive' }],

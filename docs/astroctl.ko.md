@@ -198,3 +198,30 @@ kubectl --context "$CTX" -n astro-servers get pvc
 `factory`와 `second`는 처음에 복제본 0으로 준비됩니다. 첫 실행 전에는 PVC가 없을 수 있습니다. 실행 후에는 각각 `saved-factory-0`, `saved-second-0`에 월드를 보관하고 중지해도 PVC를 유지합니다. 게임의 `world`와 체커의 `checker` 하위 디렉터리를 구분하세요. 파일 백업은 [`astroctl restore`](#월드-백업과-복원)로 되돌립니다. PVC나 스냅샷을 직접 복원할 때는 대상 게임을 중지하고 서버와 PVC의 UID, 기존 쓰기 중단, 클러스터 외부 백업을 확인합니다. 기존 PVC를 삭제해 재생성하지 마세요.
 
 단일 노드의 `local-path`는 해당 노드에 종속됩니다. 다중 노드의 `astro-worlds`는 별도로 검증한 복제형 CSI가 필요합니다. 이전 노드의 쓰기가 차단됐다는 증거가 없으면 다른 노드에 볼륨을 연결하지 마세요. [다중 노드 스토리지와 복구 절차](kubernetes-multinode.md#world-storage)
+
+## 랙 신고 진단
+
+다음 명령은 이 저장소의 개발 버전에서 사용할 수 있습니다. 게임 노드에서 관리 API와 같은 사이트의 컨텍스트를 지정하세요.
+
+```sh
+astroctl --json status factory
+astroctl doctor --context "$CTX" --performance factory
+astroctl --json doctor --context "$CTX" --performance factory --tunnel "$TUNNEL_IP"
+```
+
+접속자가 있을 때 `average_fps`가 30 근처면 외부 지연과 저장 시각을 함께 확인하세요. 빈 서버는 약 3 FPS가 정상입니다. 새 checker와 API는 최근 한 시간 동안 접속자가 있는 표본만 모아 `fps_history`에 최저값·평균·표본 수와 최근 최대 12개를 보냅니다. 재시작하면 이력이 초기화됩니다. `last_saved_at`은 신뢰할 수 있는 저장 로그가 있을 때 표시합니다.
+
+진단은 10초 간격으로 Linux cgroup v2와 /proc을 읽고 네 항목을 출력합니다. 같은 노드의 containerd 프로세스와 Pod ID가 일치해야 합니다. API 로그인, Pod 읽기 권한, 로컬 카운터, 센서 또는 ICMP 응답이 없으면 관련 항목에 측정 불가 또는 일부만 측정으로 표시합니다.
+
+- 서버 틱은 접속 중 FPS 25 미만, 가장 바쁜 게임 스레드 80% 이상, CPU 스로틀·OOM 종료 증가, BestEffort를 경고합니다. BestEffort는 자원 경쟁 시 위험 신호입니다. `memory_psi_avg10`은 호스트 메모리 대기 시간 비율입니다.
+- 서버 내부 경로의 `udp_errors`는 게임·릴레이·에이전트 네트워크별 InErrors, RcvbufErrors, SndbufErrors 증가량입니다. 각 값이 0이어도 패킷별 지연은 별도로 측정해야 합니다.
+- 외부 지연은 게이트웨이와 1.1.1.1, 선택한 터널 IPv4에 각각 10회 ping을 보냅니다. 최대 왕복 시간이 게이트웨이 20ms, 외부 100ms를 넘으면 경고합니다. ICMP와 실제 게임 UDP의 경로는 다를 수 있습니다.
+- 호스트 발열은 열 스로틀 누적 시간 증가 또는 x86 패키지 온도가 임계값의 90%에 도달하면 경고합니다.
+
+## 게임 자원 요청량
+
+새 사이트에서는 `astroctl cluster install --game-cpu 500m --game-memory 1Gi`로 예시 값을 지정합니다. 생략하면 기존 구성을 유지합니다. 코어는 양의 정수 또는 m, 메모리는 양의 정수 Mi 또는 Gi 단위로 입력하세요. 새 프로비저닝 프로필에는 동일한 요청량을 적용하고 승인 템플릿과 API의 리비전을 함께 바꿉니다. 기존 등록이 참조하는 리비전은 유지하세요.
+
+기존 정적 서버는 접속자를 확인해 중지한 뒤 `astroctl cluster upgrade factory --context "$CTX" --image "$IMAGE_DIGEST" --game-cpu 500m --game-memory 1Gi`로 미리봅니다. 현재 이미지를 유지할 때는 같은 다이제스트를 입력합니다. 변경할 때만 `--apply`를 추가합니다. 다음 서버 시작 시 파드가 다시 만들어집니다. 실행 중 템플릿 변경은 접속을 끊습니다.
+
+기본 BestEffort 파드는 메모리 압박 시 먼저 종료될 수 있습니다. 게임 컨테이너에 요청량을 주면 기본 구성의 파드는 Burstable이 됩니다. 요청량이 노드 용량을 넘으면 스케줄링이 지연됩니다. Guaranteed에는 초기화 컨테이너를 포함한 각 컨테이너의 CPU와 메모리 요청량 및 같은 크기의 한도가 필요합니다. 낮은 CPU 한도는 틱 처리를 지연시키고 낮은 메모리 한도는 시작 중 OOM 종료를 일으킬 수 있습니다. 이 옵션은 한도를 추가하지 않습니다.

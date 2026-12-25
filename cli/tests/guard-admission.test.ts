@@ -2,6 +2,11 @@ import { it, expect } from 'vitest'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { parseAllDocuments } from 'yaml'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { install } from '../src/deploy.js'
+import { parse } from 'yaml'
 import {
   API,
   CONTROL,
@@ -18,8 +23,8 @@ const fixture = (name: string) => json('scripts/k3s/fixtures/' + name + '.json')
 const profile = (name: string) => 'deploy/k3s/overlays/' + name + '-provisioning'
 const playit = profile('single-node-playit')
 const cm = (pool: any) => ({ metadata: {}, data: { 'reservations.json': JSON.stringify(pool) } })
-function setup(name = 'single-node-playit') {
-  const path = profile(name)
+function setup(name = 'single-node-playit', root = '.') {
+  const path = join(root, profile(name))
   const pool = fixture(name.endsWith('playit') ? 'reservations-v2' : 'reservations')
   const registration = fixture('first-start').registration
   const template = json(path + '/template.json'),
@@ -56,6 +61,34 @@ function setup(name = 'single-node-playit') {
     )
   return { path, pool, slot, registration, template, origins, expected, parent, admitAs }
 }
+
+it('stages game-only requests with an immutable matching admission revision', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'requests-'))
+  try {
+    const options = { gameCpu: '500m', gameMemory: '1Gi' }
+    const { path } = install(home, options)
+    const expected = { requests: { cpu: '500m', memory: '1Gi' } }
+    const pod = parse(readFileSync(join(path, 'deploy/k3s/base/game-pod.yaml'), 'utf8')).spec.template.spec
+    expect(pod.containers.find((item: any) => item.name === 'game').resources).toEqual(expected)
+    expect(pod.containers.find((item: any) => item.name === 'checker').resources).toBeUndefined()
+    for (const profileName of ['single-node-playit', 'single-node-direct', 'multi-node-direct']) {
+      const site = setup(profileName, path)
+      const approved = site.expected.at(-1)
+      const game = approved.spec.template.spec.containers.find((item: any) => item.name === 'game')
+      expect(game.resources).toEqual(expected)
+      expect(site.template.revision).not.toBe(setup(profileName).template.revision)
+      expect(json(site.path + '/config.json').provisioning.template_revision).toBe(site.template.revision)
+      await site.admitAs(API, approved)
+      game.resources.requests.cpu = '750m'
+      await expect(site.admitAs(API, approved)).rejects.toThrow()
+    }
+    expect(install(home, options).created).toBe(false)
+    expect(() => install(home, { gameCpu: '250m' })).toThrow()
+    expect(() => install(home, { gameCpu: '500m\nlimits: {}' })).toThrow()
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
 
 it('accepts only an exact reviewed playit workload and pinned shutdown policy', async () => {
   const { parent, expected, template, registration, slot, admitAs } = setup()

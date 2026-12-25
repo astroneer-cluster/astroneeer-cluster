@@ -42,6 +42,15 @@ says 'Usage:' LANG=ko_KR.UTF-8 ASTROCTL_LANG=fr
 
 node scripts/k3s/tests/script-messages.mjs "$script" || fail 'messages differ between languages'
 
+mkdir -p "$tmp/host/sys/devices/system/cpu/cpu0/thermal_throttle" "$tmp/host/proc"
+echo '1000 0' > "$tmp/host/proc/uptime"
+echo 11000 > "$tmp/host/sys/devices/system/cpu/cpu0/thermal_throttle/package_throttle_total_time_ms"
+printf 'SwapTotal: 128 kB\nSwapFree: 64 kB\n' > "$tmp/host/proc/meminfo"
+warnings=$(docker() { echo container; }; host_warnings "$tmp/host")
+for warning in heat swap docker; do
+  [[ $warnings == *"${MESSAGES[$warning]}"* ]] || fail "missing $warning warning"
+done
+
 # Values are printed as entered, whatever characters they contain.
 [ "$(note config_key 'a&b \1 {2} $(id)')" = "    ${MESSAGES[config_key]%'{1}'}a&b \\1 {2} \$(id)" ] || fail 'a value was changed'
 for lang in en ko ja; do

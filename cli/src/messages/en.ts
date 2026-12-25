@@ -1,4 +1,20 @@
 export const en = {
+  performance: {
+    cpu: 'Game CPU request in whole cores or millicores, e.g. 500m',
+    memory: 'Game memory request in Mi or Gi, e.g. 1Gi',
+    restart: 'The next start recreates the Pod. A live template change disconnects players.',
+    help: 'Check a game on the local K3s node for 10 seconds',
+    ping: 'Optional tunnel or direct IPv4 address for ping',
+    tick: 'Server ticks',
+    path: 'Internal path',
+    external: 'External latency',
+    thermal: 'Host temperature',
+    ok: 'OK',
+    warning: 'Warning',
+    unknown: 'Unavailable',
+    partial: 'Partial data',
+    target: 'Enter a valid unicast IPv4 address with --performance.',
+  },
   cli: {
     home: 'Enter a path for --home.',
     failed: 'Command failed. Check the path, file format and access permissions.',

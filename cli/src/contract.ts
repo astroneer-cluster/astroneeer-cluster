@@ -37,6 +37,24 @@ export const reads = {
     server_name: str,
     build: str,
     average_fps: z.number().nullable(),
+    last_saved_at: z.iso.datetime({ offset: true }).nullable().optional(),
+    fps_history: z
+      .object({
+        window_seconds: z.literal(3600),
+        sample_count: z.int().nonnegative().max(3600),
+        min_fps: z.number().nonnegative().nullable(),
+        average_fps: z.number().nonnegative().nullable(),
+        recent: z
+          .array(
+            z.object({
+              timestamp: z.iso.datetime({ offset: true }),
+              fps: z.number().nonnegative(),
+              online_players: z.int().positive(),
+            }),
+          )
+          .max(12),
+      })
+      .optional(),
     local: z.object({
       state: z.enum(['starting', 'ready', 'degraded']),
       checked_at: str,

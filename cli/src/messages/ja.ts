@@ -1,6 +1,22 @@
 import type { Messages } from './en.js'
 
 export const ja: Messages = {
+  performance: {
+    cpu: 'ゲームの CPU 要求を整数コアまたはミリコアで指定してください（例 500m）',
+    memory: 'ゲームのメモリー要求を Mi または Gi で指定してください（例 1Gi）',
+    restart: '次回の起動時に Pod を再作成します。稼働中のテンプレート変更は接続を切断します。',
+    help: 'ローカル K3s ノードのゲームを10秒間診断します',
+    ping: 'ping で測定するトンネルまたは Direct の IPv4 アドレス',
+    tick: 'サーバーティック',
+    path: 'サーバー内部経路',
+    external: '外部遅延',
+    thermal: 'ホスト温度',
+    ok: '正常',
+    warning: '警告',
+    unknown: '測定不可',
+    partial: '一部のみ測定',
+    target: '--performance と有効なユニキャスト IPv4 アドレスを指定してください。',
+  },
   cli: {
     home: '--home のパスを入力してください。',
     failed: 'コマンドが失敗しました。パス、ファイル形式、アクセス権限を確認してください。',

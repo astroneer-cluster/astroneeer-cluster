@@ -75,3 +75,9 @@ Run Rust checks and route tests, TypeScript build and tests, verified local HTTP
 ## Implementation checks
 
 [Command examples and prerequisites](guide.ko.md) · [Gateway contract](https://github.com/astroneer-cluster/astro-api/blob/main/docs/openapi.yaml) · [K3s contract](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/SPEC.md)
+
+## Game diagnostics
+
+Preserve the optional fields in the [integrated status contract](../../docs/SPEC.md#gameplay-diagnostics-and-resource-requests). With an explicit context, `doctor --performance SERVER` samples Linux counters over ten seconds on the game node. It reports four groups with stable states `ok`, `warning`, `partial` or `unknown`. The optional `--tunnel IPv4` adds an ICMP probe. Read only the configured API profile and relevant Pod metadata and status. Emit only numeric measurements, QoS and derived results.
+
+On fresh cluster install, `--game-cpu` and `--game-memory` configure only game requests. Keep existing templates and caller settings when omitted. On upgrade, apply explicitly provided requests under the same stopped-static and resource version checks as the image. Preserve other resource settings. Include Pod replacement in the preview.
