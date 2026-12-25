@@ -153,7 +153,7 @@ export async function restoreWorld(home: string, server: string, options: Restor
           )
         await pod.stage(await pod.upload(world.saves, active.name))
         // Nothing can lock the server, so look again right before and after the replacement.
-        const latest = await kube.target(server)
+        const latest = await kube.target(server, life.signal)
         if (latest.state !== 'stopped' || latest.others.length) throw Error(messages.world.started(server))
         check(life.signal)
         note(messages.world.replacing)
