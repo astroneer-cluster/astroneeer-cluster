@@ -907,7 +907,8 @@ install_k3s() {
     if printf '%s\n' "$wanted" | put "$config" 600; then restart=yes; fi
   fi
   # Every game server is a Pod on this node, and K3s allows 110 Pods by default.
-  if [ "$SERVER_COUNT" -gt 80 ] && echo 'kubelet-arg+: [max-pods=250]' | put /etc/rancher/k3s/config.yaml.d/astro-max-pods.yaml 600; then
+  # kubectl of K3s warns on every use when it cannot read a file in this folder.
+  if [ "$SERVER_COUNT" -gt 80 ] && echo 'kubelet-arg+: [max-pods=250]' | put /etc/rancher/k3s/config.yaml.d/astro-max-pods.yaml 644; then
     restart=yes
   fi
   if ! command -v k3s >/dev/null; then

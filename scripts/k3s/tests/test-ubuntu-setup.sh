@@ -437,14 +437,14 @@ rejects check_host $'LISTEN 0 4096 *:6443 *:*\n'
 pods_test() (
   SERVER_COUNT=$1 NODE2_DISTRO='' HOME=$tmp
   k3s() { echo "$K3S_VERSION"; }
-  put() { echo "$1: $(cat)"; }
+  put() { echo "$1 $2: $(cat)"; }
   sudo() { echo "$*"; }
   sync_kubeconfig() { :; }
   wait_for() { :; }
   install_k3s
 )
 touch "$tmp/.bashrc"
-[[ $(pods_test 100) == *'config.yaml.d/astro-max-pods.yaml: kubelet-arg+: [max-pods=250]'*'systemctl restart k3s'* ]] || fail 'K3s does not allow enough Pods'
+[[ $(pods_test 100) == *'config.yaml.d/astro-max-pods.yaml 644: kubelet-arg+: [max-pods=250]'*'systemctl restart k3s'* ]] || fail 'K3s does not allow enough Pods'
 [[ $(pods_test 2) != *max-pods* ]] || fail 'K3s is restarted without need'
 
 # Names must be accepted in locales where letters do not sort between space and tilde.
