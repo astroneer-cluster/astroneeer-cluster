@@ -178,11 +178,11 @@ messages_en() {
     [node2_join]='Joining node 2: {1}'
 
     [cluster_lookup]='Could not read the state of the cluster. Nothing was deployed. Run this again.'
-    [world_left]='The existing server {1} is missing from your answers. Enter the same number of servers and management IDs as in the first installation.'
+    [world_left]='The existing server {1} is missing from your answers. Enter the number and management IDs of all installed servers.'
     [node2_missing]='This cluster has a second node. Enter NODE2_DISTRO and PLAYIT_KEY_2.'
     [server_moved]='The address of the running {1} server differs from its tunnel ({2}). Stop it with astroctl stop {1} --wait and run this again.'
     [deploy]='Deploying'
-    [running_kept]='Running game servers are left as they are: {1}'
+    [running_kept]='Running game servers ({1}) are left as they are. Players may be disconnected for a moment.'
     [games_changed]='The state of the game servers changed during the check. Run this again.'
     [login]='Signing in to the management API'
 
@@ -333,11 +333,11 @@ messages_ko() {
     [node2_join]='노드 2 참여: {1}'
 
     [cluster_lookup]='클러스터 상태를 조회하지 못했습니다. 아무것도 배포하지 않았습니다. 다시 실행하세요.'
-    [world_left]='이미 설치한 {1} 서버가 입력에서 빠졌습니다. 처음 설치할 때와 같은 서버 수와 관리용 ID를 입력하세요.'
+    [world_left]='이미 설치한 {1} 서버가 입력에서 빠졌습니다. 이미 설치한 모든 서버의 수와 관리용 ID를 입력하세요.'
     [node2_missing]='노드 2가 연결된 클러스터입니다. NODE2_DISTRO와 PLAYIT_KEY_2를 입력하세요.'
     [server_moved]='실행 중인 {1} 서버의 주소가 터널({2})과 다릅니다. astroctl stop {1} --wait 로 중지한 뒤 다시 실행하세요.'
     [deploy]='배포'
-    [running_kept]='실행 중인 게임 서버는 그대로 둡니다: {1}'
+    [running_kept]='실행 중인 게임 서버({1})는 그대로 둡니다. 접속이 잠시 끊길 수 있습니다.'
     [games_changed]='확인하는 동안 게임 서버 상태가 바뀌었습니다. 다시 실행하세요.'
     [login]='관리 API 로그인'
 
@@ -488,11 +488,11 @@ messages_ja() {
     [node2_join]='ノード 2 の参加: {1}'
 
     [cluster_lookup]='クラスターの状態を取得できませんでした。何もデプロイしていません。もう一度実行してください。'
-    [world_left]='インストール済みのサーバー {1} が入力にありません。初回と同じ台数と管理用 ID を入力してください。'
+    [world_left]='インストール済みのサーバー {1} が入力にありません。インストール済みのすべてのサーバーの台数と管理用 ID を入力してください。'
     [node2_missing]='このクラスターにはノード 2 が接続されています。NODE2_DISTRO と PLAYIT_KEY_2 を入力してください。'
     [server_moved]='実行中の {1} サーバーのアドレスがトンネル ({2}) と異なります。astroctl stop {1} --wait で停止してから、もう一度実行してください。'
     [deploy]='デプロイ'
-    [running_kept]='実行中のゲームサーバーはそのままにします: {1}'
+    [running_kept]='実行中のゲームサーバー ({1}) はそのままにします。接続が一時的に切れることがあります。'
     [games_changed]='確認中にゲームサーバーの状態が変わりました。もう一度実行してください。'
     [login]='管理 API へのログイン'
 
@@ -993,7 +993,7 @@ EOF
 # drop the second and put all servers where the shared objects list these two.
 place_servers() {  # rendered-yaml output-json "id ip port origin"...
   local yaml=$1; shift
-  kubectl patch --local --type=merge -p '{}' -f "$yaml" -o json > "$1.tmp"
+  kubectl patch --local --type=merge -p '{}' -f "$yaml" -o json > "$1.tmp" || return 1
   node - "$@" <<'EOF'
 const fs = require('fs')
 const [output, ...args] = process.argv.slice(2)
@@ -1243,6 +1243,8 @@ make_pki() {  # output-dir hostname
   local name
   [ -e "$1" ] && return
   say pki
+  # An interrupted run leaves certificates of CAs that are created again here.
+  rm -rf "${1:?}.tmp"
   mkdir -p "$1.tmp"
   (
     umask 077; cd "$1.tmp"
@@ -1490,7 +1492,7 @@ deploy() {
   check_deployed
   images=$(k -n astro-servers get statefulsets -o jsonpath='{range .items[*]}{.metadata.name}={.spec.template.spec.containers[?(@.name=="game")].image} {end}')
   # A running game keeps its replica count and Pod. A stopped one takes the new template.
-  if [ -n "$RUNNING" ]; then note running_kept "$RUNNING"; fi
+  if [ -n "$RUNNING" ]; then note running_kept "${RUNNING% }"; fi
   # shellcheck disable=SC2086
   keep_images "$WORK/site.json" $images > "$WORK/kept.json"
   # shellcheck disable=SC2086

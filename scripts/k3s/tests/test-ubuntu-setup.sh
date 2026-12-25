@@ -195,6 +195,12 @@ check two '[.[] | select(.kind == "Service" and .metadata.namespace == "astro-se
 check two "$relay_ports"' == [{name: "factory-relay", ip: "10.43.0.77", ports: [[35769, "factory"]]}, {name: "second-relay", ip: "10.43.0.78", ports: [[35770, "second"]]}]'
 check two "[${registry}[] | [.server_id, .policy, .endpoint, .listener_port, .game_service_port]] == [[\"factory\", \"on_demand\", \"192.0.2.55:35769\", 35769, 35769], [\"second\", \"on_demand\", \"192.0.2.56:35770\", 35770, 35770]]"
 
+# A failure of kubectl stops the run, because its list of objects may be incomplete.
+(
+  kubectl() { command kubectl "$@"; return 1; }
+  rejects place_servers "$WORK/site.yaml" "$tmp/partial.json" "$one"
+)
+
 # A rerun repeats the address the site was created with and still applies the new one.
 render moved "factory 192.0.2.99 40000 10.43.0.99" "$two"
 [[ $staged == *'--public-ip 192.0.2.55 --public-port 35769 --origin-ip 10.43.0.77' ]] || fail "the site is staged with: $staged"
@@ -484,6 +490,28 @@ rejects two 'pvc world=moon' ''
 rejects deployed agent-2 ''
 rejects two 'pvc running' '["--public-ip","192.0.2.56","--public-port","8777"]'
 
+# Applying a running game again would scale it to 0, so only the stopped one is applied.
+(
+  choose "$one" "$two"
+  WORK=$tmp/deploy NODE2_NAME=''
+  mkdir "$WORK"
+  set_of() { printf '{"kind":"StatefulSet","metadata":{"name":"%s"},"spec":{"template":{"spec":{"containers":[{"name":"game","image":"new"}]}}}}' "$1"; }
+  printf '{"items":[%s,%s]}' "$(set_of factory)" "$(set_of second)" > "$WORK/site.json"
+  k() {
+    case "$*" in
+      *'get namespace'*) echo namespace/astro-servers ;;
+      *'get statefulsets'*replicas*) printf 'second ' ;;
+      *'get statefulsets'*) printf 'factory=upgraded second=upgraded ' ;;
+      *'get statefulset second'*) printf '%s' "$same" ;;
+      'apply -f '*) cp "$3" "$WORK/applied.json" ;;
+    esac
+  }
+  deploy > "$WORK/log"
+  [ "$(node -p 'JSON.parse(fs.readFileSync(process.argv[1])).items.map((o) => o.metadata.name + "=" + o.spec.template.spec.containers[0].image).join()' "$WORK/applied.json")" = factory=upgraded ] ||
+    fail 'a running game is applied again or an upgraded image is lost'
+  grep -q 'servers (second).*disconnected' "$WORK/log" || fail 'the players of a running game are not mentioned'
+)
+
 # An unreachable API must not look like an empty cluster.
 unreachable() { k() { return 1; }; check_deployed; }
 rejects unreachable
@@ -499,7 +527,10 @@ printf '[/Script/Astro.AstroServerSettings]\r\nPublicIP=192.0.2.55\r\nServerPass
 [ "$(settings)" = '[/Script/Astro.AstroServerSettings]|PublicIP=192.0.2.55|ServerPassword=join me|ConsolePort=1234|ServerName=My Server|MaximumPlayerCount=8|[Other]|ServerName=x' ] ||
   fail 'settings were not completed in an existing file'
 
+# An interrupted run may leave server certificates of a CA that is created again.
+mkdir "$tmp/pki.tmp"; touch "$tmp/pki.tmp/base-checker.crt" "$tmp/pki.tmp/base-checker.key"
 make_pki "$tmp/pki" astro.example.test >/dev/null
+[ ! -e "$tmp/pki/base-checker.crt" ] || fail 'a certificate of an interrupted run is kept'
 server_certificates "$tmp/pki" base >/dev/null
 sum=$(cksum "$tmp/pki/base-checker.crt")
 server_certificates "$tmp/pki" base moon >/dev/null
