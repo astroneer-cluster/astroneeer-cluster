@@ -104,6 +104,8 @@ jobs:
           initial="$(version)"
           astroctl cluster reservations "${args[@]}" --apply
           test "$initial" = "$(version)"
+      - name: Back up a world and restore it
+        run: bash scripts/k3s/tests/test-world-backup.sh default
       - name: Summarize runner resources on failure
         if: failure()
         run: |
