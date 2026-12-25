@@ -552,6 +552,7 @@ describe('restoring a world', () => {
     // The same goes for the settings in an archive.
     const root = mkdtempSync(join(dir, 'old-'))
     write(join(root, 'saved-factory-0/world/SaveGames', old), 'older world')
+    write(join(root, 'saved-factory-0/world/SaveGames/x$2026.12.26-00.00.00.savegame'), 'another world')
     write(join(root, 'saved-factory-0/world', settings), encode(text + ini('SAVE_1')))
     writeFileSync(join(root, 'w.tar.gz'), execFileSync('tar', ['-cz', 'saved-factory-0'], { cwd: root }))
     expect((await restore(lab(), join(root, 'w.tar.gz'), { apply: false })).data.active).toBe('SAVE_1')
