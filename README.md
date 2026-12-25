@@ -39,7 +39,17 @@ less ubuntu-setup.sh
 bash ubuntu-setup.sh
 ```
 
+Worlds are stored in `~/.astroneer/storage` and backups in `~/.astroneer/backup`.
+
 See the [installation manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/ubuntu-setup.ko.md) (Korean) for tested environments, joining from Steam, daily operation and troubleshooting.
+
+### Uninstall
+
+```sh
+curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-uninstall.sh | bash
+```
+
+The script asks first whether to back up the worlds, lists what it will delete and starts after you confirm. It removes the game servers, K3s, Playit, astroctl and their files, on WSL also the automatic start in Windows. [What stays](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/ubuntu-setup.ko.md#삭제) is in the manual.
 
 ## Install only the CLI
 
