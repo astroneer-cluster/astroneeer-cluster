@@ -174,7 +174,7 @@ function startCommand({ command, args }: { command?: string[]; args?: string[] }
   const known =
     isDeepStrictEqual(command, ['/bin/bash', '-ec']) &&
     args?.length === 1 &&
-    args[0].trimEnd() === copyConfig + 'exec /entrypoint.sh'
+    args[0].replace(/\n$/, '') === copyConfig + 'exec /entrypoint.sh'
   if (!known) return
   return [`${copyConfig}if [ -x ${launcher} ]; then exec ${launcher} serve; fi\nexec /entrypoint.sh\n`]
 }

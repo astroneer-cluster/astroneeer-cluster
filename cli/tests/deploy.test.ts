@@ -157,6 +157,7 @@ it('changes the start command of an installed game together with its image so th
   expect(change(legacy, { command: ['/custom'] })).toBeUndefined()
   expect(change(legacy, { more: ['more'] })).toBeUndefined()
   expect(change('if false; then\nexec /entrypoint.sh\nfi\nexec /custom.sh\n')).toBeUndefined()
+  for (const end of ['\r', '\u00a0', '\n\n']) expect(change(legacy.trimEnd() + end)).toBeUndefined()
   expect(change('serve')).toBeUndefined()
   // The installer writes the same command.
   expect(readFileSync('scripts/k3s/ubuntu-setup.sh', 'utf8').replace(/^ +/gm, '')).toContain(both)
