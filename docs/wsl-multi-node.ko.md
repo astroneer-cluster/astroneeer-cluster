@@ -164,7 +164,7 @@ sudo rm /mnt/wsl/astro-join-token
 노드 2에서 노드 1과 **같은 버전**의 K3s를 설치합니다.
 
 ```sh
-mkdir -p ~/astro-setup && cd ~/astro-setup
+(umask 077; mkdir -p ~/.astroneer/setup) && cd ~/.astroneer/setup
 curl -sfL https://get.k3s.io -o k3s-install.sh
 sudo env INSTALL_K3S_VERSION='v1.35.5+k3s1' K3S_URL=https://10.77.0.1:6443 \
   K3S_TOKEN_FILE=/etc/rancher/node/join-token sh k3s-install.sh agent
@@ -181,11 +181,11 @@ kubectl --context astro-wsl get nodes -o wide
 두 번째 에이전트의 키를 노드 1에 저장하고 Secret으로 등록합니다. 에이전트마다 키가 달라야 합니다.
 
 ```sh
-(umask 077; read -rsp 'Playit key 2: ' k; printf %s "$k" > ~/astro-setup/playit-agent-2.key); echo
+(umask 077; read -rsp 'Playit key 2: ' k; printf %s "$k" > ~/.astroneer/setup/playit-agent-2.key); echo
 kubectl --context astro-wsl -n astro-router create secret generic playit-agent-2 \
-  --from-file=secret-key=$HOME/astro-setup/playit-agent-2.key
-mkdir -m 700 ~/astro-site/cluster/deploy/k3s/overlays/site-nodes
-cd ~/astro-site/cluster/deploy/k3s/overlays/site-nodes
+  --from-file=secret-key=$HOME/.astroneer/setup/playit-agent-2.key
+mkdir -m 700 ~/.astroneer/site/cluster/deploy/k3s/overlays/site-nodes
+cd ~/.astroneer/site/cluster/deploy/k3s/overlays/site-nodes
 ```
 
 <details>
@@ -325,10 +325,10 @@ sed -i 's/@NODE1@/node-1/; s/@NODE2@/node-2/' agent-2.yaml kustomization.yaml
 실행 중인 게임이 꺼지지 않도록 StatefulSet을 빼고 적용합니다. 릴레이와 에이전트가 재시작되므로 접속자가 없을 때 진행합니다.
 
 ```sh
-kubectl kustomize . > ~/astro-setup/nodes.yaml
+kubectl kustomize . > ~/.astroneer/setup/nodes.yaml
 awk 'BEGIN{RS="---\n"; ORS="---\n"} !/\nkind: StatefulSet\n/' \
-  ~/astro-setup/nodes.yaml > ~/astro-setup/nodes-apply.yaml
-kubectl --context astro-wsl apply -f ~/astro-setup/nodes-apply.yaml
+  ~/.astroneer/setup/nodes.yaml > ~/.astroneer/setup/nodes-apply.yaml
+kubectl --context astro-wsl apply -f ~/.astroneer/setup/nodes-apply.yaml
 for d in astro-router-relay playit-agent playit-agent-2; do
   kubectl --context astro-wsl -n astro-router rollout status deploy/$d --timeout=120s
 done

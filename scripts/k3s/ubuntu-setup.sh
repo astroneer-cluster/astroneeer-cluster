@@ -27,9 +27,10 @@ export LC_ALL=C.UTF-8
 K3S_VERSION='v1.35.5+k3s1'
 ASTROCTL_VERSION='0.6.0'
 if grep -qi microsoft /proc/sys/kernel/osrelease; then WSL=yes CTX=astro-wsl; else WSL=no CTX=astroneer; fi
-WORK=$HOME/astro-setup
-PKI=$HOME/astro-pki
-SITE_HOME=$HOME/astro-site
+# The home folder of astroctl also holds the files of this installer.
+WORK=$HOME/.astroneer/setup
+PKI=$HOME/.astroneer/pki
+SITE_HOME=$HOME/.astroneer/site
 API_IMAGE=ghcr.io/astroneer-cluster/astro-api
 API_DIGEST=sha256:8250164e8e637541d823d44c3eaae2954268bd4fa63bce5477b0c325e14a4f3f
 ROUTER_IMAGE=ghcr.io/astroneer-cluster/astro-router
@@ -135,6 +136,7 @@ messages_en() {
 
     [check]='Checking this computer'
     [not_root]='Run this as a regular user, not as root.'
+    [moved]='Moved {1} to {2}'
     [wsl_systemd]='Set systemd=true under [boot] in /etc/wsl.conf and restart the distribution.'
     [no_systemd]='Ubuntu must be booted with systemd.'
     [x86_only]='Only x86_64 is supported.'
@@ -290,6 +292,7 @@ messages_ko() {
 
     [check]='환경 확인'
     [not_root]='root가 아닌 일반 사용자로 실행하세요.'
+    [moved]='폴더를 옮겼습니다: {1} → {2}'
     [wsl_systemd]='/etc/wsl.conf에 [boot] systemd=true를 설정하고 배포판을 다시 시작하세요.'
     [no_systemd]='systemd로 부팅한 Ubuntu가 필요합니다.'
     [x86_only]='x86_64만 지원합니다.'
@@ -445,6 +448,7 @@ messages_ja() {
 
     [check]='環境の確認'
     [not_root]='root ではなく一般ユーザーで実行してください。'
+    [moved]='フォルダーを移動しました: {1} → {2}'
     [wsl_systemd]='/etc/wsl.conf の [boot] に systemd=true を設定し、ディストリビューションを再起動してください。'
     [no_systemd]='systemd で起動した Ubuntu が必要です。'
     [x86_only]='x86_64 のみ対応しています。'
@@ -600,6 +604,21 @@ use_old_names() {
     inherit "SERVER_1_$key" "FACTORY_$key"
     inherit "SERVER_2_$key" "SECOND_$key"
   done
+}
+
+# Earlier installers kept these folders directly in the home folder.
+move_old_folders() {
+  local name old root=$HOME/.astroneer
+  for name in setup pki site; do
+    old=$HOME/astro-$name
+    if [ -d "$old" ] && [ ! -e "$root/$name" ]; then
+      (umask 077; mkdir -p "$root")
+      mv "$old" "$root/$name"
+      note moved "$old" "$root/$name"
+    fi
+  done
+  # The profile of astroctl holds the paths of the token and the certificate.
+  if [ -f "$root/auth.json" ]; then sed -i "s#\"$HOME/astro-pki/#\"$root/pki/#g" "$root/auth.json"; fi
 }
 
 # Answers of the last run. Earlier installers kept none and always used the default IDs.
@@ -796,7 +815,6 @@ ask_game() {  # server-number
 preflight() {
   local port tool missing=no
   say check
-  [ "$(id -u)" -ne 0 ] || die not_root
   if [ "$(ps -p 1 -o comm=)" != systemd ]; then
     [ "$WSL" = no ] || die wsl_systemd
     die no_systemd
@@ -1723,6 +1741,8 @@ main() {
   # Never stop without a message.
   set -E
   trap 'printf "\n%s: %s\n" "${MESSAGES[error]}" "$(msg line_failed "$LINENO")" >&2' ERR
+  [ "$(id -u)" -ne 0 ] || die not_root
+  move_old_folders
   (umask 077; mkdir -p "$WORK")
   # A shell opened before the first installation does not have it, and the questions already look at the cluster.
   export KUBECONFIG=$HOME/.kube/config

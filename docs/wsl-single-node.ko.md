@@ -66,10 +66,17 @@ generateHosts=false
 
 ## 2. K3s 설치
 
+이 매뉴얼에서 만드는 파일은 `~/.astroneer`에 모읍니다. 이전 매뉴얼대로 `~/astro-setup`, `~/astro-pki`, `~/astro-site`를 만들었다면 새 경로로 옮긴 뒤 [8단계](#8-배포와-https-확인)의 `astroctl auth login`을 다시 실행하세요.
+
+```sh
+(umask 077; mkdir -p ~/.astroneer)
+for d in setup pki site; do mv -nT ~/astro-$d ~/.astroneer/$d; done
+```
+
 설치 스크립트를 받아 내용을 확인한 뒤 버전을 고정해 실행합니다.
 
 ```sh
-mkdir -p ~/astro-setup && cd ~/astro-setup
+(umask 077; mkdir -p ~/.astroneer/setup) && cd ~/.astroneer/setup
 curl -sfL https://get.k3s.io -o k3s-install.sh
 less k3s-install.sh
 sudo env INSTALL_K3S_VERSION='v1.35.5+k3s1' sh k3s-install.sh server
@@ -95,7 +102,7 @@ kubectl --context astro-wsl -n kube-system get pods
 Ubuntu 24.04의 기본 Node.js는 버전이 낮습니다. 공식 배포본을 받아 체크섬을 확인하고 설치합니다.
 
 ```sh
-cd ~/astro-setup
+cd ~/.astroneer/setup
 base=https://nodejs.org/dist/latest-v24.x
 curl -fsS "$base/SHASUMS256.txt" -o SHASUMS256.txt
 f=$(awk '/linux-x64\.tar\.xz$/{print $2}' SHASUMS256.txt)
@@ -134,16 +141,16 @@ Resolve-DnsName <터널-이름>.tun.ply.gg -Type A
 키는 본인만 읽을 수 있는 파일에 줄바꿈 없이 저장합니다. 입력한 내용은 화면과 셸 기록에 남지 않습니다.
 
 ```sh
-(umask 077; read -rsp 'Playit key: ' k; printf %s "$k" > ~/astro-setup/playit-agent.key); echo
-stat -c '%a %s' ~/astro-setup/playit-agent.key      # 600 64
+(umask 077; read -rsp 'Playit key: ' k; printf %s "$k" > ~/.astroneer/setup/playit-agent.key); echo
+stat -c '%a %s' ~/.astroneer/setup/playit-agent.key      # 600 64
 ```
 
 ## 5. 사이트 파일 준비
 
 ```sh
-astroctl cluster install --home ~/astro-site --ingress playit \
+astroctl cluster install --home ~/.astroneer/site --ingress playit \
   --public-ip 192.0.2.55 --public-port 35769 --origin-ip 10.43.0.77
-cd ~/astro-site/cluster
+cd ~/.astroneer/site/cluster
 site=deploy/k3s/overlays/site
 ```
 
@@ -183,7 +190,7 @@ kubectl kustomize "$site" | grep 'image:' | sort | uniq -c
 <summary><code>pki.sh</code> 만들기 (펼쳐서 전체를 붙여 넣으세요)</summary>
 
 ```sh
-cat > ~/astro-setup/pki.sh <<'EOF'
+cat > ~/.astroneer/setup/pki.sh <<'EOF'
 #!/usr/bin/env bash
 # Usage: pki.sh OUTPUT_DIR HOSTNAME
 set -euo pipefail
@@ -223,10 +230,10 @@ EOF
 </details>
 
 ```sh
-bash ~/astro-setup/pki.sh ~/astro-pki astro.example.test
+bash ~/.astroneer/setup/pki.sh ~/.astroneer/pki astro.example.test
 ```
 
-인증서 7개가 모두 `OK`로 나와야 합니다. `~/astro-pki`에는 개인 키가 들어 있으므로 Git이나 공유 폴더에 두지 마세요. 서버 인증서는 397일 뒤 만료됩니다.
+인증서 7개가 모두 `OK`로 나와야 합니다. `~/.astroneer/pki`에는 개인 키가 들어 있으므로 Git이나 공유 폴더에 두지 마세요. 서버 인증서는 397일 뒤 만료됩니다.
 
 ## 7. 초기 상태와 Secret 등록
 
@@ -234,7 +241,7 @@ bash ~/astro-setup/pki.sh ~/astro-pki astro.example.test
 <summary><code>secrets.sh</code> 만들기 (펼쳐서 전체를 붙여 넣으세요)</summary>
 
 ```sh
-cat > ~/astro-setup/secrets.sh <<'EOF'
+cat > ~/.astroneer/setup/secrets.sh <<'EOF'
 #!/usr/bin/env bash
 # Usage: secrets.sh PKI_DIR CONTEXT
 set -euo pipefail
@@ -262,12 +269,12 @@ EOF
 </details>
 
 ```sh
-cd ~/astro-site/cluster
+cd ~/.astroneer/site/cluster
 kubectl --context astro-wsl apply -f deploy/k3s/base/namespaces.yaml
-astroctl cluster bootstrap --context astro-wsl --home ~/astro-site            # 계획만 표시
-astroctl cluster bootstrap --context astro-wsl --home ~/astro-site --apply
-bash ~/astro-setup/secrets.sh ~/astro-pki astro-wsl
-astroctl playit setup --context astro-wsl --secret-file ~/astro-setup/playit-agent.key --apply
+astroctl cluster bootstrap --context astro-wsl --home ~/.astroneer/site            # 계획만 표시
+astroctl cluster bootstrap --context astro-wsl --home ~/.astroneer/site --apply
+bash ~/.astroneer/setup/secrets.sh ~/.astroneer/pki astro-wsl
+astroctl playit setup --context astro-wsl --secret-file ~/.astroneer/setup/playit-agent.key --apply
 ```
 
 `bootstrap`은 `astro-router-state-factory`와 `astro-router-state-second`를 `created`로, `playit setup`은 `"created": true`로 표시합니다.
@@ -289,7 +296,7 @@ done
 ```sh
 echo '127.0.0.1 astro.example.test' | sudo tee -a /etc/hosts
 astroctl auth login --url https://astro.example.test \
-  --token-file ~/astro-pki/operator.token --ca ~/astro-pki/ingress-ca.crt
+  --token-file ~/.astroneer/pki/operator.token --ca ~/.astroneer/pki/ingress-ca.crt
 astroctl list
 astroctl status factory
 ```
@@ -301,7 +308,7 @@ astroctl status factory
 게임을 켜기 전에 임시 에코 서버로 공인 주소까지의 왕복을 확인합니다. 접속 문제가 생겼을 때 네트워크와 게임 중 어느 쪽이 원인인지 구분할 수 있습니다.
 
 ```sh
-cat > ~/astro-setup/udp-echo.yaml <<'YAML'
+cat > ~/.astroneer/setup/udp-echo.yaml <<'YAML'
 apiVersion: v1
 kind: Pod
 metadata:
@@ -319,7 +326,7 @@ spec:
       ports: [{name: game, containerPort: 35769, protocol: UDP}]
       securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
 YAML
-kubectl --context astro-wsl apply -f ~/astro-setup/udp-echo.yaml
+kubectl --context astro-wsl apply -f ~/.astroneer/setup/udp-echo.yaml
 kubectl --context astro-wsl -n astro-servers wait --for=condition=Ready pod/udp-echo --timeout=60s
 ```
 
@@ -373,7 +380,7 @@ kubectl --context astro-wsl -n astro-servers logs factory-0 -c game -f
 <summary><code>two-servers.sh</code> 만들기 (펼쳐서 전체를 붙여 넣으세요)</summary>
 
 ```sh
-cat > ~/astro-setup/two-servers.sh <<'SCRIPT'
+cat > ~/.astroneer/setup/two-servers.sh <<'SCRIPT'
 #!/usr/bin/env bash
 # Usage: two-servers.sh CLUSTER_DIR PUBLIC_IP PUBLIC_PORT ORIGIN_IP
 # Creates overlays/site-two, which extends overlays/site with the second game.
@@ -466,10 +473,10 @@ SCRIPT
 </details>
 
 ```sh
-cd ~/astro-site/cluster
-bash ~/astro-setup/two-servers.sh ~/astro-site/cluster 192.0.2.56 35770 10.43.0.78
+cd ~/.astroneer/site/cluster
+bash ~/.astroneer/setup/two-servers.sh ~/.astroneer/site/cluster 192.0.2.56 35770 10.43.0.78
 two=deploy/k3s/overlays/site-two
-kubectl kustomize "$two" > ~/astro-setup/two.yaml
+kubectl kustomize "$two" > ~/.astroneer/setup/two.yaml
 ```
 
 `factory`가 실행 중이면 그 StatefulSet을 빼고 적용합니다. 전체를 적용하면 `factory`가 꺼집니다. `second-relay`는 내부 주소를 바꿀 수 없으므로 지우고 다시 만듭니다. 제어기와 릴레이가 재시작되는 동안 접속이 잠시 끊기므로 접속자가 없을 때 진행하세요.
@@ -477,9 +484,9 @@ kubectl kustomize "$two" > ~/astro-setup/two.yaml
 ```sh
 astroctl players factory      # []
 awk 'BEGIN{RS="---\n"; ORS="---\n"} !(/\nkind: StatefulSet\n/ && /\n  name: factory\n/)' \
-  ~/astro-setup/two.yaml > ~/astro-setup/two-apply.yaml
+  ~/.astroneer/setup/two.yaml > ~/.astroneer/setup/two-apply.yaml
 kubectl --context astro-wsl -n astro-router delete service second-relay
-kubectl --context astro-wsl apply -f ~/astro-setup/two-apply.yaml
+kubectl --context astro-wsl apply -f ~/.astroneer/setup/two-apply.yaml
 kubectl --context astro-wsl -n astro-router rollout status deploy/astro-router-control
 kubectl --context astro-wsl -n astro-router rollout status deploy/astro-router-relay
 astroctl start second --key second-first-start --wait --timeout 1500
