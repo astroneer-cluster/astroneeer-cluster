@@ -438,7 +438,7 @@ rejects check_host $'LISTEN 0 4096 *:6443 *:*\n'
 
 # K3s has to allow more Pods only when there are many servers, and to keep new worlds in ~/.astroneer/storage.
 k3s_test() (  # number of servers, folder that K3s uses now
-  SERVER_COUNT=$1 NODE2_DISTRO='' HOME=$tmp STORAGE=$tmp/.astroneer/storage stored=$2
+  SERVER_COUNT=$1 NODE1_NAME=node-1 NODE2_DISTRO='' HOME=$tmp STORAGE=$tmp/.astroneer/storage stored=$2
   k() { case "$*" in *local-path-config*) printf '{"nodePathMap":[{"paths":["%s"]}]}' "$stored" ;; *) echo "kubectl $*" ;; esac; }
   k3s() { echo "$K3S_VERSION"; }
   put() { echo "$1 $2: $(cat)"; }
