@@ -27,4 +27,4 @@ chmod 600 "$home/.env"
 [ "$(as_owner 'id -u')" = 0 ] || fail "sudo does not get the password: $(as_owner 'id -u')"
 # A command that reads its input must not receive the password.
 [ -z "$(as_owner cat)" ] || fail 'the command receives something'
-echo "sudo of $(. /etc/os-release; echo "$PRETTY_NAME") gets the password of the user."
+echo "sudo of $(sed -n 's/^PRETTY_NAME=//p' /etc/os-release) gets the password of the user."
