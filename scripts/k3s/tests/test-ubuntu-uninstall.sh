@@ -200,6 +200,10 @@ mkdir "$tmp/home/.astroneer/.agents/skills/mine"; echo mine | tee "$tmp/home/.as
 BACKUP=no succeeds '' --yes
 [ "$(cd "$tmp/home/.astroneer" && find . -type f | LC_ALL=C sort | xargs)" = './.agents/skills/mine/SKILL.md ./.claude/skills/astroneer-manage/SKILL.md ./.env' ] && [ -e "$tmp/outside" ] ||
   fail "wrong agent files are left: $(find "$tmp/home/.astroneer" -type f)"
+# The backup takes time, and somebody may change a file meanwhile.
+new_home
+succeeds 'clean_up() { echo late >> "$ROOT/AGENTS.md"; if [ "$1" = sudo ]; then rm -r "$tmp/home/.astroneer/storage"; fi; }' --yes
+grep -qx late "$tmp/home/.astroneer/AGENTS.md" && [ ! -e "$tmp/home/.astroneer/CLAUDE.md" ] || fail 'a file changed after the plan is gone'
 new_home; echo 'set -gx EDITOR vi' >> "$tmp/home/.config/fish/conf.d/astroctl.fish"
 BACKUP=no succeeds '' --yes
 grep -q EDITOR "$tmp/home/.config/fish/conf.d/astroctl.fish" || fail 'a changed file for fish was removed'

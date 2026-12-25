@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import {
   appendFileSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -53,7 +54,8 @@ it('updates its own files and keeps the ones that somebody created or changed', 
   // An older version wrote AGENTS.md.
   writeFileSync(join(home, 'AGENTS.md'), 'older')
   const older = createHash('sha256').update('older').digest('hex') + '  AGENTS.md\n'
-  writeFileSync(join(home, '.agents/astroctl.sha256'), older + read('.agents/astroctl.sha256'))
+  const list = read('.agents/astroctl.sha256').replace(/.* AGENTS\.md\n/, () => older)
+  writeFileSync(join(home, '.agents/astroctl.sha256'), list)
   const kept = ['CLAUDE.md', '.agents/skills/astroneer-manage/SKILL.md']
   expect(agentFiles(home)).toEqual({ written: all.filter((file) => !kept.includes(file)), kept })
   expect(read('AGENTS.md')).toContain('astroctl --help')
@@ -68,6 +70,14 @@ it('updates its own files and keeps the ones that somebody created or changed', 
   }
   rmSync(join(home, 'CLAUDE.md'))
   expect(agentFiles(home).kept).toEqual(['.agents/skills/astroneer-manage/SKILL.md'])
+})
+it('works around a folder or file of the user with the same name', () => {
+  mkdirSync(join(home, 'CLAUDE.md'))
+  writeFileSync(join(home, '.claude'), 'mine')
+  const kept = all.filter((file) => file === 'CLAUDE.md' || file.startsWith('.claude/'))
+  expect(agentFiles(home)).toEqual({ written: all.filter((file) => !kept.includes(file)), kept })
+  expect(read('.claude')).toBe('mine')
+  expect(read('.agents/astroctl.sha256')).toContain('  AGENTS.md\n')
 })
 it('uses only commands and options that astroctl has', () => {
   agentFiles(home)
@@ -109,13 +119,21 @@ it('uses only commands and options that astroctl has', () => {
 it('gives sudo the password only from a private file', () => {
   if (process.platform === 'win32') return
   agentFiles(home)
-  const ask = () =>
-    execFileSync(join(home, '.agents/askpass'), ['prompt'], { encoding: 'utf8', stdio: 'pipe' })
+  const askpass = join(home, '.agents/askpass')
+  expect(() => execFileSync(askpass, { stdio: 'pipe' })).toThrow('Only sudo -A may run this program')
+  // The name of the parent process decides. A script has the name of its file.
+  writeFileSync(join(home, 'sudo'), `#!/bin/sh\n'${askpass}' prompt\nexit $?\n`, { mode: 0o700 })
+  const ask = () => execFileSync(join(home, 'sudo'), { encoding: 'utf8', stdio: 'pipe' })
   expect(ask).toThrow('has not saved SUDO_PASSWORD')
   writeFileSync(join(home, '.env'), "OTHER=1\nSUDO_PASSWORD=a 'b' $c=\\d\r\n", { mode: 0o600 })
   expect(ask()).toBe("a 'b' $c=\\d\n")
   execFileSync('chmod', ['644', join(home, '.env')])
   expect(ask).toThrow('chmod 600')
+  execFileSync('chmod', ['600', join(home, '.env')])
+  for (const line of ['', 'export SUDO_PASSWORD=x', 'SUDO_PASSWORD = x', 'SUDO_PASSWORD=']) {
+    writeFileSync(join(home, '.env'), line + '\n')
+    expect(ask, line).toThrow('no line that starts with SUDO_PASSWORD=')
+  }
 })
 it('writes the files with init and names the ones it kept', () => {
   const init = (...args: string[]) =>

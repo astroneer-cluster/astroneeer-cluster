@@ -26,7 +26,7 @@ Read the options of a command with `astroctl <command> --help` before the first 
 | Restore a backup | `astroctl restore SERVER --context CONTEXT --file FILE` | With `--apply` it stops the server, backs up the current world, replaces the saves and starts again |
 | Make an admin | `astroctl admin SERVER PROFILE --context CONTEXT` | With `--apply` it restarts the server. `PROFILE` is the URL or the 17-digit number of a Steam profile. `--remove` takes the rights away. |
 | Remove a player | `astroctl kick SERVER PLAYER_ID --wait` | Disconnects this player. The ID is in `astroctl players SERVER`. |
-| Category of a player | `astroctl category SERVER PLAYER_NAME CATEGORY --wait` | `unlisted`, `whitelisted`, `blacklisted`, `admin`, `pending` or `owner`. Names with ASCII characters only. |
+| Category of a player | `astroctl category SERVER PLAYER_NAME CATEGORY --wait` | `unlisted`, `whitelisted`, `blacklisted`, `admin`, `pending` or `owner`. It goes by the name, which several players can share, and takes ASCII characters only. For admins use `astroctl admin`. |
 | Whitelist | `astroctl whitelist SERVER on --wait` | Only listed players can join |
 | Another world | `astroctl world load SERVER NAME --wait` | Replaces the running world with another save. Expect everybody to be disconnected and save first. |
 | New world | `astroctl world create SERVER NAME --wait` | Not reliable. In tests with game version 1.47.12.0 the game process ended. Back up first and tell the user. |

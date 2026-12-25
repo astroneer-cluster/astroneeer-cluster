@@ -164,7 +164,7 @@ astroctl restore factory --context "$CTX" --snapshot factory-before-update --cla
 
 ## 코딩 에이전트로 관리
 
-Claude Code, Codex, Antigravity(`agy`)로 서버를 모니터링하고 관리할 수 있습니다. `astroctl init`이 설치 경로에 다음 파일을 만듭니다.
+Claude Code, Codex, Antigravity(`agy`)로 서버를 모니터링하고 관리할 수 있습니다. 이 프로그램들은 따로 설치하세요. `agy`는 공식 문서의 경로에 맞췄지만 아직 직접 시험하지 않았습니다. `astroctl init`이 설치 경로에 다음 파일을 만듭니다.
 
 | 파일 | 내용 |
 | --- | --- |
@@ -178,9 +178,9 @@ cd ~/.astroneer
 claude        # 또는 codex, agy
 ```
 
-astroctl을 업데이트한 뒤 `astroctl init`을 다시 실행하면 새 버전으로 바뀝니다. 직접 고친 파일은 그대로 두고 이름을 알려 줍니다.
+astroctl을 업데이트한 뒤 `astroctl init`을 다시 실행하면 새 버전으로 바뀝니다. 직접 고친 파일은 그대로 두고 이름을 알려 줍니다. 지운 파일은 다시 만듭니다.
 
-`.env`는 자동으로 만들지 않습니다. `sudo`가 필요한 조회까지 맡길 때만 직접 만들고 권한을 600으로 제한하세요. 이 파일이 있으면 에이전트가 관리자 권한으로 명령을 실행할 수 있습니다.
+`.env`는 자동으로 만들지 않습니다. K3s 재시작처럼 `sudo`가 필요한 작업까지 맡길 때만 `SUDO_PASSWORD=암호` 한 줄로 직접 만들고 권한을 600으로 제한하세요. 암호를 따옴표로 감싸지 마세요. 이 파일이 있으면 에이전트가 관리자 권한으로 명령을 실행할 수 있습니다.
 
 ## 참고 자료
 

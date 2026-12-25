@@ -19,28 +19,46 @@ function contents() {
   return files
 }
 
+function write(path: string, text: string, ours?: string) {
+  try {
+    const have = existsSync(path) ? sum(readFileSync(path)) : undefined
+    if (have === sum(text)) return true
+    if (have && have !== ours) return false
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+    writeFileSync(path, text, { mode: path.endsWith('askpass') ? 0o700 : 0o600 })
+    return true
+  } catch (error) {
+    // A folder with the name of the file, or a file with the name of its folder.
+    if (['EISDIR', 'ENOTDIR', 'EEXIST'].includes((error as NodeJS.ErrnoException).code ?? '')) return false
+    throw error
+  }
+}
+
 /** Write the instructions and skills for coding agents. A file that the user created or changed stays. */
 export function agentFiles(home: string) {
   const path = join(home, list)
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   // The format of sha256sum. The uninstaller reads it to delete only unchanged files.
-  const ours = new Set(existsSync(path) ? readFileSync(path, 'utf8').split('\n') : [])
+  const sums = new Map<string, string>()
+  for (const line of existsSync(path) ? readFileSync(path, 'utf8').split('\n') : []) {
+    const [, hash, file] = /^([0-9a-f]{64})  (.+)$/.exec(line) ?? []
+    if (hash && file) sums.set(file, hash)
+  }
   const written: string[] = []
   const kept: string[] = []
-  const lines: string[] = []
-  for (const [file, text] of Object.entries(contents())) {
-    const target = join(home, file)
-    const line = `${sum(text)}  ${file}`
-    const have = existsSync(target) ? `${sum(readFileSync(target))}  ${file}` : undefined
-    if (have && have !== line && !ours.has(have)) {
-      kept.push(file)
-      continue
+  try {
+    for (const [file, text] of Object.entries(contents())) {
+      if (write(join(home, file), text, sums.get(file))) {
+        sums.set(file, sum(text))
+        written.push(file)
+      } else {
+        sums.delete(file)
+        kept.push(file)
+      }
     }
-    mkdirSync(dirname(target), { recursive: true, mode: 0o700 })
-    if (have !== line) writeFileSync(target, text, { mode: file === '.agents/askpass' ? 0o700 : 0o600 })
-    written.push(file)
-    lines.push(line)
+  } finally {
+    // Also after an error, so that the written files are known as ours.
+    writeFileSync(path, [...sums].map(([file, hash]) => `${hash}  ${file}\n`).join(''), { mode: 0o600 })
   }
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-  writeFileSync(path, lines.map((line) => line + '\n').join(''), { mode: 0o600 })
   return { written, kept }
 }

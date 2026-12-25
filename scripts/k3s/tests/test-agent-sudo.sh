@@ -15,7 +15,7 @@ install -o owner -m 700 cli/agent/askpass.sh "$home/.agents/askpass"
 line=$(grep '^SUDO_ASKPASS=' cli/agent/instructions.md)
 [ "$(wc -l <<< "$line")" = 1 ] || fail 'the instructions have no command with sudo'
 # The programs start one shell for each command, without a terminal.
-as_owner() { setsid su owner -c "cd && bash -c '${line/systemctl status k3s --no-pager/$1}'" < /dev/null 2>&1; }
+as_owner() { setsid su owner -c "cd && bash -c '${line/journalctl -u k3s -n 50 --no-pager/$1}'" < /dev/null 2>&1; }
 
 out=$(as_owner 'id -u') && fail "sudo works without a password: $out"
 [[ $out == *'has not saved SUDO_PASSWORD'* ]] || fail "a missing password is not explained: $out"
@@ -25,6 +25,8 @@ out=$(as_owner 'id -u') && fail 'a password that others can read was used'
 [[ $out == *'chmod 600'* ]] || fail "the wrong mode is not explained: $out"
 chmod 600 "$home/.env"
 [ "$(as_owner 'id -u')" = 0 ] || fail "sudo does not get the password: $(as_owner 'id -u')"
+out=$(su owner -c "$home/.agents/askpass" 2>&1) && fail 'the password is printed without sudo'
+[[ $out == 'Only sudo -A may run this program'* ]] || fail "wrong refusal without sudo: $out"
 # A command that reads its input must not receive the password.
 [ -z "$(as_owner cat)" ] || fail 'the command receives something'
 echo "sudo of $(sed -n 's/^PRETTY_NAME=//p' /etc/os-release) gets the password of the user."

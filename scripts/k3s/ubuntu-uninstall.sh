@@ -675,7 +675,13 @@ remove_context() {
 }
 
 remove_files() {
-  local path
+  local path files=("${FILES[@]}") agents
+  # Somebody may have changed an agent file since the plan was shown.
+  agents=$(agent_files)
+  FILES=()
+  for path in "${files[@]}"; do
+    if [[ $path != "$ROOT"/@(.*|*.md) ]] || grep -qxF -- "$path" <<< "$agents"; then FILES+=("$path"); fi
+  done
   for path in "${FILES[@]}"; do
     rm -rf -- "${path:?}"
     # Folders of the agent files go when they are empty.
