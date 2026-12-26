@@ -86,7 +86,6 @@ sudo ufw allow from 10.43.0.0/16
 
 - The public port numbers of your tunnels must all be different.
 - Your Playit account decides how many ports you can create.
-- A tunnel with a port count of 2 or more is not tested with a real tunnel yet.
 - Run each agent key in one place only. Two nodes need two agents.
 
 The installer looks up the public addresses and ports with the key. A server keeps its port when you run the installer again. With several tunnels, the installer assigns the servers to them in turn. With two nodes, odd servers prefer the tunnels of the first agent and even servers those of the second.
