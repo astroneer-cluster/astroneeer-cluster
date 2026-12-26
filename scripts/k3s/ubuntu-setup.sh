@@ -191,7 +191,7 @@ messages_en() {
     [image_left]='An image was not replaced.'
     [rendered]='Resources rendered: {1}'
     [pki]='Creating certificates and tokens'
-    [renew]='Renewing certificates that end within {1} days'
+    [renew]='Renewing certificates'
     [not_renewed]='{1} ends on {2}. It was not renewed, because its key or authority is missing here or not from this installer.'
     [kubeconfig_renewed]='Renewed the access to K3s in {1}'
     [checker]='Restarting the checker of {1} with its new certificate. The game keeps running'
@@ -361,7 +361,7 @@ messages_ko() {
     [image_left]='교체되지 않은 이미지가 있습니다.'
     [rendered]='렌더링 완료: {1}개 리소스'
     [pki]='인증서와 토큰 생성'
-    [renew]='{1}일 안에 만료되는 인증서 갱신'
+    [renew]='인증서 갱신'
     [not_renewed]='{1}의 만료일은 {2}입니다. 키나 인증 기관이 이곳에 없거나 이 설치 스크립트가 만든 것이 아니어서 갱신하지 않았습니다.'
     [kubeconfig_renewed]='{1}의 K3s 접속 인증서를 갱신했습니다'
     [checker]='{1}의 체커를 새 인증서로 재시작. 게임은 계속 실행됩니다'
@@ -531,7 +531,7 @@ messages_ja() {
     [image_left]='置き換えられていないイメージがあります。'
     [rendered]='レンダリング完了: リソース {1} 個'
     [pki]='証明書とトークンの作成'
-    [renew]='{1} 日以内に期限が切れる証明書の更新'
+    [renew]='証明書の更新'
     [not_renewed]='{1} の期限は {2} です。鍵または認証局がここにないか、このインストーラーが作成したものではないため、更新しませんでした。'
     [kubeconfig_renewed]='{1} の K3s 接続用証明書を更新しました'
     [checker]='{1} のチェッカーを新しい証明書で再起動します。ゲームは動き続けます'
@@ -576,7 +576,7 @@ messages_ja() {
     [not_started]='ゲームは起動していません'
     [manage]='管理: astroctl status {1} (新しいターミナルで実行)'
     [pki_note]='証明書とトークン: {1} (バックアップし、共有しないでください)'
-    [pki_end]='証明書は {1} まで有効です。期限までの {2} 日以内にインストーラーをもう一度実行すると更新されます。'
+    [pki_end]='証明書は {1} まで有効です。その {2} 日前から、インストーラーをもう一度実行すると更新されます。'
     [agents_note]='Claude Code、Codex、agy でもサーバーを管理できます。{1} で起動してください'
     [wsl_closes]='WSL のウィンドウをすべて閉じるとサーバーが停止します。自動で起動するには、もう一度実行して自動起動の質問に yes と答えてください。'
   )
@@ -1064,11 +1064,14 @@ k3s_value() { sudo sed -n "s/^ *$1: //p" "$K3S_KUBECONFIG"; }  # name
 k3s_ends() { sudo test -s "$K3S_KUBECONFIG" && ! k3s_value client-certificate-data | base64 -d | lasts "$RENEW_DAYS" /dev/stdin; }
 has_context() { grep -qF "$(k3s_value certificate-authority-data)" "$KUBECONFIG" && kubectl config get-contexts "$CTX" >/dev/null 2>&1; }
 
+context_user() { kubectl config view -o jsonpath="{.contexts[?(@.name==\"$CTX\")].context.user}"; }
+user_certificate() { kubectl config view --raw -o jsonpath="{.users[?(@.name==\"$1\")].user.client-certificate-data}"; }  # user
+
 # K3s renews its certificates when it starts. The copy for the user does not follow, and its access would end after a year.
 renew_kubeconfig() {
   local user old new
-  user=$(kubectl config view -o jsonpath="{.contexts[?(@.name==\"$CTX\")].context.user}")
-  old=$(kubectl config view --raw -o jsonpath="{.users[?(@.name==\"$user\")].user.client-certificate-data}")
+  user=$(context_user)
+  old=$(user_certificate "$user")
   new=$(k3s_value client-certificate-data)
   if [ "$old" = "$new" ] || base64 -d <<< "$old" | lasts "$RENEW_DAYS" /dev/stdin; then return; fi
   # The user may have chosen another account.
@@ -1422,6 +1425,8 @@ authority() {  # name
 }
 
 leaf() {  # name ca usage dns-name
+  # An authority has to outlast what it signs.
+  if own_authority "$2" && ! lasts "$LEAF_DAYS" "$2.crt"; then renew_authority "$2"; fi
   private_key "$1"
   openssl req -new -key "$1.key" -sha256 -subj "/CN=$1" -out "$1.csr" 2>/dev/null
   openssl x509 -req -in "$1.csr" -CA "$2.crt" -CAkey "$2.key" -CAcreateserial -sha256 -days "$LEAF_DAYS" \
@@ -1463,9 +1468,11 @@ server_certificates() {  # pki-dir hostname ids...
 lasts() { openssl x509 -noout -checkend $(($1 * 86400)) -in "$2" >/dev/null 2>&1; }  # days file
 end_of() { openssl x509 -noout -enddate -dateopt iso_8601 -in "$1" 2>/dev/null | sed 's/^notAfter=//; s/ .*//' || true; }  # file
 public_key() { openssl x509 -noout -pubkey 2>/dev/null || true; }
+origin() { openssl x509 -noout -pubkey -issuer -nameopt RFC2253 2>/dev/null || true; }
 subject() { openssl x509 -noout -subject -nameopt RFC2253 2>/dev/null || true; }
 has_key() { [ -s "$1.key" ] && [ -s "$1.crt" ] && [ "$(public_key < "$1.crt")" = "$(openssl pkey -in "$1.key" -passin pass: -pubout 2>/dev/null)" ]; }  # name
 own_authority() { has_key "$1" && [ "$(subject < "$1.crt")" = "subject=CN=astro-$1" ]; }  # name
+is_for() { [[ $(openssl x509 -noout -checkhost "$2" -in "$1" 2>/dev/null) == *'does match'* ]]; }  # file dns-name
 # Only our authority counts, not those that this computer trusts.
 own_certificate() {  # name ca
   own_authority "$2" && has_key "$1" &&
@@ -1479,21 +1486,21 @@ renew_certificates() {  # pki-dir hostname ids...
     umask 077; cd "$pki"
     due=()
     while read -r name ca usage dns; do
-      if [ -s "$name.crt" ] && ! lasts "$RENEW_DAYS" "$name.crt"; then due+=("$name $ca $usage $dns"); fi
+      [ -s "$name.crt" ] || continue
+      # The host name of the management API may be another one than in the last run.
+      if ! lasts "$RENEW_DAYS" "$name.crt" || { ! is_for "$name.crt" "$dns" && own_certificate "$name" "$ca"; }; then due+=("$name $ca $usage $dns"); fi
     done < <(leaves "$@")
     for name in "${AUTHORITIES[@]}"; do
       if [ -s "$name.crt" ] && ! lasts "$RENEW_DAYS" "$name.crt"; then due+=("$name"); fi
     done
     [ ${#due[@]} -gt 0 ] || exit 0
-    say renew "$RENEW_DAYS"
+    say renew
     for entry in "${due[@]}"; do
       read -r name ca usage dns <<< "$entry"
-      # An authority may be renewed already, because it has to outlast a certificate.
-      if lasts "$RENEW_DAYS" "$name.crt"; then continue; fi
-      if [ -z "$ca" ] && own_authority "$name"; then renew_authority "$name"
-      elif [ -n "$ca" ] && own_certificate "$name" "$ca"; then
-        if ! lasts "$LEAF_DAYS" "$ca.crt"; then renew_authority "$ca"; fi
-        leaf "$name" "$ca" "$usage" "$dns"
+      if [ -n "$ca" ] && own_certificate "$name" "$ca"; then leaf "$name" "$ca" "$usage" "$dns"
+      # The authority of a renewed certificate may be renewed already.
+      elif [ -z "$ca" ] && lasts "$RENEW_DAYS" "$name.crt"; then continue
+      elif [ -z "$ca" ] && own_authority "$name"; then renew_authority "$name"
       else note not_renewed "$pki/$name.crt" "$(end_of "$name.crt")"; fi
     done
   )
@@ -1506,17 +1513,17 @@ secret() {  # namespace name args...
   else k -n "$ns" create secret generic "$name" "$@"; fi
 }
 
-# Put renewed certificates into a Secret that exists. One with another key comes from the user and stays, like all other values.
+# Put renewed certificates into a Secret that exists. One with another key or issuer comes from the user and stays, like all other values.
 renew_secret() {  # namespace name current-data args...
-  local ns=$1 name=$2 data=$3 arg key file old new public patch=; shift 3
+  local ns=$1 name=$2 data=$3 arg key file old new from patch=; shift 3
   for arg in "$@"; do
     [[ $arg =~ ^--from-file=(.+\.crt)=(.+)$ ]] || continue
     key=${BASH_REMATCH[1]} file=${BASH_REMATCH[2]}
     [ -s "$file" ] || continue
     new=$(base64 -w 0 "$file"); old=${data#*"\"$key\":\""}; old=${old%%\"*}
     [ "$old" != "$new" ] || continue
-    public=$(public_key < "$file")
-    if [ -n "$public" ] && [ "$public" = "$(base64 -d <<< "$old" 2>/dev/null | public_key)" ]; then patch+="${patch:+,}\"$key\":\"$new\""; fi
+    from=$(origin < "$file")
+    if [ -n "$from" ] && [ "$from" = "$(base64 -d <<< "$old" 2>/dev/null | origin)" ]; then patch+="${patch:+,}\"$key\":\"$new\""; fi
   done
   if [ -z "$patch" ]; then note secret_kept "$ns/$name"; return; fi
   k -n "$ns" patch secret "$name" --type=merge -p "{\"data\":{$patch}}"
@@ -1532,7 +1539,8 @@ started_before() {  # start-time file
 
 restart_services() {
   local started time name old=no
-  started=$(k -n astro-router get pods -l 'app.kubernetes.io/name in (astro-api, astro-router-control)' -o jsonpath='{.items[*].status.startTime}')
+  started=$(k -n astro-router get pods -l 'app.kubernetes.io/name in (astro-api, astro-router-control)' --field-selector=status.phase=Running \
+    -o jsonpath='{.items[*].status.startTime}')
   [ -n "$started" ] || return 0
   if [[ $RENEWED == *' astro-router/'* ]]; then old=yes; fi
   for time in $started; do
@@ -1663,7 +1671,8 @@ if ! command -v k3s >/dev/null; then
   env INSTALL_K3S_VERSION="$K3S_VERSION" K3S_URL=https://10.77.0.1:6443 \
     K3S_TOKEN_FILE=/etc/rancher/node/join-token sh /root/k3s-install.sh agent
 else
-  systemctl start k3s-agent
+  # An agent that runs without a connection may have certificates that have ended. It gets new ones when it starts.
+  systemctl restart k3s-agent
 fi
 EOF
 }
@@ -1971,8 +1980,17 @@ autostart() {
   if [ -n "${NODE2_DISTRO:-}" ]; then register_autostart "$NODE2_DISTRO"; fi
 }
 
+# The first day on which a certificate of the installation or the access to K3s ends.
+first_end() {
+  local name ca _
+  {
+    (cd "$PKI"; while read -r name ca _; do if own_certificate "$name" "$ca"; then end_of "$name.crt"; fi; done < <(leaves "$API_HOST" "${SERVERS[@]}"))
+    { user_certificate "$(context_user)" | base64 -d | end_of /dev/stdin; } 2>/dev/null || true
+  } | sort | sed -n 1p
+}
+
 summary() {
-  local n end name addresses=() replies=()
+  local n end addresses=() replies=()
   say finished
   for ((n = 1; n <= SERVER_COUNT; n++)); do addresses+=("$(setting "$n" IP) $(setting "$n" PORT)"); done
   if [ "$START" = yes ]; then mapfile -t replies < <(probe_public "${addresses[@]}"); fi
@@ -1984,7 +2002,7 @@ summary() {
   done
   note manage "${SERVERS[0]}"
   note pki_note "$PKI"
-  end=$(leaves "$API_HOST" "${SERVERS[@]}" | while read -r name _; do end_of "$PKI/$name.crt"; done | sort | sed -n 1p)
+  end=$(first_end)
   if [ -n "$end" ]; then note pki_end "$end" "$RENEW_DAYS"; fi
   if [ -e "${WORK%/*}/AGENTS.md" ]; then note agents_note "${WORK%/*}"; fi
   if [ "$WSL" = yes ] && [ "$AUTOSTART" != yes ]; then note wsl_closes; fi
