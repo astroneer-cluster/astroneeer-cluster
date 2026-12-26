@@ -40,8 +40,8 @@ new_home() {
   echo 'set -q KUBECONFIG; or set -gx KUBECONFIG ~/.kube/config' > "$tmp/home/.config/fish/conf.d/astroctl.fish"
   printf 'apiVersion: v1\ncontexts:\n- context:\n    cluster: default\n    user: default\n  name: astroneer\n' > "$tmp/home/.kube/config"
   # astroctl init writes these and lists them.
-  local file agents=(AGENTS.md CLAUDE.md .agents/askpass .{agents,claude}/skills/astroneer-{monitor,manage}/SKILL.md)
-  (cd "$tmp/home/.astroneer"; mkdir -p .{agents,claude}/skills/astroneer-{monitor,manage}
+  local file agents=(AGENTS.md CLAUDE.md .agents/askpass .{agents,claude}/skills/astroneer-{monitor,manage,setup,cluster}/SKILL.md)
+  (cd "$tmp/home/.astroneer"; mkdir -p .{agents,claude}/skills/astroneer-{monitor,manage,setup,cluster}
     for file in "${agents[@]}"; do echo "$file" > "$file"; done; sha256sum "${agents[@]}" > .agents/astroctl.sha256)
   : > "$tmp/log"
 }

@@ -978,7 +978,7 @@ login_test() (  # number of failing requests
 login_test 0 && login_test 1 || fail 'one failed request stops the installation'
 rejects login_test 2
 
-# The installation goes on without the files for coding agents, and the summary names the folder only when they are there.
+# The installation goes on without the files for coding assistants, and the summary names the folder only when they are there.
 agents_test() (  # what astroctl does
   WORK=$tmp/agents/setup PKI=$tmp SERVER_COUNT=0 SERVERS=(base) START=no WSL=no
   eval "astroctl() { [ \"\$*\" = '--home $tmp/agents init' ] || fail \"wrong call: \$*\"; $1; }"

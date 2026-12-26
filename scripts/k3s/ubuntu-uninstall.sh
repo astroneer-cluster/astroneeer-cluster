@@ -412,7 +412,7 @@ other_kubernetes() {
   return 1
 }
 
-# astroctl lists the instructions for coding agents that it wrote. A changed one belongs to the user.
+# astroctl lists the instructions for coding assistants that it wrote. A changed one belongs to the user.
 agent_files() {
   local sum file have list=$ROOT/.agents/astroctl.sha256
   if [ ! -f "$list" ]; then return; fi

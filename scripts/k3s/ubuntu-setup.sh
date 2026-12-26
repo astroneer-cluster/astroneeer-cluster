@@ -1957,7 +1957,7 @@ login() {
   sign_in 2>/dev/null || { sleep 5; sign_in; }
 }
 
-# Instructions and skills for coding agents. The servers run without them, so a problem here does not stop the installation.
+# Instructions and skills for coding assistants. The servers run without them, so a problem here does not stop the installation.
 write_agent_files() { astroctl --home "${WORK%/*}" init >/dev/null || true; }
 
 # Runs in the settings Pod. A game started before the settings were written leaves a

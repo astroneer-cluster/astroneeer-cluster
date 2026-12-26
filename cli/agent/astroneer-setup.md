@@ -1,0 +1,73 @@
+---
+name: astroneer-setup
+description: Add Astroneer dedicated servers to this computer, update the installation, renew its certificates, or remove everything. Asks for the missing information first and keeps keys and passwords in the settings file. Use for requests such as 게임 서버 추가, 서버 늘리기, 업데이트, 재설치, 인증서 갱신, 전체 삭제 or 제거.
+---
+
+# Add servers, update or remove the installation
+
+## Read the manual first
+
+The manual of the installed version is on this computer, in `en`, `ko` and `ja`:
+
+```sh
+manual=$(npm root -g)/@mirolab/astroctl/manual/en; ls "$manual"
+```
+
+| Task | Read in this order |
+| --- | --- |
+| Add servers | `assistant.md`, parts "Rules for the assistant" and "Add servers", then `install.md`, part "Run it again and update" |
+| Update, renew certificates | `assistant.md`, part "Update", then `install.md`, part "Run it again and update" |
+| Remove everything | `assistant.md`, part "Remove everything", then `install.md`, part "Uninstall" |
+
+## Fill the gaps before you start
+
+1. Find out what a command can tell: `astroctl list`, `astroctl players SERVER`, `astroctl --version` and `cat ~/.astroneer/setup/servers.env`, which has the numbers, IDs and ports of the servers and no secrets.
+2. Compare the request with the table of the task in `assistant.md`. Ask for everything that is still open in one message, each with its default. Do not ask for what the user has already said.
+3. For a new server that is the ID, which cannot be changed later, the name in the game, whether joining needs a password, the owner and the maximum number of players. Also ask whether Playit has a free UDP port for it.
+
+## The settings file
+
+`~/.astroneer/.env` has the answers for the installer. Create it if it is missing, and set values without showing the file:
+
+```sh
+(umask 077; [ -e ~/.astroneer/.env ] || touch ~/.astroneer/.env)
+sed -i '/^SERVER_COUNT=/d' ~/.astroneer/.env; echo 'SERVER_COUNT=2' >> ~/.astroneer/.env
+cut -d= -f1 ~/.astroneer/.env                 # names of the values that are there
+sed -n 's/=<.*>$//p' ~/.astroneer/.env        # names of the values that the user still has to enter
+```
+
+- For keys and passwords write a mark such as `SERVER_2_PASSWORD=<password to join, or nothing>`. Ask the user to replace it in their own terminal with `nano ~/.astroneer/.env` and to tell you when it is done. Never ask for the value in the chat.
+- The installer needs `PLAYIT_KEY_1` in every run, `PLAYIT_KEY_2` with a second node in WSL, and `SUDO_PASSWORD` unless `sudo -n true` works.
+- `SERVER_COUNT` is the number of all servers together. Never change the numbers and IDs of servers that exist.
+
+## Run it
+
+Show the plan and get the approval first. To add a server, use the installer of the installed version, so that nothing else is updated. For an update use the newest one.
+
+```sh
+releases=https://github.com/astroneer-cluster/astroneeer-cluster/releases
+curl -fsSLo ubuntu-setup.sh "$releases/download/astroctl-v$(astroctl --version)/ubuntu-setup.sh"     # add servers
+curl -fsSLo ubuntu-setup.sh "$releases/latest/download/ubuntu-setup.sh"                              # update
+bash ubuntu-setup.sh --yes
+```
+
+It can take 30 minutes, because every new game downloads its files. Run it in the background or with a long time limit. After an error, fix the cause and run the same command again. It skips what is done.
+
+Before an update, back up every world with `astroctl backup SERVER --context CONTEXT` and stop the servers with `astroctl stop SERVER --wait`.
+
+## Remove everything
+
+Show the servers, the players online and the backup setting, and wait for a clear yes. A request to remove one server is not a request to remove everything. There is no command that removes a single server.
+
+```sh
+curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-uninstall.sh
+BACKUP=yes REMOVE_NODE=no bash ubuntu-uninstall.sh --yes
+```
+
+It refuses to start while other nodes, Longhorn, OpenEBS or other programs are in the cluster. Use the skill `astroneer-cluster` for them first. This folder and this skill are gone afterwards. Only the backups, `.env` and files that the user changed stay.
+
+## Result
+
+Check `astroctl list` and `astroctl status SERVER` for each server. Report the address and port of each new server, what you checked, and that the user should join from Steam as the final check.
+
+Manual: [English](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/assistant.md), [Korean](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/ko/assistant.md), [Japanese](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/ja/assistant.md)
