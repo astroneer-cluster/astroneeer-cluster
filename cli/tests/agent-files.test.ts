@@ -16,6 +16,7 @@ import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { agentFiles } from '../src/agent-files.js'
+import { expectKnownCalls } from './astroctl-calls.js'
 
 let home: string
 beforeEach(() => void (home = mkdtempSync(join(tmpdir(), 'astroctl-agents-'))))
@@ -87,40 +88,9 @@ it('works around a folder or file of the user with the same name', () => {
 })
 it('uses only commands and options that astroctl has', () => {
   agentFiles(home)
-  const help = new Map<string, string>()
-  const run = (words: string) => {
-    if (!help.has(words))
-      help.set(
-        words,
-        execFileSync(process.execPath, ['dist/index.js', ...words.split(' ').filter(Boolean), '--help'], {
-          encoding: 'utf8',
-        }),
-      )
-    return help.get(words)!
-  }
   const text = all.map((file) => (file.startsWith('.claude') ? '' : read(file))).join('\n')
-  const calls = [...text.matchAll(/astroctl((?: (?:--[a-z-]+|[A-Za-z_]+|[0-9]+))+)/g)].map((m) =>
-    m[1]!.trim(),
-  )
-  expect(calls.length).toBeGreaterThan(30)
-  const names = [...run('').matchAll(/^  ([a-z]+)/gm)].map((m) => m[1]!)
-  for (const call of calls) {
-    const words = call.split(' ')
-    const command = words.find((word) => !word.startsWith('--'))
-    if (!command) continue
-    // A sentence such as "with astroctl and kubectl" names no command.
-    if (!names.includes(command)) {
-      expect(['and', 'monitors', 'has', 'It'], call).toContain(command)
-      continue
-    }
-    const second = words[words.indexOf(command) + 1]
-    const group =
-      run(command).includes('\nCommands:') && second && /^[a-z]+$/.test(second) ? ' ' + second : ''
-    const page = run(command + group)
-    expect(page, call).toMatch(new RegExp(`^Usage: astroctl ${command}${group}( |$)`, 'm'))
-    for (const option of words.filter((word) => word.startsWith('--')))
-      expect(page + run(''), call).toMatch(new RegExp(`${option}\\b`))
-  }
+  // A sentence such as "with astroctl and kubectl" names no command.
+  expect(expectKnownCalls(text, ['and', 'monitors', 'has', 'It'])).toBeGreaterThan(30)
 }, 60_000)
 it('gives sudo the password only from a private file', () => {
   if (process.platform === 'win32') return
