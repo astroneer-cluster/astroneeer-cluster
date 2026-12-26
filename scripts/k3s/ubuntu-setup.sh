@@ -25,7 +25,7 @@ export ASTROCTL_LANG
 export LC_ALL=C.UTF-8
 
 K3S_VERSION='v1.35.5+k3s1'
-ASTROCTL_VERSION='0.10.0'
+ASTROCTL_VERSION='0.11.0'
 if grep -qi microsoft /proc/sys/kernel/osrelease; then WSL=yes CTX=astro-wsl; else WSL=no CTX=astroneer; fi
 # The home folder of astroctl also holds the files of this installer.
 # WORK keeps the answers for the next run and the log of the last deployment. RUN holds the working files of this run.

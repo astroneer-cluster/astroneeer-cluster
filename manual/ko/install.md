@@ -18,10 +18,10 @@ Ubuntu에서 명령 한 줄로 K3s, astroctl, Playit, ASTRONEER 서버를 설치
 - `sudo`를 쓸 수 있는 일반 사용자로 실행하세요.
 - 80, 443, 6443, 10250번 TCP 포트가 비어 있어야 합니다.
 
-2026-12-26, astroctl 0.10.0 기준으로 아직 확인하지 않은 것이 있습니다.
+2026-12-26, Ubuntu 24.04 가상 머신에서 설치, 두 번째 노드, 저장소, 제거를 시험했습니다. 아직 확인하지 않은 것도 있습니다.
 
-- 직접 설치한 Ubuntu 24.04는 가상 머신에서 설치와 삭제만 자동으로 시험합니다. 실제 PC와 게임 접속은 확인하지 않았습니다. 이후 버전은 [노드 2대로 시험한 내용](cluster.md#할-수-있는-것)도 참고하세요.
-- 노드 2대는 서비스 이미지 v0.1.0으로 확인했습니다. 스크립트가 노드 2를 새로 연결하는 과정은 확인하지 않았습니다.
+- 직접 설치한 Ubuntu 24.04, 노드 2 연결, 제거를 가상 머신에서 시험했습니다. 실제 PC와 게임 접속은 확인하지 않았습니다. [노드 2대로 시험한 내용](cluster.md#할-수-있는-것)도 참고하세요.
+- 노드 2대, `local-path`, Longhorn, OpenEBS를 시험했습니다. 노드 2에서 실제 게임을 실행하는 것과 노드 장애는 확인하지 않았습니다.
 - 새 게임 이미지는 WSL 2의 노드 1대에서 한 명이 약 3분 동안 접속해 확인했습니다. 여러 명의 동시 접속과 긴 플레이는 확인하지 않았습니다.
 
 ### 설치 전 경고
@@ -163,12 +163,12 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 
 | 옵션 | 동작 |
 | --- | --- |
-| `--config FILE` | 파일에서 값을 읽습니다. 없는 값은 물어봅니다. 0.10.0보다 새 버전은 이 옵션이 없을 때 `~/.astroneer/.env`가 있으면 그 파일을 씁니다. |
+| `--config FILE` | 파일에서 값을 읽습니다. 없는 값은 물어봅니다. astroctl 0.11.0 이상은 이 옵션이 없을 때 `~/.astroneer/.env`가 있으면 그 파일을 씁니다. |
 | `--yes` | 확인 질문을 건너뛰고 비어 있는 값에 기본값을 씁니다. 서버 암호의 기본값은 **암호 없음**입니다. |
 | `--no-start` | 배포까지만 하고 게임은 켜지 않습니다. |
 | `--help` | 전체 설정 키를 보여 줍니다. |
 
-0.10.0보다 새 버전에는 [노드와 저장소](cluster.md)를 정하는 `STORAGE_CLASS`와 `SERVER_1_NODE`, [터미널 없이 실행](assistant.md#설정-파일)할 때 쓰는 `SUDO_PASSWORD` 설정도 있습니다.
+astroctl 0.11.0 이상에는 [노드와 저장소](cluster.md)를 정하는 `STORAGE_CLASS`와 `SERVER_1_NODE`, [터미널 없이 실행](assistant.md#설정-파일)할 때 쓰는 `SUDO_PASSWORD` 설정도 있습니다.
 
 `curl`과 파이프로 실행할 때는 `ASTROCTL_LANG=ko bash -s --` 뒤에 옵션을 적습니다.
 
@@ -178,7 +178,7 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 | --- | --- |
 | 스크립트 | 128대. 라우터가 더 많은 서버를 지원하지 않습니다. 넘으면 설치 전에 멈춥니다. |
 | Playit | 서버마다 UDP 포트 1개 |
-| PC의 메모리, CPU, 디스크 | 스크립트가 확인하지 않습니다. 노드가 2대여도 게임은 모두 노드 1에서 실행됩니다. 0.10.0보다 새 버전에서는 [새 서버를 다른 노드에 만들](cluster.md#새-서버를-다른-노드나-저장소에-만들기) 수 있습니다. |
+| PC의 메모리, CPU, 디스크 | 스크립트가 확인하지 않습니다. 노드에 장애가 나도 그 노드의 서버를 옮기지 않습니다. astroctl 0.11.0 이상에서는 [새 서버를 다른 노드에 만들](cluster.md#새-서버를-다른-노드나-저장소에-만들기) 수 있습니다. |
 
 게임은 한 대씩 차례로 시작하므로 서버가 많으면 오래 걸립니다. 서버 100대는 배포 단계까지만 확인했고, 실제로 함께 실행해 보지는 않았습니다.
 
@@ -189,7 +189,7 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 | 1 | 환경 점검, 필요한 Ubuntu 패키지와 Node.js 24 설치 | |
 | 2 | Playit 터널 조회, 요약 표시와 확인 | |
 | 3 | K3s v1.35.5 설치 | `~/.kube/config`, `~/.astroneer/storage` |
-| 4 | astroctl 0.10.0 설치 | `/usr/local/bin/astroctl` |
+| 4 | astroctl 0.11.0 설치 | `/usr/local/bin/astroctl` |
 | 5 | 배포 파일, 인증서, 토큰 생성 | `~/.astroneer/site`, `~/.astroneer/pki` |
 | 6 | 노드가 2대면 노드 2 연결 | 브리지 `astro-br0`, 네임스페이스 `astro-node2` |
 | 7 | 서비스와 Playit 에이전트 배포, 관리 API 로그인, 코딩 어시스턴트용 파일 준비 | 네임스페이스 `astro-router`, `astro-servers` |
@@ -209,7 +209,7 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 | `backup` | 월드 백업 |
 | `pki` | 인증서와 관리 토큰. 따로 백업하고 공유하지 마세요. |
 | `site` | 설치 스크립트의 배포 파일 |
-| `setup` | 다음 실행에 필요한 서버 ID와 포트를 담은 `servers.env`, 마지막 배포 기록인 `apply.log`. 0.10.0 이하 버전은 `site.json` 같은 작업 파일과 내려받은 파일도 이곳에 남깁니다. 그 뒤 버전은 실패한 실행의 작업 파일만 `failed-run`에 두고, 설치 스크립트를 다시 실행할 때까지 남깁니다. `servers.env`를 뺀 나머지는 지워도 됩니다. |
+| `setup` | 다음 실행에 필요한 서버 ID와 포트를 담은 `servers.env`, 마지막 배포 기록인 `apply.log`. 0.10.0 이하 버전은 `site.json` 같은 작업 파일과 내려받은 파일도 이곳에 남깁니다. `servers.env`를 뺀 나머지는 지워도 됩니다. |
 | `.agents`, `.claude` | `astroctl init`이 만드는 [코딩 어시스턴트](operate.md#코딩-어시스턴트로-관리)용 선택 파일. `.agents/astroctl.sha256`은 직접 고친 파일을 구분하는 데 쓰이니 지우지 마세요. |
 
 서버를 실행하는 동안에는 `storage`의 파일을 옮기거나 고치지 마세요. 0.6.0 이하의 스크립트로 만든 월드는 `/var/lib/rancher/k3s/storage`에 있을 수 있습니다.
@@ -218,7 +218,7 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 
 서버를 추가하거나 새 버전으로 업데이트할 때는 같은 명령을 다시 실행합니다. 이미 있는 월드, 관리 토큰, 포트는 바꾸지 않습니다. 릴레이나 Playit 에이전트가 재시작되면 접속이 잠시 끊길 수 있으니 접속자가 없을 때 실행하세요.
 
-관리 API의 인증서는 397일 동안 유효합니다. 0.10.0보다 새 버전은 만료 전 120일 안이나 만료된 뒤에 설치 스크립트를 실행하면 인증서를 갱신합니다. 그동안 게임은 계속 실행됩니다. 실행이 끝날 때마다 모든 인증서가 유효한 마지막 날짜를 알려 줍니다. 이 날짜에는 K3s가 365일 동안 발급하는 접속 인증서도 포함됩니다. 0.10.0 이하 버전은 인증서를 갱신하지 않습니다.
+관리 API의 인증서는 397일 동안 유효합니다. astroctl 0.11.0 이상은 만료 전 120일 안이나 만료된 뒤에 설치 스크립트를 실행하면 인증서를 갱신합니다. 그동안 게임은 계속 실행됩니다. 실행이 끝날 때마다 모든 인증서가 유효한 마지막 날짜를 알려 줍니다. 이 날짜에는 K3s가 365일 동안 발급하는 접속 인증서도 포함됩니다. 0.10.0 이하 버전은 인증서를 갱신하지 않습니다.
 
 서버까지 업데이트하려면 다음 순서로 진행합니다.
 
@@ -237,7 +237,7 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 
 `~/astro-setup`, `~/astro-pki`, `~/astro-site`, `~/astro-backup`은 이전 스크립트가 만든 폴더입니다. 다시 실행하면 `~/.astroneer`로 옮기니 직접 옮기거나 지우지 마세요. 옮긴 뒤에는 전에 받아 둔 스크립트를 쓰지 마세요.
 
-특정 버전을 쓰려면 주소의 `latest/download`를 `download/astroctl-v0.10.0`처럼 바꿉니다.
+특정 버전을 쓰려면 주소의 `latest/download`를 `download/astroctl-v0.11.0`처럼 바꿉니다.
 
 ## 4. 게임 접속
 

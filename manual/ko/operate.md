@@ -52,7 +52,7 @@ astroctl restore factory --context $ctx --file ~/.astroneer/backup/<파일 이�
 
 교체하기 전에 실패하거나 Ctrl+C를 누르면 월드는 그대로입니다. 오류 메시지에는 월드가 바뀌었는지와 서버의 현재 상태가 나옵니다. 잘못 복원했다면 3번에서 만든 파일로 다시 복원하세요.
 
-0.10.0보다 새 버전에는 `--with-settings` 옵션이 있습니다. 서버 이름, 암호, 관리자 같은 서버 설정도 백업의 것으로 바꿉니다. 새로 설치한 뒤에 되돌리거나 [월드를 옮길](cluster.md#월드-옮기기) 때 쓰세요.
+astroctl 0.11.0 이상에는 `--with-settings` 옵션이 있습니다. 서버 이름, 암호, 관리자 같은 서버 설정도 백업의 것으로 바꿉니다. 새로 설치한 뒤에 되돌리거나 [월드를 옮길](cluster.md#월드-옮기기) 때 쓰세요.
 
 삭제 스크립트가 만든 `worlds-*.tar.gz`도 사용할 수 있습니다. 다른 서버의 월드를 가져오려면 `--from`에 백업에 든 서버 ID를 지정합니다.
 
@@ -169,7 +169,7 @@ claude        # 또는 codex, agy
 | 파일 | 내용 |
 | --- | --- |
 | `AGENTS.md`, `CLAUDE.md` | 어시스턴트가 지킬 규칙. 서버를 중지하거나 월드를 바꾸기 전에 물어보도록 안내합니다. |
-| `.agents/skills`, `.claude/skills` | `astroneer-monitor`는 조회만 하고, `astroneer-manage`는 서버와 월드를 변경합니다. 0.10.0보다 새 버전에는 서버 추가, 업데이트, 삭제를 맡는 `astroneer-setup`과 노드와 저장소를 맡는 `astroneer-cluster`도 있습니다. |
+| `.agents/skills`, `.claude/skills` | `astroneer-monitor`는 조회만 하고, `astroneer-manage`는 서버와 월드를 변경합니다. astroctl 0.11.0 이상에는 서버 추가, 업데이트, 삭제를 맡는 `astroneer-setup`과 노드와 저장소를 맡는 `astroneer-cluster`도 있습니다. |
 | `.agents/askpass` | `sudo -A`에 암호를 전달하는 프로그램 |
 
 승인하기 전에 어시스턴트가 실행하려는 명령을 확인하세요. astroctl을 업데이트한 뒤 `astroctl init`을 다시 실행하면 이 파일도 새 버전으로 바뀝니다. 직접 고친 파일은 그대로 둡니다. `agy`용 파일은 공식 문서에 맞췄지만 아직 직접 시험하지 않았습니다.
