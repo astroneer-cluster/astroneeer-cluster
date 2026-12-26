@@ -99,6 +99,7 @@ messages_en() {
     [error]='Error'
     [line_failed]='The command on line {1} failed. Fix the problem and run the same command again.'
     [run_kept]='The working files of this run are in {1}. They stay there until you run the installer again.'
+    [run_left]='The working files of this run are in {1}. They stay there until the computer restarts.'
     [unknown_option]='Unknown option: {1}'
     [config_argument]='--config needs a file.'
     [config_missing]='The settings file does not exist: {1}'
@@ -263,6 +264,7 @@ messages_ko() {
     [error]='오류'
     [line_failed]='{1}번째 줄의 명령이 실패했습니다. 고친 뒤 같은 명령을 다시 실행하세요.'
     [run_kept]='이번 실행의 작업 파일은 {1}에 있습니다. 설치 스크립트를 다시 실행할 때까지 남겨 둡니다.'
+    [run_left]='이번 실행의 작업 파일은 {1}에 있습니다. 컴퓨터를 다시 시작하면 사라집니다.'
     [unknown_option]='알 수 없는 옵션: {1}'
     [config_argument]='--config에 파일이 필요합니다.'
     [config_missing]='설정 파일이 없습니다: {1}'
@@ -427,6 +429,7 @@ messages_ja() {
     [error]='エラー'
     [line_failed]='{1} 行目のコマンドが失敗しました。問題を解決してから、同じコマンドをもう一度実行してください。'
     [run_kept]='今回の作業ファイルは {1} にあります。インストーラーをもう一度実行するまで残ります。'
+    [run_left]='今回の作業ファイルは {1} にあります。コンピューターを再起動すると削除されます。'
     [unknown_option]='不明なオプション: {1}'
     [config_argument]='--config にはファイルが必要です。'
     [config_missing]='設定ファイルがありません: {1}'
@@ -1837,15 +1840,19 @@ collect() {
 
 # Runs at the end, also after a problem or a signal. The files of a failed run stay for the operator until the next one.
 leave() {
-  local failed=$WORK/failed
+  local failed=$WORK/failed-run
   trap - ERR
   set +e
   if [ "$FINISHED" = yes ]; then rm -rf "$RUN" "$failed"
   # A run that wrote nothing leaves nothing.
   elif ! rmdir "$RUN" 2>/dev/null; then
     rm -rf "$failed"
-    if ! mv "$RUN" "$failed"; then failed=$RUN; fi
-    note run_kept "$failed" >&2
+    if mv -T "$RUN" "$failed"; then note run_kept "$failed" >&2
+    else
+      # The disk is full, for example. The files stay in the folder for temporary files.
+      rm -rf "$failed"
+      note run_left "$RUN" >&2
+    fi
   fi
 }
 

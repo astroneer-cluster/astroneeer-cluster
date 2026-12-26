@@ -206,7 +206,7 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 | `backup` | 월드 백업 |
 | `pki` | 인증서와 관리 토큰. 따로 백업하고 공유하지 마세요. |
 | `site` | 설치 스크립트의 배포 파일 |
-| `setup` | 다음 실행에 필요한 서버 ID와 포트를 담은 `servers.env`, 마지막 배포 기록인 `apply.log`. 실행이 실패하면 그 작업 파일을 `failed`에 두고, 설치 스크립트를 다시 실행할 때까지 남깁니다. 0.10.0 이하 버전은 `site.json` 같은 작업 파일과 내려받은 파일도 이곳에 남깁니다. `servers.env`를 뺀 나머지는 지워도 됩니다. |
+| `setup` | 다음 실행에 필요한 서버 ID와 포트를 담은 `servers.env`, 마지막 배포 기록인 `apply.log`. 0.10.0 이하 버전은 `site.json` 같은 작업 파일과 내려받은 파일도 이곳에 남깁니다. 그 뒤 버전은 실패한 실행의 작업 파일만 `failed-run`에 두고, 설치 스크립트를 다시 실행할 때까지 남깁니다. `servers.env`를 뺀 나머지는 지워도 됩니다. |
 | `.agents`, `.claude` | `astroctl init`이 만드는 [코딩 에이전트](operate.md#코딩-에이전트로-관리)용 선택 파일. `.agents/astroctl.sha256`은 직접 고친 파일을 구분하는 데 쓰이니 지우지 마세요. |
 
 서버를 실행하는 동안에는 `storage`의 파일을 옮기거나 고치지 마세요. 0.6.0 이하의 스크립트로 만든 월드는 `/var/lib/rancher/k3s/storage`에 있을 수 있습니다.

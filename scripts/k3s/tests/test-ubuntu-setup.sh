@@ -150,20 +150,24 @@ try_run ''
 [ "$status" = 0 ] || fail "a run without a problem fails: $out"
 no_runs 'a finished run'
 [ "$(ls "$setup" | paste -sd' ')" = 'notes servers.env site.yaml' ] && [ "$(cat "$setup/notes" "$setup/site.yaml" | xargs)" = 'mine mine' ] || fail "a run changes other files: $(ls "$setup")"
-for problem in 'deploy() { die games_changed; }' 'deploy() { false; }' 'deploy() { kill -TERM "$BASHPID"; sleep 1; }'; do
-  mkdir -p "$setup/failed"; echo old > "$setup/failed/old.json"
+for problem in 'deploy() { die games_changed; }' 'deploy() { false; }' 'deploy() { echo "$NO_SUCH_VALUE"; }' 'deploy() { kill -'{TERM,HUP}' "$BASHPID"; sleep 1; }'; do
+  mkdir -p "$setup/failed-run"; echo old > "$setup/failed-run/old.json"
   try_run "$problem"
   [ "$status" != 0 ] || fail "a failed run is reported as finished: $problem"
   no_runs "a failed run ($problem)"
-  [[ $out == *"in $setup/failed"* && $(ls "$setup/failed") = site.yaml && $(stat -c %a "$setup/failed") = 700 ]] || fail "the working files are missing after $problem: $out"
+  [[ $out == *"in $setup/failed-run."* && $(ls "$setup/failed-run") = site.yaml && $(stat -c %a "$setup/failed-run") = 700 ]] || fail "the working files are missing after $problem: $out"
 done
+try_run 'deploy() { false; }; mv() { echo partial > "$WORK/failed-run"; return 1; }'
+[[ $out == *"in $tmp/runs/"*'until the computer restarts.'* && -e $(find "$tmp/runs" -name site.yaml) && ! -e $setup/failed-run ]] || fail "wrong end of a run on a full disk: $out"
+rm -r "$tmp/runs"; mkdir "$tmp/runs"
+try_run 'deploy() { false; }'
 # A run that ends before it writes anything has nothing to show and leaves the files of the failed one.
 try_run 'confirm() { return 1; }'
 [ "$status" = 1 ] || fail 'a cancelled run is reported as finished'
 no_runs 'a cancelled run'
-[[ $out != *"$setup/failed"* && -e $setup/failed/site.yaml ]] || fail "wrong end of a cancelled run: $out"
+[[ $out != *"$setup/failed-run"* && -e $setup/failed-run/site.yaml ]] || fail "wrong end of a cancelled run: $out"
 try_run ''
-[ "$status" = 0 ] && [ ! -e "$setup/failed" ] && [ -e "$setup/notes" ] || fail 'the files of the failed run stay after a finished one'
+[ "$status" = 0 ] && [ ! -e "$setup/failed-run" ] && [ -e "$setup/notes" ] || fail 'the files of the failed run stay after a finished one'
 
 # The downloads are not needed after the installation of Node.js.
 (
