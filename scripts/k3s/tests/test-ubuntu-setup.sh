@@ -650,9 +650,9 @@ printf '[/Script/Astro.AstroServerSettings]\r\nPublicIP=192.0.2.55\r\nServerPass
 mkdir "$tmp/pki.tmp"; touch "$tmp/pki.tmp/base-checker.crt" "$tmp/pki.tmp/base-checker.key"
 make_pki "$tmp/pki" astro.example.test >/dev/null
 [ ! -e "$tmp/pki/base-checker.crt" ] || fail 'a certificate of an interrupted run is kept'
-server_certificates "$tmp/pki" base >/dev/null
+server_certificates "$tmp/pki" astro.example.test base >/dev/null
 sum=$(cksum "$tmp/pki/base-checker.crt")
-server_certificates "$tmp/pki" base moon >/dev/null
+server_certificates "$tmp/pki" astro.example.test base moon >/dev/null
 [ "$sum" = "$(cksum "$tmp/pki/base-checker.crt")" ] || fail 'an existing certificate was replaced'
 openssl x509 -in "$tmp/pki/moon-checker.crt" -noout -checkhost moon-checker.astro-servers.svc | grep -q 'does match' || fail 'checker name'
 [ "$(stat -c %a "$tmp/pki/moon-checker.key")" = 600 ] || fail 'a server key is readable'

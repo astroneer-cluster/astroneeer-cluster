@@ -49,6 +49,10 @@ OLD_GAME_IMAGE=ghcr.io/birdhimself/astroneer-server
 NODE_IMAGE=docker.io/library/node@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
 PLAYIT_IMAGE=ghcr.io/playit-cloud/playit-agent@sha256:aa410c5bc0df8228d32c41adcd20572e9702ba08fcabf55b40aeafac5c1d0958
 
+# Validity of new certificates.
+CA_DAYS=825
+LEAF_DAYS=397
+
 # Accepted settings. Each may come from --config, the environment or a prompt.
 KEYS=(PLAYIT_KEY_1 PLAYIT_KEY_2 API_HOST NODE2_DISTRO AUTOSTART SERVER_COUNT)
 # Settings of each server, as SERVER_1_NAME, SERVER_2_NAME and so on.
@@ -1349,18 +1353,51 @@ EOF
   note rendered "$resources"
 }
 
+AUTHORITIES=(checker-server-ca control-server-ca ingress-ca health-client-ca management-client-ca control-client-ca)
+
+# Every certificate with its authority, use and host name.
+leaves() {  # hostname ids...
+  local id
+  cat <<EOF
+router-control control-server-ca serverAuth astro-router-control.astro-router.svc
+ingress ingress-ca serverAuth $1
+router-health health-client-ca clientAuth astro-router-control
+api-management management-client-ca clientAuth astro-api
+api-control control-client-ca clientAuth astro-api
+EOF
+  shift
+  for id in "$@"; do echo "$id-checker checker-server-ca serverAuth $id-checker.astro-servers.svc"; done
+}
+
+# The functions below work in the current folder. A key that exists stays, and a file appears only when it is complete.
+# So an interrupted run never leaves a certificate that does not belong to its key.
+private_key() {  # name
+  [ ! -s "$1.key" ] || return 0
+  openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$1.key.new" 2>/dev/null
+  mv "$1.key.new" "$1.key"
+}
+
+authority() {  # name
+  private_key "$1"
+  openssl req -x509 -new -key "$1.key" -sha256 -days "$CA_DAYS" -subj "/CN=astro-$1" -out "$1.crt.new" \
+    -addext 'basicConstraints=critical,CA:TRUE,pathlen:0' \
+    -addext 'keyUsage=critical,keyCertSign,cRLSign' 2>/dev/null
+  mv "$1.crt.new" "$1.crt"
+}
+
 leaf() {  # name ca usage dns-name
-  openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -sha256 \
-    -subj "/CN=$1" -keyout "$1.key" -out "$1.csr" 2>/dev/null
-  openssl x509 -req -in "$1.csr" -CA "$2.crt" -CAkey "$2.key" -CAcreateserial -sha256 -days 397 \
-    -out "$1.crt" -extfile <(printf '%s\n' 'basicConstraints=critical,CA:FALSE' \
+  private_key "$1"
+  openssl req -new -key "$1.key" -sha256 -subj "/CN=$1" -out "$1.csr" 2>/dev/null
+  openssl x509 -req -in "$1.csr" -CA "$2.crt" -CAkey "$2.key" -CAcreateserial -sha256 -days "$LEAF_DAYS" \
+    -out "$1.crt.new" -extfile <(printf '%s\n' 'basicConstraints=critical,CA:FALSE' \
       'keyUsage=critical,digitalSignature' "extendedKeyUsage=$3" "subjectAltName=DNS:$4") 2>/dev/null
-  openssl verify -CAfile "$2.crt" "$1.crt"
+  openssl verify -CAfile "$2.crt" "$1.crt.new" | sed 's/\.new: /: /'
+  mv "$1.crt.new" "$1.crt"
   rm "$1.csr"
 }
 
 make_pki() {  # output-dir hostname
-  local name
+  local name ca usage dns
   [ -e "$1" ] && return
   say pki
   # An interrupted run leaves certificates of CAs that are created again here.
@@ -1368,19 +1405,8 @@ make_pki() {  # output-dir hostname
   mkdir -p "$1.tmp"
   (
     umask 077; cd "$1.tmp"
-    ca() {
-      openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -sha256 -days 825 \
-        -subj "/CN=astro-$1" -keyout "$1.key" -out "$1.crt" \
-        -addext 'basicConstraints=critical,CA:TRUE,pathlen:0' \
-        -addext 'keyUsage=critical,keyCertSign,cRLSign' 2>/dev/null
-    }
-    for name in checker-server-ca control-server-ca ingress-ca \
-                health-client-ca management-client-ca control-client-ca; do ca "$name"; done
-    leaf router-control  control-server-ca    serverAuth astro-router-control.astro-router.svc
-    leaf ingress         ingress-ca           serverAuth "$2"
-    leaf router-health   health-client-ca     clientAuth astro-router-control
-    leaf api-management  management-client-ca clientAuth astro-api
-    leaf api-control     control-client-ca    clientAuth astro-api
+    for name in "${AUTHORITIES[@]}"; do authority "$name"; done
+    while read -r name ca usage dns; do leaf "$name" "$ca" "$usage" "$dns"; done < <(leaves "$2")
     openssl rand -hex 32 | tr -d '\n' > operator.token
     openssl rand -hex 32 | tr -d '\n' > viewer.token
   )
@@ -1389,12 +1415,12 @@ make_pki() {  # output-dir hostname
 }
 
 # A server added later gets its certificate from the existing authority.
-server_certificates() {  # pki-dir ids...
-  local pki=$1 id; shift
-  for id in "$@"; do
-    if [ -s "$pki/$id-checker.key" ] && [ -s "$pki/$id-checker.crt" ]; then continue; fi
-    (umask 077; cd "$pki"; leaf "$id-checker" checker-server-ca serverAuth "$id-checker.astro-servers.svc")
-  done
+server_certificates() {  # pki-dir hostname ids...
+  local pki=$1 name ca usage dns; shift
+  while read -r name ca usage dns; do
+    if [ -s "$pki/$name.key" ] && [ -s "$pki/$name.crt" ]; then continue; fi
+    (umask 077; cd "$pki"; leaf "$name" "$ca" "$usage" "$dns")
+  done < <(leaves "$@" | grep -- '-checker ')
 }
 
 secret() {  # namespace name args...
@@ -1901,7 +1927,7 @@ main() {
   persist_host
   stage_site
   make_pki "$PKI" "$API_HOST"
-  server_certificates "$PKI" "${SERVERS[@]}"
+  server_certificates "$PKI" "$API_HOST" "${SERVERS[@]}"
   create_secrets
   join_node2
   deploy
