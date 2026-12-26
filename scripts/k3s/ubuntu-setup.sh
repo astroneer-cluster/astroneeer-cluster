@@ -78,6 +78,7 @@ Usage: bash ubuntu-setup.sh [options]
        curl -fsSL <address>/ubuntu-setup.sh | bash -s -- [options]
 
   --config FILE  settings file with KEY=value lines. You are asked for missing values.
+                 Without this option, ~/.astroneer/.env is used if it exists.
   --yes          skip the questions. The installer stops if a required value is missing.
   --no-start     deploy everything but do not start the games.
   --help         show this help
@@ -101,6 +102,7 @@ Setting keys
   STORAGE_CLASS         storage of the worlds of new servers (default local-path)
   SERVER_1_NODE         node for the world of a new server (default this computer)
   AUTOSTART             yes starts the distributions when you sign in to Windows. (WSL only)
+  SUDO_PASSWORD         your password for sudo, for runs without a terminal. Only in the settings file.
 TEXT
 }
 
@@ -115,7 +117,11 @@ messages_en() {
     [config_missing]='The settings file does not exist: {1}'
     [config_line]='The settings file has a line that is not KEY=value.'
     [config_key]='The settings file has an unknown key: {1}'
-    [no_terminal]='There is no terminal. Use --config together with --yes.'
+    [config_from]='Settings from {1}'
+    [config_open]='{1} still has the placeholder in the settings file. Enter the value, or leave it empty.'
+    [no_terminal]='There is no terminal. Write the settings into ~/.astroneer/.env and use --yes.'
+    [password_public]='Other users can read {1}, which has your password for sudo. Run chmod 600 on it.'
+    [password_wrong]='sudo does not accept SUDO_PASSWORD in {1}.'
 
     [ask_key_1]='Key of the first Playit agent'
     [ask_key_2]='Key of the second Playit agent'
@@ -253,6 +259,7 @@ usage_ko() {
         curl -fsSL <주소>/ubuntu-setup.sh | bash -s -- [옵션]
 
   --config FILE  KEY=값 형식의 설정 파일. 없는 값은 물어봅니다.
+                 지정하지 않으면 ~/.astroneer/.env가 있을 때 그 파일을 씁니다.
   --yes          확인 질문을 건너뜁니다. 필요한 값이 없으면 중단합니다.
   --no-start     배포까지만 하고 게임은 켜지 않습니다.
   --help         이 도움말
@@ -276,6 +283,7 @@ usage_ko() {
   STORAGE_CLASS         새 서버의 월드를 저장할 스토리지 클래스 (기본 local-path)
   SERVER_1_NODE         새 서버의 월드를 만들 노드 (기본 이 컴퓨터)
   AUTOSTART             yes이면 Windows 로그인 때 배포판을 자동으로 켭니다. (WSL 전용)
+  SUDO_PASSWORD         터미널 없이 실행할 때 쓰는 sudo 암호. 설정 파일에만 적습니다.
 TEXT
 }
 
@@ -290,7 +298,11 @@ messages_ko() {
     [config_missing]='설정 파일이 없습니다: {1}'
     [config_line]='설정 파일에 KEY=값 형식이 아닌 줄이 있습니다.'
     [config_key]='설정 파일에 알 수 없는 키가 있습니다: {1}'
-    [no_terminal]='터미널이 없습니다. --config와 --yes를 함께 쓰세요.'
+    [config_from]='설정 파일: {1}'
+    [config_open]='설정 파일의 {1} 값이 아직 예시 그대로입니다. 값을 입력하거나 비워 두세요.'
+    [no_terminal]='터미널이 없습니다. ~/.astroneer/.env에 설정을 적고 --yes를 쓰세요.'
+    [password_public]='sudo 암호가 든 {1} 을(를) 다른 사용자가 읽을 수 있습니다. chmod 600을 실행하세요.'
+    [password_wrong]='{1} 의 SUDO_PASSWORD가 sudo 암호와 다릅니다.'
 
     [ask_key_1]='첫 번째 Playit 에이전트 키'
     [ask_key_2]='두 번째 Playit 에이전트 키'
@@ -428,6 +440,7 @@ usage_ja() {
         curl -fsSL <アドレス>/ubuntu-setup.sh | bash -s -- [オプション]
 
   --config FILE  KEY=値 形式の設定ファイル。足りない値は質問します。
+                 指定しない場合、~/.astroneer/.env があればそのファイルを使います。
   --yes          質問を省略します。必要な値がない場合は中止します。
   --no-start     デプロイまで行い、ゲームは起動しません。
   --help         このヘルプを表示
@@ -451,6 +464,7 @@ usage_ja() {
   STORAGE_CLASS         新しいサーバーのワールドを保存するストレージクラス (既定値 local-path)
   SERVER_1_NODE         新しいサーバーのワールドを作成するノード (既定値 このコンピューター)
   AUTOSTART             yes なら Windows へのサインイン時に自動で起動します。(WSL 専用)
+  SUDO_PASSWORD         端末なしで実行するときの sudo のパスワード。設定ファイルにだけ書きます。
 TEXT
 }
 
@@ -465,7 +479,11 @@ messages_ja() {
     [config_missing]='設定ファイルがありません: {1}'
     [config_line]='設定ファイルに KEY=値 形式ではない行があります。'
     [config_key]='設定ファイルに不明なキーがあります: {1}'
-    [no_terminal]='ターミナルがありません。--config と --yes を一緒に使用してください。'
+    [config_from]='設定ファイル: {1}'
+    [config_open]='設定ファイルの {1} が例のままです。値を入力するか、空にしてください。'
+    [no_terminal]='ターミナルがありません。~/.astroneer/.env に設定を書いて --yes を使用してください。'
+    [password_public]='sudo のパスワードを含む {1} をほかのユーザーが読み取れます。chmod 600 を実行してください。'
+    [password_wrong]='{1} の SUDO_PASSWORD が sudo のパスワードと一致しません。'
 
     [ask_key_1]='1 つ目の Playit エージェントのキー'
     [ask_key_2]='2 つ目の Playit エージェントのキー'
@@ -627,11 +645,36 @@ load_config() {
       playit.agent.key.1) key=PLAYIT_KEY_1 ;;
       playit.agent.key.2) key=PLAYIT_KEY_2 ;;
     esac
+    [[ ! $value =~ ^\<.*\>$ ]] || die config_open "$key"
+    # Only the program for sudo reads this one.
+    if [ "$key" = SUDO_PASSWORD ]; then continue; fi
     if [[ $value =~ ^\"(.*)\"$ || $value =~ ^\'(.*)\'$ ]]; then value=${BASH_REMATCH[1]}; fi
     if [[ " ${KEYS[*]} " == *" $key "* || $key =~ ^(SERVER_[1-9][0-9]*|FACTORY|SECOND)_($SERVER_KEYS)$ ]]; then
       printf -v "$key" %s "$value"
     elif [[ $key != *.* ]]; then die config_key "$key"; fi
   done < "$file"
+}
+
+# Without a terminal sudo cannot ask. A small program gives it the password, which so appears in no variable, command or output.
+use_password() {  # file-with-SUDO_PASSWORD program-to-write
+  grep -qs '^SUDO_PASSWORD=.' "$1" || return 0
+  case $(stat -c %a "$1") in 400 | 600) ;; *) die password_public "$1" ;; esac
+  {
+    printf '#!/bin/bash\ncase $(cat "/proc/$PPID/comm") in sudo | sudo-rs) ;; *) exit 1 ;; esac\n'
+    printf 'sed -n "s/^SUDO_PASSWORD=//p" %q | tail -n 1 | tr -d "\\r"\n' "$1"
+  } > "$2"
+  chmod 700 "$2"
+  export SUDO_ASKPASS=$2
+  sudo() { command sudo -A "$@"; }
+  sudo -v || die password_wrong "$1"
+}
+
+read_settings() {
+  if [ -z "$CONFIG" ] && [ -e "$HOME/.astroneer/.env" ]; then CONFIG=$HOME/.astroneer/.env; fi
+  if [ -z "$CONFIG" ]; then return; fi
+  note config_from "$CONFIG"
+  load_config "$CONFIG"
+  use_password "$CONFIG" "$RUN/askpass"
 }
 
 ask() {  # variable prompt default [secret]
@@ -2077,7 +2120,6 @@ summary() {
 }
 
 collect() {
-  if [ -n "$CONFIG" ]; then load_config "$CONFIG"; fi
   use_old_names
   if [ "$ASSUME_YES" = no ] && ! { : </dev/tty; } 2>/dev/null; then die no_terminal; fi
   ask PLAYIT_KEY_1 "$(msg ask_key_1)" '' secret
@@ -2095,6 +2137,7 @@ leave() {
   local failed=$WORK/failed-run
   trap - ERR
   set +e
+  rm -f "$RUN/askpass"
   if [ "$FINISHED" = yes ]; then rm -rf "$RUN" "$failed"
   # A run that wrote nothing leaves nothing.
   elif ! rmdir "$RUN" 2>/dev/null; then
@@ -2130,6 +2173,7 @@ main() {
   trap leave EXIT
   # A shell opened before the first installation does not have it, and the questions already look at the cluster.
   export KUBECONFIG=$HOME/.kube/config
+  read_settings
   preflight
   # The questions already look at the cluster.
   if [ -e "$KUBECONFIG" ] && sudo test -s "$K3S_KUBECONFIG" && has_context; then renew_kubeconfig; fi

@@ -333,6 +333,32 @@ load_config "$tmp/quoted"
 [ "$SERVER_100_PASSWORD" = 'join me' ] || fail 'quotes became part of the password'
 unset SERVER_100_PASSWORD
 
+# A coding assistant has no terminal, so everything comes from ~/.astroneer/.env. Only sudo gets the password in it.
+(
+  HOME=$tmp/assistant RUN=$tmp/assistant/run CONFIG='' SERVER_COUNT='' settings=$tmp/assistant/.astroneer/.env secret="a 'b' \$c=\\d"
+  mkdir -p "$HOME/.astroneer" "$HOME/bin" "$RUN"
+  # shellcheck disable=SC2016
+  printf '#!/bin/bash\n[ "$1" = -A ] && "$SUDO_ASKPASS" prompt > "$HOME/given" && [ "$(cat "$HOME/given")" = "$(cat "$HOME/right")" ]\n' > "$HOME/bin/sudo"
+  chmod +x "$HOME/bin/sudo"
+  PATH=$HOME/bin:$PATH
+  printf %s "$secret" > "$HOME/right"
+  read_settings > /dev/null
+  [ -z "$CONFIG" ] && [ ! -e "$HOME/given" ] || fail 'a password was used without a settings file'
+  (umask 077; printf 'SERVER_COUNT=2\nSUDO_PASSWORD=%s\r\n' "$secret" > "$settings")
+  read_settings > "$tmp/said"
+  [ "$SERVER_COUNT" = 2 ] && grep -qF "$settings" "$tmp/said" || fail 'the settings of the assistant were not used'
+  [ "$(cat "$HOME/given")" = "$secret" ] || fail 'sudo did not get the password'
+  sudo true || fail 'a later call of sudo asks again'
+  [ -z "${SUDO_PASSWORD:-}" ] && ! grep -qF "$secret" "$tmp/said" "$RUN/askpass" || fail 'the password is in a second place'
+  ! "$RUN/askpass" prompt > "$tmp/said" && [ ! -s "$tmp/said" ] || fail 'another program than sudo got the password'
+  chmod 644 "$settings"; rejects read_settings
+  chmod 600 "$settings"; echo other > "$HOME/right"; rejects read_settings
+  printf %s "$secret" > "$HOME/right"
+  for line in 'PLAYIT_KEY_1=<key>' 'SUDO_PASSWORD=<password>'; do echo "$line" > "$settings"; rejects read_settings; done
+  echo SERVER_COUNT=3 > "$tmp/own"; CONFIG=$tmp/own; read_settings > /dev/null
+  [ "$SERVER_COUNT" = 3 ] || fail '--config was ignored'
+)
+
 # Settings files of earlier installers name the first two servers.
 (
   forget

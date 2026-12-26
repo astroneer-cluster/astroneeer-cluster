@@ -34,6 +34,7 @@ CLUSTER=none  # none, stopped or running
 WORLDS=() RUNNING=() FILES=() PATHS=() CONTROL=''
 # What has to be undone when a run stops before the removal.
 PART='' STOPPED=no
+ASKPASS=
 
 # ---------------------------------------------------------------- messages
 
@@ -59,6 +60,8 @@ Setting keys
   REMOVE_NODE           yes also removes Node.js from /usr/local (default no)
   NODE2_DISTRO          WSL distribution of node 2 (WSL only)
   API_HOST              host name of the management API. Looked up when empty.
+  These are environment variables. From ~/.astroneer/.env the script reads only
+  SUDO_PASSWORD, your password for sudo, for runs without a terminal.
 TEXT
 }
 
@@ -69,6 +72,8 @@ messages_en() {
     [unknown_option]='Unknown option: {1}'
     [no_terminal]='There is no terminal. Use --yes to accept the defaults.'
     [not_root]='Run this as a regular user, not as root.'
+    [password_public]='Other users can read {1}, which has your password for sudo. Run chmod 600 on it.'
+    [password_wrong]='sudo does not accept SUDO_PASSWORD in {1}.'
     [yes_or_no]='{1}: answer yes or no.'
 
     [check]='Checking what is installed'
@@ -121,6 +126,7 @@ messages_en() {
     [left]='These are still there: {1}'
     [finished]='Everything was removed'
     [backup_note]='The backups of worlds stay in {1}.'
+    [settings_note]='Your settings with keys and passwords stay in {1}. Delete the file when you no longer need it.'
     [node2_left]='This run did not remove node 2. If it still exists, run this script in its distribution.'
     [wsl_note]='To clear the rest of the network settings, run wsl.exe --shutdown in PowerShell. It closes every WSL window.'
   )
@@ -146,6 +152,8 @@ usage_ko() {
   REMOVE_NODE           yes면 /usr/local의 Node.js도 삭제 (기본 no)
   NODE2_DISTRO          노드 2의 WSL 배포판 (WSL 전용)
   API_HOST              관리 API 호스트 이름. 비우면 자동으로 찾습니다.
+  위 키는 환경 변수로 지정합니다. ~/.astroneer/.env에서는 터미널 없이 실행할 때 쓰는
+  sudo 암호인 SUDO_PASSWORD만 읽습니다.
 TEXT
 }
 
@@ -156,6 +164,8 @@ messages_ko() {
     [unknown_option]='알 수 없는 옵션: {1}'
     [no_terminal]='터미널이 없습니다. 기본값으로 진행하려면 --yes를 사용하세요.'
     [not_root]='root가 아닌 일반 사용자로 실행하세요.'
+    [password_public]='sudo 암호가 든 {1} 을(를) 다른 사용자가 읽을 수 있습니다. chmod 600을 실행하세요.'
+    [password_wrong]='{1} 의 SUDO_PASSWORD가 sudo 암호와 다릅니다.'
     [yes_or_no]='{1}: yes나 no로 답하세요.'
 
     [check]='설치된 항목 확인'
@@ -208,6 +218,7 @@ messages_ko() {
     [left]='아직 남아 있는 항목: {1}'
     [finished]='모두 삭제했습니다'
     [backup_note]='월드 백업은 남겨 두었습니다: {1}'
+    [settings_note]='키와 암호가 든 설정 파일은 남겨 두었습니다. 필요 없으면 지우세요: {1}'
     [node2_left]='이번 실행에서는 노드 2를 삭제하지 않았습니다. 아직 남아 있다면 그 배포판에서 이 스크립트를 실행하세요.'
     [wsl_note]='남은 네트워크 설정까지 정리하려면 PowerShell에서 wsl.exe --shutdown을 실행하세요. 열려 있는 WSL 창이 모두 닫힙니다.'
   )
@@ -233,6 +244,8 @@ usage_ja() {
   REMOVE_NODE           yes なら /usr/local の Node.js も削除 (既定値 no)
   NODE2_DISTRO          ノード 2 の WSL ディストリビューション (WSL 専用)
   API_HOST              管理 API のホスト名。空の場合は自動で調べます。
+  上のキーは環境変数で指定します。~/.astroneer/.env からは、端末なしで実行するときの
+  sudo のパスワードである SUDO_PASSWORD だけを読み取ります。
 TEXT
 }
 
@@ -243,6 +256,8 @@ messages_ja() {
     [unknown_option]='不明なオプション: {1}'
     [no_terminal]='端末がありません。既定値で進めるには --yes を使ってください。'
     [not_root]='root ではなく一般ユーザーで実行してください。'
+    [password_public]='sudo のパスワードを含む {1} をほかのユーザーが読み取れます。chmod 600 を実行してください。'
+    [password_wrong]='{1} の SUDO_PASSWORD が sudo のパスワードと一致しません。'
     [yes_or_no]='{1}: yes か no で答えてください。'
 
     [check]='インストール済みの項目を確認'
@@ -295,6 +310,7 @@ messages_ja() {
     [left]='まだ残っている項目: {1}'
     [finished]='すべて削除しました'
     [backup_note]='ワールドのバックアップは残してあります: {1}'
+    [settings_note]='キーとパスワードを含む設定ファイルは残してあります。不要になったら削除してください: {1}'
     [node2_left]='今回はノード 2 を削除していません。まだ残っている場合は、そのディストリビューションでこのスクリプトを実行してください。'
     [wsl_note]='残りのネットワーク設定も消すには、PowerShell で wsl.exe --shutdown を実行してください。開いている WSL のウィンドウはすべて閉じます。'
   )
@@ -314,6 +330,19 @@ show() { printf '    %s\n' "$*"; }
 note() { show "$(msg "$@")"; }
 stop() { printf '\n%s: %s\n' "${MESSAGES[error]}" "$1" >&2; exit 1; }
 die() { stop "$(msg "$@")"; }
+# Without a terminal sudo cannot ask. A small program gives it the password, which so appears in no variable, command or output.
+use_password() {  # file-with-SUDO_PASSWORD program-to-write
+  grep -qs '^SUDO_PASSWORD=.' "$1" || return 0
+  case $(stat -c %a "$1") in 400 | 600) ;; *) die password_public "$1" ;; esac
+  {
+    printf '#!/bin/bash\ncase $(cat "/proc/$PPID/comm") in sudo | sudo-rs) ;; *) exit 1 ;; esac\n'
+    printf 'sed -n "s/^SUDO_PASSWORD=//p" %q | tail -n 1 | tr -d "\\r"\n' "$1"
+  } > "$2"
+  chmod 700 "$2"
+  export SUDO_ASKPASS=$2
+  sudo() { command sudo -A "$@"; }
+  sudo -v || die password_wrong "$1"
+}
 # The kubectl of K3s with its own settings always means the cluster of this computer.
 # Uninstalling K3s deletes /run/k3s, so no cache is left in /root.
 k() { sudo k3s kubectl --cache-dir=/run/k3s/kubectl --request-timeout=20s "$@"; }
@@ -607,6 +636,7 @@ leave() {
   set +e
   if [ -n "$PART" ]; then rm -f "$PART"; fi
   if [ "$STOPPED" = yes ]; then resume_games; fi
+  if [ -n "$ASKPASS" ]; then rm -f "$ASKPASS"; fi
   exit "$status"
 }
 
@@ -757,6 +787,8 @@ main() {
   if [ "$ASSUME_YES" = no ] && ! { : </dev/tty; } 2>/dev/null; then die no_terminal; fi
 
   say check
+  ASKPASS=$(mktemp)
+  use_password "$ROOT/.env" "$ASKPASS"
   sudo -v
   inspect_cluster
   inspect_files
@@ -786,6 +818,7 @@ main() {
   remove_task "${WSL_DISTRO_NAME:-}"
 
   if [ -d "$ROOT/backup" ]; then note backup_note "$ROOT/backup"; fi
+  if [ -e "$ROOT/.env" ]; then note settings_note "$ROOT/.env"; fi
   left=$(leftovers | xargs)
   [ -z "$left" ] || die left "$left"
   say finished
