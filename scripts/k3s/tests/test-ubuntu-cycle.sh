@@ -67,7 +67,13 @@ install() (  # changes for this run
   eval "${1:-}"
   main --yes --no-start
 )
-install
+# Another storage has to be there first. The run stops after K3s is up, and the same command goes on.
+set +e; install 'STORAGE_CLASS=second' 2>&1 | tee "$tmp/log"; status=${PIPESTATUS[0]}; set -e
+[ "$status" != 0 ] && grep -q 'has no storage class second' "$tmp/log" || fail 'a missing storage class does not stop the installation'
+[ -z "$(k get namespaces -o name | grep astro)" ] || fail 'something was deployed without the storage'
+k get storageclass local-path -o json | jq '{apiVersion, kind, provisioner, reclaimPolicy, volumeBindingMode, metadata: {name: "second"}}' | k apply -f -
+install 'STORAGE_CLASS=second'
+[ "$(k -n astro-servers get pvc,statefulset -o jsonpath='{.items[*].spec.storageClassName} {.items[*].spec.volumeClaimTemplates[0].spec.storageClassName}')" = 'second second second second' ] || fail 'the worlds are in another storage'
 [ -d "$HOME/.astroneer/pki" ] && [ -x /usr/local/bin/astroctl ] && grep -q 'astro.cycle.test' /etc/hosts || fail 'the installation is incomplete'
 [ "$(k -n astro-servers get pvc -o name | wc -l)" = 2 ] || fail 'the worlds are missing'
 [ "$(ls "$HOME/.astroneer/storage" | sed 's/.*_saved-//' | sort | xargs)" = 'base-0 moon-0' ] || fail 'the worlds are not in ~/.astroneer/storage'
