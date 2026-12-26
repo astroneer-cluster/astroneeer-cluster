@@ -189,7 +189,7 @@ astroctl 0.11.0 이상에는 [노드와 저장소](cluster.md)를 정하는 `STO
 | 1 | 환경 점검, 필요한 Ubuntu 패키지와 Node.js 24 설치 | |
 | 2 | Playit 터널 조회, 요약 표시와 확인 | |
 | 3 | K3s v1.35.5 설치 | `~/.kube/config`, `~/.astroneer/storage` |
-| 4 | astroctl 0.11.0 설치 | `/usr/local/bin/astroctl`, `/etc/hosts`의 관리 API 호스트 이름. WSL에서는 `/etc/wsl.conf`의 `generateHosts=false`도 추가 |
+| 4 | astroctl 0.11.1 설치 | `/usr/local/bin/astroctl`, `/etc/hosts`의 관리 API 호스트 이름. WSL에서는 `/etc/wsl.conf`의 `generateHosts=false`도 추가 |
 | 5 | 배포 파일, 인증서, 토큰 생성 | `~/.astroneer/site`, `~/.astroneer/pki` |
 | 6 | 노드가 2대면 노드 2 연결 | 브리지 `astro-br0`, 네임스페이스 `astro-node2` |
 | 7 | 서비스와 Playit 에이전트 배포, 관리 API 로그인, 코딩 어시스턴트용 파일 준비 | 네임스페이스 `astro-router`, `astro-servers` |
@@ -237,7 +237,7 @@ astroctl 0.11.0 이상에는 [노드와 저장소](cluster.md)를 정하는 `STO
 
 `~/astro-setup`, `~/astro-pki`, `~/astro-site`, `~/astro-backup`은 이전 스크립트가 만든 폴더입니다. 다시 실행하면 `~/.astroneer`로 옮기니 직접 옮기거나 지우지 마세요. 옮긴 뒤에는 전에 받아 둔 스크립트를 쓰지 마세요.
 
-특정 버전을 쓰려면 주소의 `latest/download`를 `download/astroctl-v0.11.0`처럼 바꿉니다.
+특정 버전을 쓰려면 주소의 `latest/download`를 `download/astroctl-v0.11.1`처럼 바꿉니다.
 
 ## 4. 게임 접속
 
