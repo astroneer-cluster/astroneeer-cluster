@@ -25,7 +25,7 @@ The Ubuntu installer, astroctl and the Compose installer share one folder for th
 | `backups/<id>/` and `tests/` | Protected per-server recovery copies and separate disposable test projects. |
 | `setup/`, `site/`, `pki/` | Working files, deployment files, and certificates with management tokens of the [Ubuntu installer](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md#where-the-files-are). |
 | `storage/`, `backup/` | Worlds of an installation by the Ubuntu installer, and archives written by `astroctl backup` and the uninstaller. |
-| `cluster/` | [Staged K3s deployment files](../scripts/k3s/README.md#initialize-the-installation-home). Kubernetes stores worlds on dedicated PVCs. |
+| `cluster/` | [Staged K3s deployment files](../scripts/k3s/README.md#initialize-the-installation-home) of `astroctl cluster install`. Kubernetes stores worlds on dedicated PVCs. The Ubuntu installer uses `site/cluster/` instead. The Ubuntu uninstaller never deletes this folder, because it can hold files and older worlds of the operator. It names the folder below its plan. |
 
 From the orchestrator checkout, `python3 servers/install.py <server-id> --install-dir PATH` creates a fresh project from an existing build. It leaves existing projects, Docker state and registry entries under operator control. Use the [server ID rules](#request-and-durable-state). Build or provide the checker image before starting both services. Pass `--project-name <id>` to Compose so an inherited `COMPOSE_PROJECT_NAME` cannot override the project identity.
 

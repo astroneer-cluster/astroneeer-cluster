@@ -267,7 +267,8 @@ To uninstall with the defaults and without questions, use `| bash -s -- --yes`. 
 | `astroctl` | Ubuntu packages such as `curl` and `openssl`, and `ufw` rules you added |
 | The automatic start in Windows, node 2 and the bridge (WSL) | The agent and tunnels in your Playit account |
 
-- Everything inside `setup`, `pki`, `site`, `cluster` and `storage` is deleted, also files that you put there.
+- Everything inside `setup`, `pki`, `site` and `storage` is deleted, also files that you put there.
+- Up to version 0.10.0, the script also deletes `~/.astroneer/cluster`. This installer does not create that folder. It comes from `astroctl cluster install` or from you and may hold older worlds, so move it elsewhere first. Later versions keep it.
 - If K3s runs programs that this installer did not create, the script stops and changes nothing. It can check this only while K3s runs. If K3s is stopped, run `sudo systemctl start k3s` first.
 - If you already ran `k3s-uninstall.sh` or the removal was interrupted, run the script again. It cleans up what is left.
 - You cannot remove a single game server or only node 2. WSL distributions share one network, so removing node 2 alone also breaks the Pod network of node 1.
