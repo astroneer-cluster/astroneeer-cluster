@@ -1,0 +1,274 @@
+# Installation
+
+English · [한국어](../ko/install.md) · [日本語](../ja/install.md)
+
+One command on Ubuntu installs K3s, astroctl, Playit and your ASTRONEER servers. Prepare [step 1](#1-prepare-ubuntu) and [step 2](#2-set-up-playit) first, then run the command in [step 3](#3-install). The installer asks for the Playit key, the server names and everything else it needs.
+
+## Supported environments
+
+| Environment | One node | Two nodes |
+| --- | --- | --- |
+| Ubuntu 24.04 in WSL 2 on Windows 11 | Supported | Supported. Two distributions on the same PC |
+| Ubuntu 26.04 in WSL 2 on Windows 11 | Supported | Not tested |
+| Ubuntu 24.04 without WSL | Supported | Not supported |
+| Ubuntu 26.04 without WSL | Not tested | Not supported |
+
+- You need an x86_64 CPU and systemd. arm64 is not supported.
+- Run the installer as a regular user who can use `sudo`.
+- TCP ports 80, 443, 6443 and 10250 must be free.
+
+As of 2026-12-26 with astroctl 0.10.0, some things are not tested yet.
+
+- For Ubuntu 24.04 without WSL, only installation and removal are tested, automatically and in a virtual machine. A real computer and joining the game are not tested.
+- Two nodes were tested with service images v0.1.0. The step in which the installer connects node 2 is not tested.
+- The new game image was tested by one player for about 3 minutes, on one node in WSL 2. Several players at once and long sessions are not tested.
+
+### Warnings before the installation
+
+The installer shows a warning and continues in these cases.
+
+- Heat slowed the CPU down for more than 1% of the uptime. Check the cooling and the fan control. On mini PCs and Apple T2 devices, check that the fans speed up when the temperature rises.
+- Swap is in use.
+- Docker containers are running.
+
+A warning can be missing if the installer may not read the sensors or Docker.
+
+## 1. Prepare Ubuntu
+
+### WSL
+
+Install a distribution in PowerShell. With one node you can also use `Ubuntu-26.04`.
+
+```powershell
+wsl.exe --install Ubuntu-24.04 --name Astroneer-1
+```
+
+Install a second distribution only if you want two nodes.
+
+```powershell
+wsl.exe --install Ubuntu-24.04 --name Astroneer-2
+```
+
+Both distributions use the name of the PC as their host name. Give each one a different name in its `/etc/wsl.conf`, run `wsl.exe --terminate <distribution>` in PowerShell and open it again.
+
+```ini
+[boot]
+systemd=true
+
+[network]
+hostname=astroneer-1
+```
+
+### Ubuntu without WSL
+
+If `ufw` is on, allow the internal traffic of K3s. Players join through Playit, so your router needs no port forwarding.
+
+```sh
+sudo ufw allow from 10.42.0.0/16
+sudo ufw allow from 10.43.0.0/16
+```
+
+## 2. Set up Playit
+
+[Playit](https://playit.gg) is a tunnel service. It lets players reach your server without any change to your router.
+
+1. Sign up for Playit and create an agent to get its **key**. The key has 64 hexadecimal digits.
+2. Create UDP tunnels on the [tunnel page](https://playit.gg/account/tunnels). Every server needs its own UDP port. You can put several ports into one tunnel or create several tunnels.
+
+| Field | One tunnel for N servers | Several tunnels |
+| --- | --- | --- |
+| Port type, Port count | UDP, the **number of servers** | UDP, in total at least the number of servers |
+| Local IP | `10.43.0.203` | `10.43.0.203` for all of them |
+| Local port | The **first number** of the public ports | The **same number** as the public port of each tunnel |
+| PROXY protocol | Off | Off |
+| Firewall | Public IP addresses of the players and of this computer | Public IP addresses of the players and of this computer |
+
+- The public port numbers of your tunnels must all be different.
+- Your Playit account decides how many ports you can create.
+- A tunnel with a port count of 2 or more is not tested with a real tunnel yet.
+- Run each agent key in one place only. Two nodes need two agents.
+
+The installer looks up the public addresses and ports with the key. A server keeps its port when you run the installer again. With several tunnels, the installer assigns the servers to them in turn. With two nodes, odd servers prefer the tunnels of the first agent and even servers those of the second.
+
+## 3. Install
+
+Run this in the Ubuntu terminal. With two nodes, run it **on node 1 only**. The installer sets up node 2 from there.
+
+```sh
+curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh | bash
+```
+
+The installer follows the language of Ubuntu and uses English for other languages. To choose one, write `| ASTROCTL_LANG=en bash` with `en`, `ko` or `ja`. Run it with `bash` as a regular user, not with `sudo bash`. It asks for the `sudo` password when it needs it.
+
+To read the script first, download it.
+
+```sh
+curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh
+less ubuntu-setup.sh
+bash ubuntu-setup.sh
+```
+
+| Question | Answer |
+| --- | --- |
+| Key of the first Playit agent | The key from step 2. It is not shown on the screen. |
+| WSL distribution to use as node 2 | A name from `wsl.exe --list`. Press Enter for one node. |
+| Key of the second Playit agent | Only asked with two nodes |
+| Host name of the management API | Press Enter to keep the suggestion. |
+| How many game servers do you want to install? | A whole number from 1. See [how many servers are possible](#how-many-servers-are-possible). |
+| Management ID of server | Asked for every server. Commands such as `astroctl start <ID>` and the storage of the world use it. **You cannot change it later.** |
+| Server name shown in the game, password to join, Steam display name of the owner, maximum number of players | Asked for every server. Use only letters without accents, digits and ASCII symbols. |
+| Start automatically when you sign in to Windows? | Only asked in WSL. `yes` is recommended. |
+
+- A management ID starts with a lowercase letter and has up to 15 lowercase letters, digits and hyphens. Two hyphens in a row and a hyphen at the end are not allowed. `servers` and `game` are reserved. The suggestions are `factory`, `second`, `server-3`, `server-4` and so on.
+- If you enter an owner, that person becomes the owner of the server when they join for the first time.
+- After a wrong number, ID, name or password, the installer says why and asks again. After a wrong Playit key, host name or second node, it stops. Then run it again.
+- For the automatic start, type the whole word `yes`. Any other answer means no.
+
+WSL stops a distribution when no window is open, and your servers stop with it. If you answer `yes` to the automatic start, the installer adds a Windows scheduled task that keeps the distribution running. See [Keep WSL running](operate.md#keep-wsl-running).
+
+### Install without questions
+
+Write the answers into a file and the installer does not ask. The file contains keys and passwords, so make it readable only for you and keep it out of Git. The settings of each server have a number, such as `SERVER_1_` and `SERVER_2_`.
+
+Create the file and open it. Do not type keys or passwords into a command, because the shell keeps its history.
+
+```sh
+(umask 077; touch ~/astro.env) && nano ~/astro.env
+```
+
+Enter these lines with your values. Save with `Ctrl+O` and `Enter`, then close the editor with `Ctrl+X`.
+
+```ini
+PLAYIT_KEY_1=<first key>
+SERVER_COUNT=2
+SERVER_1_ID=factory
+SERVER_1_NAME=My Factory
+SERVER_1_PASSWORD=<password to join>
+SERVER_2_ID=moon
+SERVER_2_NAME=My Moon
+SERVER_2_PASSWORD=<password to join>
+AUTOSTART=yes
+```
+
+Run the installer. The last command deletes the file after a successful installation.
+
+```sh
+curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh &&
+  bash ubuntu-setup.sh --config ~/astro.env --yes &&
+  rm ~/astro.env
+```
+
+For two nodes, add `PLAYIT_KEY_2=<second key>` and `NODE2_DISTRO=Astroneer-2`. If the installation fails, fix the cause and run the last commands again.
+
+| Option | Effect |
+| --- | --- |
+| `--config FILE` | Read the answers from a file. The installer asks for missing ones. |
+| `--yes` | Skip the confirmation and use defaults for missing answers. The default for the server password is **no password**. |
+| `--no-start` | Set everything up but do not start the games. |
+| `--help` | Show all settings. |
+
+With `curl` and a pipe, write the options after `bash -s --`.
+
+### How many servers are possible
+
+| Part | Limit |
+| --- | --- |
+| Installer | 128 servers. The router does not support more. The installer stops before it changes anything. |
+| Playit | One UDP port for each server |
+| Memory, CPU and disk of the PC | The installer does not check them. All games run on node 1, also with two nodes. |
+
+The games start one after the other, so many servers take a long time. A setup with 100 servers was tested up to the deployment. 100 running games were not tested.
+
+### What the installer does
+
+| Step | What happens | Result |
+| --- | --- | --- |
+| 1 | Check the computer, install the needed Ubuntu packages and Node.js 24 | |
+| 2 | Look up the Playit tunnels, show a summary and ask for confirmation | |
+| 3 | Install K3s v1.35.5 | `~/.kube/config`, `~/.astroneer/storage` |
+| 4 | Install astroctl 0.10.0 | `/usr/local/bin/astroctl` |
+| 5 | Create deployment files, certificates and tokens | `~/.astroneer/site`, `~/.astroneer/pki` |
+| 6 | Connect node 2 if you use two nodes | Bridge `astro-br0`, namespace `astro-node2` |
+| 7 | Deploy the services and the Playit agent, sign in to the management API, prepare the files for coding agents | Namespaces `astro-router` and `astro-servers` |
+| 8 | Write the game settings and start the games | PVC `saved-<ID>-0` |
+| 9 | Add the automatic start to Windows if you answered `yes` in WSL | Task `Astroneer WSL <distribution>` |
+| 10 | Check for UDP replies at the public address | |
+
+If a step fails, fix the cause and run the same command again. It skips the steps that are done.
+
+### Where the files are
+
+All files for installation and operation are in `~/.astroneer`.
+
+| Folder | Contents |
+| --- | --- |
+| `storage` | The worlds. Every server has a folder `pvc-<UID>_astro-servers_saved-<ID>-0`. Its `world` folder has the saved games and the settings. |
+| `backup` | Backups of the worlds |
+| `pki` | Certificates and management tokens. Back them up separately and do not share them. |
+| `site`, `setup` | Deployment files and working files of the installer |
+
+Do not move or change files in `storage` while a server runs. Worlds from installers up to 0.6.0 can be in `/var/lib/rancher/k3s/storage`.
+
+### Run it again and update
+
+Run the same command again to add a server or to update to a new version. Existing worlds, certificates and ports do not change. The certificates are valid for 397 days, and the installer does not renew them. Players can lose the connection for a moment when the relay or the Playit agent restarts, so do this while nobody is online.
+
+To update the servers too, follow these steps.
+
+1. Back up the world with `astroctl backup <ID> --context <context>`. The context is `astro-wsl` in WSL and `astroneer` on Ubuntu without WSL.
+2. When everybody has left, stop the server with `astroctl stop <ID> --wait`.
+3. Run the installation command again. It applies the new deployment settings to stopped servers and starts them. Add `--no-start` to leave them stopped.
+
+A running server keeps its current settings. The installer does not change the game image. See [Change the game image](operate.md#change-the-game-image).
+
+| Question on another run | Answer |
+| --- | --- |
+| Playit key | The key you used before. The installer does not read it from the cluster. Two nodes need the second key too. |
+| Host name of the management API | The name you used before. `grep '"url"' ~/.astroneer/auth.json` shows it. |
+| Number of servers and management IDs | The installer suggests your last answers. Enter a larger number to add servers. |
+| Name, password, owner and number of players of a server that has a world | Press Enter. The current settings stay. To change them, see [Server settings](settings.md). |
+
+Earlier installers created `~/astro-setup`, `~/astro-pki`, `~/astro-site` and `~/astro-backup`. Another run moves them to `~/.astroneer`, so do not move or delete them yourself. Do not use an older copy of the script after that.
+
+To use a specific version, replace `latest/download` in the address with, for example, `download/astroctl-v0.10.0`.
+
+## 4. Join the game
+
+At the end, the installer shows the address of each server and the number of replies from outside. In Steam, open **View → Game Servers → Favorites**, add `address:port` and join. The server and your game must have the same version.
+
+If it shows `no reply from outside`, see [Troubleshooting](troubleshooting.md#no-reply-from-outside). [Operation](operate.md) explains how to manage the server from here.
+
+## Uninstall
+
+Run this on the computer with the installation, as a regular user who can use `sudo`.
+
+```sh
+curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-uninstall.sh | bash
+```
+
+The script asks all its questions first. Then it lists what it will delete and starts only after you confirm.
+
+| Question | Default | Meaning |
+| --- | --- | --- |
+| Back up the worlds first? | `yes` | Stops the running games so that they save, writes a backup to `~/.astroneer/backup` and compares it with the original. If this fails, the script deletes nothing and starts the games again. |
+| Name of the WSL distribution of node 2 | Leave it alone | Only asked with two nodes. If you leave it empty, only node 1 is removed. You can remove node 2 later with the same command in that distribution. |
+| Also remove Node.js? | `no` | Only asked if Node.js is in `/usr/local`. Other programs may use it. |
+
+> If you answer `no` to the backup, your worlds are gone and cannot be restored.
+
+To uninstall with the defaults and without questions, use `| bash -s -- --yes`. You can also answer with the environment variables `BACKUP`, `REMOVE_NODE` and `NODE2_DISTRO`.
+
+| Removed | Kept |
+| --- | --- |
+| K3s, the game servers, the Playit agent and the worlds | Backups in `~/.astroneer/backup` |
+| The other installed files in `~/.astroneer`, with certificates, tokens and agent files | Your own files directly in `~/.astroneer` and agent files that you changed. This includes `.env` with a sudo password, so delete it yourself. |
+| This cluster in your kubeconfig and the `KUBECONFIG` setting for bash, zsh and fish | Other clusters in your kubeconfig and `.bak` files. With other clusters, the `KUBECONFIG` setting stays too. |
+| The host name of the management API in `/etc/hosts` | `generateHosts=false` in `/etc/wsl.conf` |
+| `astroctl` | Ubuntu packages such as `curl` and `openssl`, and `ufw` rules you added |
+| The automatic start in Windows, node 2 and the bridge (WSL) | The agent and tunnels in your Playit account |
+
+- Everything inside `setup`, `pki`, `site`, `cluster` and `storage` is deleted, also files that you put there.
+- If K3s runs programs that this installer did not create, the script stops and changes nothing. It can check this only while K3s runs. If K3s is stopped, run `sudo systemctl start k3s` first.
+- If you already ran `k3s-uninstall.sh` or the removal was interrupted, run the script again. It cleans up what is left.
+- You cannot remove a single game server or only node 2. WSL distributions share one network, so removing node 2 alone also breaks the Pod network of node 1.
+- To bring a world back from `worlds-*.tar.gz` after a new installation, see [Back up and restore a world](operate.md#back-up-and-restore-a-world). If the server has a different management ID now, add `--from <old ID>`.

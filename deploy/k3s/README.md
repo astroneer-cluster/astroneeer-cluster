@@ -1,8 +1,12 @@
-# K3s Deployment Configuration
+# K3s deployment templates
 
-Start with the [Korean astroctl operator guide](../../docs/astroctl.ko.md) to inspect an existing K3s context, select an overlay and trace network paths. `astroctl cluster explain` works offline. `astroctl cluster namespaces --context "$TEST_CONTEXT"` and `astroctl cluster ports --context "$TEST_CONTEXT"` query the selected cluster with Kubernetes credentials. The base overlays below supply no management gateway.
+For a normal installation, use the [Ubuntu installer](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md). It fills in these templates for you. Use them directly for tests, for your own K3s cluster or for a site with a different structure.
 
-Keep common resources in `base/` and single-node or multi-node differences in the corresponding `overlays/` directory. The overlays render separate namespaces, identities, and two registered game StatefulSets, `factory` and `second`. Both start at zero replicas. The game image is pinned to the digest from the dedicated server guide. Replace the `astro-checker:local` image reference with the approved checker image for the target cluster.
+The [astroctl manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/astroctl.md) explains how to inspect an existing cluster. `astroctl cluster explain` works offline. `astroctl cluster namespaces --context "$TEST_CONTEXT"` and `astroctl cluster ports --context "$TEST_CONTEXT"` query the selected cluster with Kubernetes credentials. The base overlays below supply no management gateway.
+
+Keep common resources in `base/` and single-node or multi-node differences in the corresponding `overlays/` directory. The overlays render separate namespaces, identities, and two registered game StatefulSets, `factory` and `second`. Both start at zero replicas. The templates pin the earlier game image `ghcr.io/birdhimself/astroneer-server`. After the deployment, [`astroctl cluster upgrade`](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/operate.md#change-the-game-image) replaces it with ours on each stopped server. Replace the service images `astro-api:local`, `astro-router:local` and `astro-checker:local` with the released images by digest. The [API](https://github.com/astroneer-cluster/astro-api/releases), [router](https://github.com/astroneer-cluster/astro-router/releases) and [checker](https://github.com/astroneer-cluster/astro-checker/releases) release notes list the digests.
+
+`astroctl cluster install --ingress playit --public-ip IP --public-port PORT --origin-ip IP` writes a `site` overlay for one Playit tunnel. The [static Playit site](../../docs/guides/static-playit-site.md) guide explains it.
 
 ```sh
 kubectl kustomize deploy/k3s/overlays/single-node
@@ -15,17 +19,17 @@ Customize the registrations before applying to a shared cluster. Keep each State
 
 The cluster must support `admissionregistration.k8s.io/v1` validating admission policies and enforce NetworkPolicy. The controller's Role allows only registered workload reads and scale writes. The admission policy limits its scale requests to zero or one replica. Game Pods disable Kubernetes API token mounting. [StatefulSet retention](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#persistentvolumeclaim-retention) · [NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/) · [K3s local storage](https://docs.k3s.io/add-ons/storage)
 
-The [opt-in single-node Playit provisioning profile](../../docs/provisioning.md#prepare-an-isolated-profile) installs the `AstroneerServer` CRD, precreates the endpoint reservation ConfigMap, and binds the `astro-api` ServiceAccount to a Role in `astro-servers`. The overlays configure approved images, admission policy, storage, and preallocated ingress IPs mapped to relay listeners. `astro-api` creates the per-server resources at runtime. [Dynamic server provisioning](../../docs/SPEC.md#dynamic-server-provisioning)
+The [opt-in single-node Playit provisioning profile](../../docs/guides/provisioning.md#prepare-an-isolated-profile) adds the Role for the `astro-api` ServiceAccount, the admission webhook and the approved template. Install the CRD from `deploy/k3s/registry` and the endpoint reservations with `astroctl cluster reservations` first. The overlays configure approved images, admission policy, storage, and preallocated ingress IPs mapped to relay listeners. `astro-api` creates the per-server resources at runtime. [Dynamic server provisioning](../../docs/SPEC.md#dynamic-server-provisioning)
 
 Use the [static UDP relay overlays](base/relay/README.md) for private two-world forwarding checks and site-specific load balancer configuration.
 
 ## Graceful game termination
 
-The [game hook](base/stop-game.ts) runs with a digest-pinned Deno binary staged by an unprivileged init container and uses a Linux process file descriptor to send SIGINT only to the foreground launcher child of PID 1. Verify that the target kernel and runtime support `pidfd_open`, `pidfd_send_signal` and `/proc/1/task/1/children`. The immutable hook needs Deno’s --allow-all to inspect /proc and call libc. Its offline invocation uses only the local script and adds no Linux capabilities, host namespace or service account token. Require glibc 2.36 or later in the selected game and fixture images. Keep container PID namespaces separate. Recheck the direct child command and PID 1 signal handling whenever changing the image. With no matching child, including the mock game, the hook returns without sending any signal.
+The [game hook](base/stop-game.ts) runs with a digest-pinned Deno binary staged by an unprivileged init container and uses a Linux process file descriptor to send SIGINT only to the foreground launcher child of PID 1. Verify that the target kernel and runtime support `pidfd_open`, `pidfd_send_signal` and `/proc/1/task/1/children`. Our game image runs its launcher as PID 1 and handles SIGTERM itself, so the hook finds no Python launcher there and sends nothing. The immutable hook needs Deno’s --allow-all to inspect /proc and call libc. Its offline invocation uses only the local script and adds no Linux capabilities, host namespace or service account token. Require glibc 2.36 or later in the selected game and fixture images. Keep container PID namespaces separate. Recheck the direct child command and PID 1 signal handling whenever changing the image. With no matching child, including the mock game, the hook returns without sending any signal.
 
 The hook returns immediately after signaling. The pinned Bash process continues waiting for the launcher when kubelet requests termination. Waiting inside the hook can leave its process running when the PID namespace exits. [Kubernetes hook ordering](https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/) · [Linux PID namespaces](https://man7.org/linux/man-pages/man7/pid_namespaces.7.html)
 
-For a static update, stage the immutable ConfigMap first. Do not apply the complete overlay to a live pair. It includes both StatefulSets at zero replicas and changes both Pod templates. Quiesce one world, save it independently and verify that save before stopping it. The original Pod lacks the new hook. Update only that stopped world's Pod template, restore its desired state and verify the save and peer before repeating for the other world. Retain the previous ConfigMap until no Pod template or rollback depends on it. Follow the [provisioning revision procedure](../../docs/provisioning.md#game-hook-revisions) for dynamic sites.
+For a static update, stage the immutable ConfigMap first. Do not apply the complete overlay to a live pair. It includes both StatefulSets at zero replicas and changes both Pod templates. Quiesce one world, save it independently and verify that save before stopping it. The original Pod lacks the new hook. Update only that stopped world's Pod template, restore its desired state and verify the save and peer before repeating for the other world. Retain the previous ConfigMap until no Pod template or rollback depends on it. Follow the [provisioning revision procedure](../../docs/guides/provisioning.md#game-hook-revisions) for dynamic sites.
 
 Sites staged by astroctl 0.2.0 or earlier copy the hook runtime without `cp -f`. After a node restart their game Pods stay in `Error` and the `stage-stop` log shows `cannot create regular file '/hook/deno': Permission denied`. Update the init command and replace the failed Pod. Its world claim is retained. The template change also replaces a running game Pod, so save and stop that world first.
 
@@ -41,14 +45,14 @@ During a test stop, watch the game logs, Pod container termination status and ev
 
 ## HTTPS management
 
-Select either `single-node-management` or `multi-node-management` to add the [initial management transport](../../docs/SPEC.md#initial-management-transport) to its corresponding storage overlay. Both run one API Pod and one control Pod. Multi-node leader election and storage failover require separate verification. To switch storage classes, follow the [world storage migration procedure](../../docs/kubernetes-multinode.md#world-storage). The existing StatefulSet claim template is immutable.
+Select either `single-node-management` or `multi-node-management` to add the [management transport](../../docs/SPEC.md#management-transport) to its corresponding storage overlay. Both run one API Pod and one control Pod. Multi-node leader election and storage failover require separate verification. To switch storage classes, follow the [world storage migration procedure](../../docs/design/kubernetes-multinode.md#world-storage). The existing StatefulSet claim template is immutable.
 
 ```sh
 kubectl kustomize deploy/k3s/overlays/single-node-management
 kubectl kustomize deploy/k3s/overlays/multi-node-management
 ```
 
-For first installation, choose approved API, router and checker images in place of the `:local` tags. Set the Ingress hostname in both the rule and TLS hosts list. The example uses the K3s Traefik controller in `kube-system`, the `websecure` entry point and `astro.example.test`. Verify the controller label matches the network policy. Only its Pods may reach the private API over TCP `8080`. The public ingress sends `/api` requests to this API. The control Service at `astro-router-control.astro-router.svc:8443` accepts API traffic only. [Traefik Ingress annotations](https://doc.traefik.io/traefik/reference/routing-configuration/kubernetes/ingress/)
+Set the Ingress hostname in both the rule and TLS hosts list. The example uses the K3s Traefik controller in `kube-system`, the `websecure` entry point and `astro.example.test`. Verify the controller label matches the network policy. Only its Pods may reach the private API over TCP `8080`. The public ingress sends `/api` requests to this API. The control Service at `astro-router-control.astro-router.svc:8443` accepts API traffic only. [Traefik Ingress annotations](https://doc.traefik.io/traefik/reference/routing-configuration/kubernetes/ingress/)
 
 The [API configuration](base/management/config.json) grants `operator` access to both servers and `viewer` access to `factory` only. The [router registry](base/management/registry.json) uses documentation addresses and on-demand policy. Keep server IDs aligned in both files and supply the site's reserved endpoints before enabling game traffic. Both services read their configuration at startup. Changing a generated ConfigMap rolls its Deployment. Roll the affected workloads after rotating credentials.
 
@@ -67,7 +71,7 @@ On the isolated cluster, wait for both Deployments and check the [public status 
 
 ### Verify operator access
 
-Deploy an API image supporting [caller discovery](../../docs/SPEC.md#authenticated-caller-discovery). The existing `/api` prefix already covers `GET /api/me`. Leave all checker and control Services private. Use the site's trusted ingress hostname, CA and a private local token file.
+Use astro-api v0.1.0 or later, which supports [caller discovery](../../docs/SPEC.md#authenticated-caller-discovery). The existing `/api` prefix already covers `GET /api/me`. Leave all checker and control Services private. Use the site's trusted ingress hostname, CA and a private local token file.
 
 ```sh
 astroctl auth login --url https://astro.example.test --token-file /secure/viewer --ca /secure/ingress-ca.crt

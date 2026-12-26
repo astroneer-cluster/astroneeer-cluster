@@ -94,7 +94,7 @@ export const en = {
     resource: 'Unexpected resource. Manage credentials and persistent volumes separately.',
     empty: 'The overlay is empty.',
     overlay: 'Invalid overlay name.',
-    provisioning: 'Provisioning requires the step-by-step approval in docs/provisioning.md.',
+    provisioning: 'Provisioning requires the step-by-step approval in docs/guides/provisioning.md.',
     existing: (namespace: string) =>
       `${namespace} already has resources. This command is for new installations only.`,
     image: 'An image pinned by digest is required.',

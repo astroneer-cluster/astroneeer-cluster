@@ -3,7 +3,7 @@
 # Runs inside Ubuntu, either installed directly or as a WSL 2 distribution.
 # Usage: bash ubuntu-setup.sh [--config FILE] [--yes] [--no-start] | --help
 #    or: curl -fsSL URL | bash -s -- [options]
-# Guide: https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/ubuntu-setup.ko.md
+# Guide: https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md
 set -euo pipefail
 
 # Choose the language with the rules of astroctl, which then answers in the same one.

@@ -94,7 +94,7 @@ export const ja: Messages = {
     resource: '想定外のリソースです。認証情報と永続ボリュームは別途管理してください。',
     empty: 'オーバーレイが空です。',
     overlay: 'オーバーレイ名が正しくありません。',
-    provisioning: 'プロビジョニングには docs/provisioning.md の段階的な承認手順が必要です。',
+    provisioning: 'プロビジョニングには docs/guides/provisioning.md の段階的な承認手順が必要です。',
     existing: (namespace) =>
       `${namespace} に既存のリソースがあります。このコマンドは新規インストール専用です。`,
     image: 'ダイジェストで固定したイメージが必要です。',

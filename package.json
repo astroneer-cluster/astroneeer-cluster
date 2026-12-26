@@ -13,7 +13,7 @@
     "cli/agent/astroneer-monitor.md",
     "cli/agent/astroneer-manage.md",
     "cli/agent/askpass.sh",
-    "cli/docs/guide.ko.md"
+    "manual"
   ],
   "engines": {
     "node": ">=22.14.0"

@@ -1,0 +1,178 @@
+# Operation
+
+English · [한국어](../ko/operate.md) · [日本語](../ja/operate.md)
+
+How to manage your servers after the [installation](install.md). Open a new terminal first. Replace `factory` in the examples with the management ID you chose.
+
+Some commands need the name of the cluster in `--context`. The installer creates these names.
+
+```sh
+ctx=astro-wsl      # astroneer on Ubuntu without WSL
+```
+
+## Basic commands
+
+```sh
+astroctl list                                     # your servers
+astroctl status factory                           # state
+astroctl players factory                          # who is online
+astroctl save factory --wait                      # save
+astroctl stop factory --wait                      # stop
+astroctl start factory --wait --timeout 1500      # start
+```
+
+- Check that nobody is online before you stop a server. It saves the world once more when it stops.
+- A start takes a few minutes because the game files are downloaded again.
+- `average_fps` is about 30 with players and about 3 without. A low value without players is not a fault.
+- `save` can end with `unknown · save_could_be_automatic` and exit code 1. There is a new save, but the server cannot tell it from an automatic one. Check that the `date` in `astroctl saves factory` is later than your command. This time is in UTC.
+
+To remove players, use the whitelist or switch worlds, see [astroctl commands](astroctl.md#game-commands).
+
+## Back up and restore a world
+
+```sh
+astroctl backup factory --context $ctx
+ls ~/.astroneer/backup
+astroctl restore factory --context $ctx --file ~/.astroneer/backup/<file name>            # show what would happen
+astroctl restore factory --context $ctx --file ~/.astroneer/backup/<file name> --apply    # restore
+```
+
+`backup` writes the world to one file such as `factory-20261225-150405.tar.gz`. The game keeps running and players can stay online. A running server saves first. If the save cannot be confirmed, no backup is written. Use `--no-save` to back up the last save as it is and `--file` to choose another place.
+
+> A backup contains the server password, so do not share it. Keep a copy on another computer in case this one fails.
+
+Without `--apply`, `restore` only shows the saves in the backup and the steps. With `--apply` it does the following.
+
+1. It stops here if somebody is online or if it cannot tell. If the game does not answer, stop it first with `astroctl stop factory --wait`.
+2. It stops a running server.
+3. It backs up the current world as `factory-before-restore-<date>-<time>.tar.gz`.
+4. It replaces the saved games with those of the backup. Settings such as the server name and password stay as they are.
+5. It starts the server again if it was running and checks that the restored save is active. A stopped server stays stopped.
+
+If it fails or you press Ctrl+C before the replacement, the world does not change. The error message says whether the world changed and what state the server is in. If you restored the wrong file, restore the one from step 3.
+
+You can also use a `worlds-*.tar.gz` file from the uninstaller. To take the world of another server, give the ID in the backup with `--from`.
+
+## Add an admin
+
+Make a Steam account an admin of the game with the URL of its profile or its 17-digit number. Display names are not accepted because several people can have the same one.
+
+```sh
+astroctl admin factory https://steamcommunity.com/profiles/<number> --context $ctx            # show the steps
+astroctl admin factory https://steamcommunity.com/profiles/<number> --context $ctx --apply    # add
+```
+
+The server stops and starts again, so nobody can join for a few minutes. The command refuses to run while somebody is online. When the new admin joins, check that the game menu shows **Server Admin**. If the command succeeded but the menu is missing, open an [issue](https://github.com/astroneer-cluster/astroneeer-cluster/issues).
+
+To take the rights away, add `--remove --apply`. If the whitelist is on, that person can then no longer join. Owners and banned players are not changed.
+
+## Change game settings
+
+The installer writes the game settings only for a new world. After that, change them in the **Server Admin** menu of the game or in the settings file. [Server settings](settings.md) explains how and lists the settings.
+
+## Change the game image
+
+New servers use the image `ghcr.io/astroneer-cluster/astroneer-game-server`. Servers from installers up to 0.9.0 keep the earlier image `ghcr.io/birdhimself/astroneer-server`. When you run the installer again, it shows the command to change it. Worlds and settings are outside the image and stay.
+
+**You need astroctl 0.10.0 or later.** Check with `astroctl --version`. Earlier versions change only the image and not the start command, so the game does not start.
+
+```sh
+astroctl players factory
+astroctl backup factory --context $ctx
+astroctl stop factory --wait
+astroctl cluster upgrade factory --context $ctx --image ghcr.io/astroneer-cluster/astroneer-game-server@sha256:6b148b5ba838d0c57c3ab7271c7a13bf2c32765582de23b67582b4abec56ed1e
+```
+
+The last command is a preview. Continue like this.
+
+1. Write down the image shown as `previous`. You need it to go back.
+2. Run the same command with `--apply`.
+3. Start the server with `astroctl start factory --wait --timeout 1500`.
+
+The game files are downloaded again, which can take more than 20 minutes on a slow connection. After 15 minutes you may see `startup_timeout`, but the download continues. Run the start command again when the game is up.
+
+To go back, stop the server and do the same with the earlier image in `--image`. Go back to the earlier image before you use an installer up to 0.9.0 again.
+
+## Find the cause of lag
+
+Run this on the computer that runs the game. It reads for about 10 seconds and changes nothing.
+
+```sh
+astroctl doctor --context $ctx --performance factory --profile-fps
+```
+
+| Item | Warns when |
+| --- | --- |
+| Server ticks | FPS below 25 with players, the busiest game thread at 80% or more, the CPU was limited, the game ran out of memory, or there are no resource requests |
+| Internal path | UDP errors increase in the game, the relay or the Playit agent |
+| External latency | Pings are lost, or take more than 20 ms to the gateway or more than 100 ms to 1.1.1.1 |
+| Host temperature | Heat slows the CPU down, or the temperature reaches 90% of its limit |
+
+- The default installation has no resource requests, so server ticks show `Warning` even without players. To find lag, look at `thread_percent`, `throttled` and `oom_kill`. You can set requests [below](#resource-requests-of-the-game).
+- `--tunnel <IPv4>` also measures the latency to the address of your Playit tunnel. Pings and game traffic can take different paths.
+- Without a sign-in, permission or sensor, an item shows `Partial data` or `Unavailable`.
+- The exit code is 1 only when nothing could be measured.
+
+`fps_history` in `astroctl --json status factory` has the lowest and average FPS of the last hour with players. `last_saved_at` needs a separate save log and is empty in the default installation.
+
+## Resource requests of the game
+
+If memory or CPU is short, requests give the game priority. Stop the server first. Use the image that the server has now for `--image`.
+
+```sh
+astroctl cluster upgrade factory --context $ctx --image <current image@sha256:...> --game-cpu 500m --game-memory 1Gi
+```
+
+Check the preview and add `--apply`. This does not add limits. If the request is larger than what the computer has left, the game does not start.
+
+## Change the Playit key
+
+In Playit, assign the tunnels to the agent of the new key first. If a public address changes, stop that server with `astroctl stop <ID> --wait`. Then delete the old key and run the installer again.
+
+```sh
+curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh &&
+  kubectl --context $ctx -n astro-router delete secret playit-agent &&
+  bash ubuntu-setup.sh &&
+  kubectl --context $ctx -n astro-router rollout restart deploy/playit-agent
+```
+
+For the key of node 2, use `playit-agent-2` in both `kubectl` commands. If the installer fails, the running agent keeps the old key only until it restarts. Do not restart WSL or the computer before the installer has succeeded.
+
+## Keep WSL running
+
+WSL stops a distribution when no window is open, and your servers stop with it. If you answered `yes` to the automatic start, a Windows scheduled task keeps the distribution running. If you answered `no`, run the installer again and answer `yes`.
+
+The task starts when you sign in to Windows. After `wsl.exe --shutdown`, start it yourself in PowerShell.
+
+```powershell
+Get-ScheduledTask -TaskName 'Astroneer WSL *' | Start-ScheduledTask
+```
+
+`wsl.exe --shutdown` stops every distribution. Check that nobody is online and back up your worlds first.
+
+## Manage servers with a coding agent
+
+Claude Code, Codex and Antigravity (`agy`) can monitor and manage your servers. The installer and `astroctl init` prepare files for them in `~/.astroneer`. Install the agent yourself on the computer with the servers. With WSL, install it inside Ubuntu, not in Windows.
+
+```sh
+cd ~/.astroneer
+claude        # or codex, agy
+```
+
+> Show me the state of the servers and who is online · Back up the world · Find out why nobody can join
+
+| File | Contents |
+| --- | --- |
+| `AGENTS.md`, `CLAUDE.md` | Rules for the agent. It has to ask before it stops a server or changes a world. |
+| `.agents/skills`, `.claude/skills` | The skills `astroneer-monitor`, which only reads, and `astroneer-manage`, which makes changes |
+| `.agents/askpass` | Passes the password to `sudo -A` |
+
+Read the command that the agent wants to run before you approve it. After an update of astroctl, run `astroctl init` again to update these files. Files that you changed stay. The paths for `agy` follow its documentation and are not tested yet.
+
+Managing servers normally needs no `sudo`. Save the password in `~/.astroneer/.env` only if the agent should also do work that needs `sudo`, such as restarting K3s. This command does not show the password or keep it in the shell history.
+
+```sh
+bash -c 'umask 077; IFS= read -rsp "sudo password: " p; echo; printf "\nSUDO_PASSWORD=%s\n" "$p" >> ~/.astroneer/.env; chmod 600 ~/.astroneer/.env'
+```
+
+> The password is stored as plain text and lets the agent run commands as administrator. Delete it with `rm ~/.astroneer/.env` when you no longer need it.

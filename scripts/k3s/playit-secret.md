@@ -1,6 +1,6 @@
 # Prepare the Playit agent Secret
 
-The Playit pilot reads `secret-key` from the Kubernetes Secret `astro-router/playit-agent`. Run the bootstrap after creating the `astro-router` namespace and before applying the agent overlay. Select the context explicitly.
+The static Playit site reads `secret-key` from the Kubernetes Secret `astro-router/playit-agent`. Run the bootstrap after creating the `astro-router` namespace and before applying the agent overlay. Select the context explicitly.
 
 ```sh
 astroctl playit setup --apply --context "$TEST_CONTEXT"
