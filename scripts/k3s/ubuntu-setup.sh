@@ -28,7 +28,10 @@ K3S_VERSION='v1.35.5+k3s1'
 ASTROCTL_VERSION='0.10.0'
 if grep -qi microsoft /proc/sys/kernel/osrelease; then WSL=yes CTX=astro-wsl; else WSL=no CTX=astroneer; fi
 # The home folder of astroctl also holds the files of this installer.
+# WORK keeps the answers for the next run and the log of the last deployment. RUN holds the working files of this run.
 WORK=$HOME/.astroneer/setup
+RUN=
+FINISHED=no
 PKI=$HOME/.astroneer/pki
 SITE_HOME=$HOME/.astroneer/site
 # K3s keeps the worlds of new servers here. A world that exists stays in its folder.
@@ -95,6 +98,7 @@ messages_en() {
   MESSAGES=(
     [error]='Error'
     [line_failed]='The command on line {1} failed. Fix the problem and run the same command again.'
+    [run_kept]='The working files of this run are in {1}. They stay there until you run the installer again.'
     [unknown_option]='Unknown option: {1}'
     [config_argument]='--config needs a file.'
     [config_missing]='The settings file does not exist: {1}'
@@ -258,6 +262,7 @@ messages_ko() {
   MESSAGES=(
     [error]='오류'
     [line_failed]='{1}번째 줄의 명령이 실패했습니다. 고친 뒤 같은 명령을 다시 실행하세요.'
+    [run_kept]='이번 실행의 작업 파일은 {1}에 있습니다. 설치 스크립트를 다시 실행할 때까지 남겨 둡니다.'
     [unknown_option]='알 수 없는 옵션: {1}'
     [config_argument]='--config에 파일이 필요합니다.'
     [config_missing]='설정 파일이 없습니다: {1}'
@@ -421,6 +426,7 @@ messages_ja() {
   MESSAGES=(
     [error]='エラー'
     [line_failed]='{1} 行目のコマンドが失敗しました。問題を解決してから、同じコマンドをもう一度実行してください。'
+    [run_kept]='今回の作業ファイルは {1} にあります。インストーラーをもう一度実行するまで残ります。'
     [unknown_option]='不明なオプション: {1}'
     [config_argument]='--config にはファイルが必要です。'
     [config_missing]='設定ファイルがありません: {1}'
@@ -895,11 +901,12 @@ install_node() {
   if ! node -e 'const [a, b] = process.versions.node.split("."); process.exit(a > 22 || (a == 22 && b >= 14) ? 0 : 1)' 2>/dev/null; then
     say install 'Node.js 24'
     base=https://nodejs.org/dist/latest-v24.x
-    curl -fsS "$base/SHASUMS256.txt" -o "$WORK/SHASUMS256.txt"
-    file=$(awk '/linux-x64\.tar\.xz$/{print $2}' "$WORK/SHASUMS256.txt")
-    curl -fsS "$base/$file" -o "$WORK/$file"
-    (cd "$WORK" && grep " $file\$" SHASUMS256.txt | sha256sum -c -)
-    sudo tar -xJf "$WORK/$file" -C /usr/local --strip-components=1 --no-same-owner
+    curl -fsS "$base/SHASUMS256.txt" -o "$RUN/SHASUMS256.txt"
+    file=$(awk '/linux-x64\.tar\.xz$/{print $2}' "$RUN/SHASUMS256.txt")
+    curl -fsS "$base/$file" -o "$RUN/$file"
+    (cd "$RUN" && grep " $file\$" SHASUMS256.txt | sha256sum -c -)
+    sudo tar -xJf "$RUN/$file" -C /usr/local --strip-components=1 --no-same-owner
+    rm "$RUN/SHASUMS256.txt" "$RUN/$file"
   fi
 }
 
@@ -981,8 +988,8 @@ install_k3s() {
   fi
   if ! command -v k3s >/dev/null; then
     say install "K3s $K3S_VERSION"
-    curl -fsSL https://get.k3s.io -o "$WORK/k3s-install.sh"
-    sudo env INSTALL_K3S_VERSION="$K3S_VERSION" sh "$WORK/k3s-install.sh" server
+    curl -fsSL https://get.k3s.io -o "$RUN/k3s-install.sh"
+    sudo env INSTALL_K3S_VERSION="$K3S_VERSION" sh "$RUN/k3s-install.sh" server
     restart=no
   # Ask K3s itself, because an earlier run may have stopped before the restart.
   elif [ "$restart" = yes ] || ! storage_set 2>/dev/null; then
@@ -1333,9 +1340,9 @@ stage_site() {
       - {op: replace, path: /spec/rules/0/host, value: $API_HOST}
 EOF
   fi
-  kubectl kustomize "$overlays/site-setup" > "$WORK/site.yaml"
-  if grep -qE 'image: .*:local' "$WORK/site.yaml"; then die image_left; fi
-  resources=$(place_servers "$WORK/site.yaml" "$WORK/site.json" "${servers[@]}")
+  kubectl kustomize "$overlays/site-setup" > "$RUN/site.yaml"
+  if grep -qE 'image: .*:local' "$RUN/site.yaml"; then die image_left; fi
+  resources=$(place_servers "$RUN/site.yaml" "$RUN/site.json" "${servers[@]}")
   note rendered "$resources"
 }
 
@@ -1604,24 +1611,24 @@ deploy() {
   # A running game keeps its replica count and Pod. A stopped one takes the new template.
   if [ -n "$RUNNING" ]; then note running_kept "${RUNNING% }"; fi
   # shellcheck disable=SC2086
-  keep_images "$WORK/site.json" $images > "$WORK/kept.json"
+  keep_images "$RUN/site.json" $images > "$RUN/kept.json"
   # shellcheck disable=SC2086
-  drop_objects "$WORK/kept.json" StatefulSet $RUNNING > "$WORK/apply.json"
+  drop_objects "$RUN/kept.json" StatefulSet $RUNNING > "$RUN/apply.json"
   # A Service address cannot change in place, so check everything else before replacing it.
   live=$(k -n astro-router get services -o jsonpath='{range .items[*]}{.metadata.name}={.spec.clusterIP} {end}')
   # shellcheck disable=SC2086
-  stale=$(stale_relays "$WORK/site.json" $live)
+  stale=$(stale_relays "$RUN/site.json" $live)
   if [ -n "$stale" ]; then
-    drop_objects "$WORK/apply.json" Service "${SERVERS[@]/%/-relay}" | k apply --dry-run=server -f - >/dev/null
+    drop_objects "$RUN/apply.json" Service "${SERVERS[@]/%/-relay}" | k apply --dry-run=server -f - >/dev/null
     # shellcheck disable=SC2086
     k -n astro-router delete service $stale
   fi
-  k apply --dry-run=server -f "$WORK/apply.json" >/dev/null
+  k apply --dry-run=server -f "$RUN/apply.json" >/dev/null
   # A game started during these checks would go back to 0 replicas.
   before=$RUNNING
   check_deployed
   [ "$RUNNING" = "$before" ] || die games_changed
-  k apply -f "$WORK/apply.json" > "$WORK/apply.log"
+  k apply -f "$RUN/apply.json" > "$WORK/apply.log"
   grep -v unchanged "$WORK/apply.log" || true
   for s in astro-api astro-router-control astro-router-relay playit-agent ${NODE2_NAME:+playit-agent-2}; do
     k -n astro-router rollout status "deploy/$s" --timeout=300s
@@ -1700,8 +1707,8 @@ configure_game() {  # id server-number
   k -n astro-servers create secret generic "$1-initial-settings" --dry-run=client -o yaml \
     --from-file=name=<(setting "$2" NAME) --from-file=password=<(setting "$2" PASSWORD) \
     --from-file=owner=<(setting "$2" OWNER) --from-file=players=<(setting "$2" MAX_PLAYERS) | k apply -f - >/dev/null
-  settings_script | sed 's/^/          /' > "$WORK/settings.js"
-  sed -e "s/@SERVER@/$1/g; s#@NODE_IMAGE@#$NODE_IMAGE#" -e "/@SCRIPT@/{r $WORK/settings.js" -e 'd}' <<'EOF' | k apply -f - >/dev/null
+  settings_script | sed 's/^/          /' > "$RUN/settings.js"
+  sed -e "s/@SERVER@/$1/g; s#@NODE_IMAGE@#$NODE_IMAGE#" -e "/@SCRIPT@/{r $RUN/settings.js" -e 'd}' <<'EOF' | k apply -f - >/dev/null
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -1828,6 +1835,20 @@ collect() {
   check_node2
 }
 
+# Runs at the end, also after a problem or a signal. The files of a failed run stay for the operator until the next one.
+leave() {
+  local failed=$WORK/failed
+  trap - ERR
+  set +e
+  if [ "$FINISHED" = yes ]; then rm -rf "$RUN" "$failed"
+  # A run that wrote nothing leaves nothing.
+  elif ! rmdir "$RUN" 2>/dev/null; then
+    rm -rf "$failed"
+    if ! mv "$RUN" "$failed"; then failed=$RUN; fi
+    note run_kept "$failed" >&2
+  fi
+}
+
 main() {
   local n
   while [ $# -gt 0 ]; do
@@ -1846,6 +1867,8 @@ main() {
   [ "$(id -u)" -ne 0 ] || die not_root
   move_old_folders
   (umask 077; mkdir -p "$WORK")
+  RUN=$(mktemp -d)
+  trap leave EXIT
   # A shell opened before the first installation does not have it, and the questions already look at the cluster.
   export KUBECONFIG=$HOME/.kube/config
   preflight
@@ -1881,6 +1904,7 @@ main() {
   if [ "$START" = yes ]; then start_games "${SERVERS[@]}"; fi
   autostart
   summary
+  FINISHED=yes
 }
 
 # Keep this last, so a download cut short runs nothing. Piped to bash, BASH_SOURCE is unset.

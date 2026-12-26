@@ -126,9 +126,61 @@ main_at 1000 >/dev/null
 [ "$(cat "$new_home/pki/operator.token" "$old_home/astro-pki/operator.token" | xargs)" = 'old other' ] && [ ! -e "$new_home/pki/astro-pki" ] ||
   fail 'the certificates in use were replaced'
 
+# A run writes its working files to a private folder of its own. They go when it succeeds and stay for the operator when it fails.
+setup=$tmp/user/.astroneer/setup
+run_as() (  # what the steps do
+  exec 2>&1
+  export HOME=$tmp/user TMPDIR=$tmp/runs
+  # shellcheck source=scripts/k3s/ubuntu-setup.sh
+  source "$script"
+  for step in preflight collect install_node find_tunnels ask_game check_values install_k3s check_deployed install_astroctl persist_host stage_site make_pki \
+    server_certificates create_secrets join_node2 deploy login write_agent_files configure_game start_games autostart summary; do eval "$step() { :; }"; done
+  id() { echo 1000; }
+  stage_site() { echo site > "$RUN/site.yaml"; [ "$(stat -c %a "$RUN")" = 700 ] || fail 'other users can read the working files'; }
+  SERVER_COUNT=0 NODE1_NAME=node-1 NODE2_NAME='' API_HOST=astro.example.test
+  eval "$1"
+  main --yes
+)
+# Not behind && or ||, where bash ignores set -e. The end of a command that fails is part of this test.
+try_run() { set +e; out=$(run_as "$1"); status=$?; set -e; }
+no_runs() { [ -z "$(ls -A "$tmp/runs")" ] || fail "$1 leaves files: $(find "$tmp/runs")"; }
+mkdir "$tmp/runs"; mkdir -p "$setup"
+echo mine | tee "$setup/notes" > "$setup/site.yaml"
+try_run ''
+[ "$status" = 0 ] || fail "a run without a problem fails: $out"
+no_runs 'a finished run'
+[ "$(ls "$setup" | paste -sd' ')" = 'notes servers.env site.yaml' ] && [ "$(cat "$setup/notes" "$setup/site.yaml" | xargs)" = 'mine mine' ] || fail "a run changes other files: $(ls "$setup")"
+for problem in 'deploy() { die games_changed; }' 'deploy() { false; }' 'deploy() { kill -TERM "$BASHPID"; sleep 1; }'; do
+  mkdir -p "$setup/failed"; echo old > "$setup/failed/old.json"
+  try_run "$problem"
+  [ "$status" != 0 ] || fail "a failed run is reported as finished: $problem"
+  no_runs "a failed run ($problem)"
+  [[ $out == *"in $setup/failed"* && $(ls "$setup/failed") = site.yaml && $(stat -c %a "$setup/failed") = 700 ]] || fail "the working files are missing after $problem: $out"
+done
+# A run that ends before it writes anything has nothing to show and leaves the files of the failed one.
+try_run 'confirm() { return 1; }'
+[ "$status" = 1 ] || fail 'a cancelled run is reported as finished'
+no_runs 'a cancelled run'
+[[ $out != *"$setup/failed"* && -e $setup/failed/site.yaml ]] || fail "wrong end of a cancelled run: $out"
+try_run ''
+[ "$status" = 0 ] && [ ! -e "$setup/failed" ] && [ -e "$setup/notes" ] || fail 'the files of the failed run stay after a finished one'
+
+# The downloads are not needed after the installation of Node.js.
+(
+  RUN=$tmp/runs
+  node() { return 1; }
+  sudo() { [ -s "${3:-}" ] || fail "wrong installation of Node.js: $*"; }
+  curl() {
+    local file=node-v24.0.0-linux-x64.tar.xz
+    case $2 in */SHASUMS256.txt) printf '%s  %s\n' "$(echo node | sha256sum | cut -d' ' -f1)" "$file" ;; *) echo node ;; esac > "$4"
+  }
+  install_node > /dev/null
+)
+no_runs 'the installation of Node.js'
+
 # Stage the site the way astroctl cluster install does.
-SITE_HOME=$tmp/home WORK=$tmp/work
-mkdir -p "$SITE_HOME/cluster" "$WORK"
+SITE_HOME=$tmp/home WORK=$tmp/work RUN=$tmp/run
+mkdir -p "$SITE_HOME/cluster" "$WORK" "$RUN"
 cp -r deploy "$SITE_HOME/cluster/deploy"
 overlays=$SITE_HOME/cluster/deploy/k3s/overlays
 staged=
@@ -167,8 +219,8 @@ render() {  # name servers...
   local name=$1; shift
   choose "$@"
   stage_site > "$tmp/$name.log"
-  if grep -qE 'image: .*:local|@[A-Z_0-9]+@' "$WORK/site.yaml"; then fail "$name has placeholders"; fi
-  cp "$WORK/site.json" "$tmp/$name.json"
+  if grep -qE 'image: .*:local|@[A-Z_0-9]+@' "$RUN/site.yaml"; then fail "$name has placeholders"; fi
+  cp "$RUN/site.json" "$tmp/$name.json"
 }
 check() { jq -e ".items | ($2)" "$tmp/$1.json" >/dev/null || fail "$1: $2"; }
 sets='[.[] | select(.kind == "StatefulSet")]'
@@ -209,7 +261,7 @@ check two "[${registry}[] | [.server_id, .policy, .endpoint, .listener_port, .ga
 # A failure of kubectl stops the run, because its list of objects may be incomplete.
 (
   kubectl() { command kubectl "$@"; return 1; }
-  rejects place_servers "$WORK/site.yaml" "$tmp/partial.json" "$one"
+  rejects place_servers "$RUN/site.yaml" "$tmp/partial.json" "$one"
 )
 
 # A rerun repeats the address the site was created with and still applies the new one.
@@ -548,10 +600,10 @@ rejects two 'pvc running' '["--public-ip","192.0.2.56","--public-port","8777"]'
 # Applying a running game again would scale it to 0, so only the stopped one is applied.
 (
   choose "$one" "$two"
-  WORK=$tmp/deploy NODE2_NAME=''
-  mkdir "$WORK"
+  WORK=$tmp/deploy RUN=$tmp/deploy/run NODE2_NAME=''
+  mkdir -p "$RUN"
   set_of() { printf '{"kind":"StatefulSet","metadata":{"name":"%s"},"spec":{"template":{"spec":{"containers":[{"name":"game","image":"new"}]}}}}' "$1"; }
-  printf '{"items":[%s,%s]}' "$(set_of factory)" "$(set_of second)" > "$WORK/site.json"
+  printf '{"items":[%s,%s]}' "$(set_of factory)" "$(set_of second)" > "$RUN/site.json"
   k() {
     case "$*" in
       *'get namespace'*) echo namespace/astro-servers ;;
@@ -572,6 +624,7 @@ rejects two 'pvc running' '["--public-ip","192.0.2.56","--public-port","8777"]'
   other=$old
   deploy > "$WORK/log"
   grep -q "upgrade second --context $CTX --image $GAME_IMAGE@$GAME_DIGEST --apply" "$WORK/log" || fail 'the image of a running game is not mentioned'
+  [ "$(ls "$WORK" | paste -sd' ')" = 'applied.json apply.log log run' ] || fail "other files are left next to the settings: $(ls "$WORK")"
 )
 
 # An unreachable API must not look like an empty cluster.

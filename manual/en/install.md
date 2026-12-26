@@ -205,7 +205,9 @@ All files for installation and operation are in `~/.astroneer`.
 | `storage` | The worlds. Every server has a folder `pvc-<UID>_astro-servers_saved-<ID>-0`. Its `world` folder has the saved games and the settings. |
 | `backup` | Backups of the worlds |
 | `pki` | Certificates and management tokens. Back them up separately and do not share them. |
-| `site`, `setup` | Deployment files and working files of the installer |
+| `site` | Deployment files of the installer |
+| `setup` | `servers.env` with the IDs and ports of your servers, which the next run needs, and `apply.log` of the last deployment. After a failed run, `failed` holds its working files until you run the installer again. Versions up to 0.10.0 leave working files such as `site.json` and downloads here. You can delete everything except `servers.env`. |
+| `.agents`, `.claude` | Optional files for [coding agents](operate.md#manage-servers-with-a-coding-agent), written by `astroctl init`. Keep `.agents/astroctl.sha256`. It shows which of these files you changed. |
 
 Do not move or change files in `storage` while a server runs. Worlds from installers up to 0.6.0 can be in `/var/lib/rancher/k3s/storage`.
 
