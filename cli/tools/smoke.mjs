@@ -13,12 +13,17 @@ try {
   const plan = JSON.parse(npm('pack', archive, '--dry-run', '--json', '--ignore-scripts'))[0]
   assert.equal(plan.name, '@mirolab/astroctl')
   assert.equal(plan.version, pkg.version)
-  const agent = ['instructions.md', 'astroneer-monitor.md', 'astroneer-manage.md', 'askpass.sh'].map(
-    (f) => 'cli/agent/' + f,
-  )
+  const agent = [
+    'instructions.md',
+    'astroneer-monitor.md',
+    'astroneer-manage.md',
+    'astroneer-setup.md',
+    'astroneer-cluster.md',
+    'askpass.sh',
+  ].map((f) => 'cli/agent/' + f)
   // The user manual has the same pages in every language.
   const manual = ['en', 'ko', 'ja'].flatMap((language) =>
-    ['README', 'install', 'operate', 'settings', 'astroctl', 'troubleshooting'].map(
+    ['README', 'assistant', 'install', 'operate', 'settings', 'cluster', 'astroctl', 'troubleshooting'].map(
       (page) => `manual/${language}/${page}.md`,
     ),
   )

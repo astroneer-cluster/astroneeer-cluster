@@ -12,6 +12,8 @@
     "cli/agent/instructions.md",
     "cli/agent/astroneer-monitor.md",
     "cli/agent/astroneer-manage.md",
+    "cli/agent/astroneer-setup.md",
+    "cli/agent/astroneer-cluster.md",
     "cli/agent/askpass.sh",
     "manual"
   ],

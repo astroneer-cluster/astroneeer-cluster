@@ -51,6 +51,8 @@ Without `--apply`, `restore` only shows the saves in the backup and the steps. W
 
 If it fails or you press Ctrl+C before the replacement, the world does not change. The error message says whether the world changed and what state the server is in. If you restored the wrong file, restore the one from step 3.
 
+Versions after 0.10.0 have the option `--with-settings`. It also replaces the settings of the server, such as its name, password and admins, with the ones in the backup. Use it after a new installation or when you [move a world](cluster.md#move-a-world).
+
 You can also use a `worlds-*.tar.gz` file from the uninstaller. To take the world of another server, give the ID in the backup with `--from`.
 
 ## Add an admin
@@ -127,7 +129,7 @@ Check the preview and add `--apply`. This does not add limits. If the request is
 
 ## Change the Playit key
 
-In Playit, assign the tunnels to the agent of the new key first. If a public address changes, stop that server with `astroctl stop <ID> --wait`. Then delete the old key and run the installer again.
+In Playit, assign the tunnels to the agent of the new key first. If a public address changes, stop that server with `astroctl stop <ID> --wait`. If `~/.astroneer/.env` has `PLAYIT_KEY_1`, enter the new key there, because the installer takes it from the file and does not ask. Then delete the old key and run the installer again.
 
 ```sh
 curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh &&
@@ -150,9 +152,9 @@ Get-ScheduledTask -TaskName 'Astroneer WSL *' | Start-ScheduledTask
 
 `wsl.exe --shutdown` stops every distribution. Check that nobody is online and back up your worlds first.
 
-## Manage servers with a coding agent
+## Manage servers with a coding assistant
 
-Claude Code, Codex and Antigravity (`agy`) can monitor and manage your servers. The installer and `astroctl init` prepare files for them in `~/.astroneer`. Install the agent yourself on the computer with the servers. With WSL, install it inside Ubuntu, not in Windows.
+Claude Code, Codex and Antigravity (`agy`) can do everything on this page for you. The installer and `astroctl init` prepare instructions and skills for them in `~/.astroneer`. Install the program yourself on the computer with the servers. With WSL, install it in Ubuntu, not in Windows.
 
 ```sh
 cd ~/.astroneer
@@ -161,18 +163,20 @@ claude        # or codex, agy
 
 > Show me the state of the servers and who is online · Back up the world · Find out why nobody can join
 
+[Coding assistants](assistant.md) explains the skills, with examples such as adding a server or an admin, and how to install and remove everything this way.
+
 | File | Contents |
 | --- | --- |
-| `AGENTS.md`, `CLAUDE.md` | Rules for the agent. It has to ask before it stops a server or changes a world. |
-| `.agents/skills`, `.claude/skills` | The skills `astroneer-monitor`, which only reads, and `astroneer-manage`, which makes changes |
+| `AGENTS.md`, `CLAUDE.md` | Rules for the assistant. It has to ask before it stops a server or changes a world. |
+| `.agents/skills`, `.claude/skills` | `astroneer-monitor` only reads. `astroneer-manage` changes servers and worlds. Versions after 0.10.0 add `astroneer-setup` for new servers, updates and the removal, and `astroneer-cluster` for nodes and storage. |
 | `.agents/askpass` | Passes the password to `sudo -A` |
 
-Read the command that the agent wants to run before you approve it. After an update of astroctl, run `astroctl init` again to update these files. Files that you changed stay. The paths for `agy` follow its documentation and are not tested yet.
+Read the command that the assistant wants to run before you approve it. After an update of astroctl, run `astroctl init` again to update these files. Files that you changed stay. The files for `agy` follow its documentation and are not tested yet.
 
-Managing servers normally needs no `sudo`. Save the password in `~/.astroneer/.env` only if the agent should also do work that needs `sudo`, such as restarting K3s. This command does not show the password or keep it in the shell history.
+Managing servers normally needs no `sudo`. Save the password in `~/.astroneer/.env` only if the assistant should also do work that needs `sudo`, such as adding a server or restarting K3s. This command does not show the password or keep it in the shell history.
 
 ```sh
 bash -c 'umask 077; IFS= read -rsp "sudo password: " p; echo; printf "\nSUDO_PASSWORD=%s\n" "$p" >> ~/.astroneer/.env; chmod 600 ~/.astroneer/.env'
 ```
 
-> The password is stored as plain text and lets the agent run commands as administrator. Delete it with `rm ~/.astroneer/.env` when you no longer need it.
+> The password is stored as plain text and lets the assistant run commands as administrator. When you no longer need it, delete it with `sed -i '/^SUDO_PASSWORD=/d' ~/.astroneer/.env`.

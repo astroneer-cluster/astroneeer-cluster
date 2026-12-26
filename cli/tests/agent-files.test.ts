@@ -29,12 +29,16 @@ const all = [
   '.claude/skills/astroneer-monitor/SKILL.md',
   '.agents/skills/astroneer-manage/SKILL.md',
   '.claude/skills/astroneer-manage/SKILL.md',
+  '.agents/skills/astroneer-setup/SKILL.md',
+  '.claude/skills/astroneer-setup/SKILL.md',
+  '.agents/skills/astroneer-cluster/SKILL.md',
+  '.claude/skills/astroneer-cluster/SKILL.md',
 ]
 
 it('gives Claude Code, Codex and Antigravity the same instructions and skills', () => {
   expect(agentFiles(home)).toEqual({ written: all, kept: [] })
   expect(read('CLAUDE.md')).toBe('@AGENTS.md\n')
-  for (const skill of ['astroneer-monitor', 'astroneer-manage']) {
+  for (const skill of ['astroneer-monitor', 'astroneer-manage', 'astroneer-setup', 'astroneer-cluster']) {
     const text = read(`.agents/skills/${skill}/SKILL.md`)
     expect(read(`.claude/skills/${skill}/SKILL.md`)).toBe(text)
     const [, name, description] = /^---\nname: (.+)\ndescription: (.+)\n---\n/.exec(text)!

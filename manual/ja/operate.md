@@ -52,6 +52,8 @@ astroctl restore factory --context $ctx --file ~/.astroneer/backup/<ファイル
 
 置き換える前に失敗した場合や Ctrl+C を押した場合、ワールドは変わりません。エラーメッセージには、ワールドが変わったかどうかとサーバーの今の状態が表示されます。間違えて復元した場合は、3 で作ったファイルから復元し直してください。
 
+0.10.0 より新しいバージョンには `--with-settings` オプションがあります。サーバー名、パスワード、管理者などのサーバー設定もバックアップのものに置き換えます。インストールし直した後に戻すときや、[ワールドを移す](cluster.md#ワールドを移す)ときに使ってください。
+
 削除スクリプトが作った `worlds-*.tar.gz` も使えます。別のサーバーのワールドを使うには、`--from` にバックアップ内のサーバー ID を指定します。
 
 ## 管理者の登録
@@ -128,7 +130,7 @@ astroctl cluster upgrade factory --context $ctx --image <今のイメージ@sha2
 
 ## Playit のキーを変える
 
-先に Playit で、トンネルを新しいキーのエージェントに割り当てます。公開アドレスが変わるサーバーは `astroctl stop <ID> --wait` で停止します。その後、以前のキーを削除してスクリプトを再実行します。
+先に Playit で、トンネルを新しいキーのエージェントに割り当てます。公開アドレスが変わるサーバーは `astroctl stop <ID> --wait` で停止します。`~/.astroneer/.env` に `PLAYIT_KEY_1` がある場合は、そこに新しいキーを入力します。スクリプトはファイルのキーを使い、質問しません。その後、以前のキーを削除してスクリプトを再実行します。
 
 ```sh
 curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh &&
@@ -151,9 +153,9 @@ Get-ScheduledTask -TaskName 'Astroneer WSL *' | Start-ScheduledTask
 
 `wsl.exe --shutdown` はすべてのディストリビューションを停止します。実行する前に、参加者がいないことを確認し、ワールドをバックアップしてください。
 
-## コーディングエージェントで管理する
+## コーディングアシスタントで管理する
 
-Claude Code、Codex、Antigravity (`agy`) でサーバーの監視と管理ができます。インストールスクリプトと `astroctl init` が `~/.astroneer` にエージェント用のファイルを準備します。エージェントは、サーバーがあるコンピューターに別途インストールしてください。WSL では Windows ではなく Ubuntu の中にインストールします。
+このページの作業はすべて Claude Code、Codex、Antigravity (`agy`) に任せられます。インストールスクリプトと `astroctl init` が `~/.astroneer` に案内とスキルを準備します。プログラムは、サーバーがあるコンピューターに別途インストールしてください。WSL では Windows ではなく Ubuntu の中にインストールします。
 
 ```sh
 cd ~/.astroneer
@@ -162,18 +164,20 @@ claude        # または codex、agy
 
 > サーバーの状態と参加者を教えて · ワールドをバックアップして · 参加できない原因を調べて
 
+スキルの説明、サーバーや管理者を追加する例、インストールから削除まで任せる方法は[コーディングアシスタント](assistant.md)にあります。
+
 | ファイル | 内容 |
 | --- | --- |
-| `AGENTS.md`、`CLAUDE.md` | エージェントが守るルール。サーバーを停止したりワールドを変えたりする前に確認するよう案内します。 |
-| `.agents/skills`、`.claude/skills` | 確認だけを行う `astroneer-monitor` と、変更を行う `astroneer-manage` のスキル |
+| `AGENTS.md`、`CLAUDE.md` | アシスタントが守るルール。サーバーを停止したりワールドを変えたりする前に確認するよう案内します。 |
+| `.agents/skills`、`.claude/skills` | `astroneer-monitor` は確認だけを行い、`astroneer-manage` はサーバーとワールドを変更します。0.10.0 より新しいバージョンには、サーバーの追加、更新、削除を行う `astroneer-setup` と、ノードとストレージを扱う `astroneer-cluster` もあります。 |
 | `.agents/askpass` | `sudo -A` にパスワードを渡すプログラム |
 
-承認する前に、エージェントが実行しようとしているコマンドを確認してください。astroctl を更新した後に `astroctl init` をもう一度実行すると、これらのファイルも新しくなります。自分で変更したファイルはそのまま残ります。`agy` は公式文書のパスに合わせていますが、まだ実際には試していません。
+承認する前に、アシスタントが実行しようとしているコマンドを確認してください。astroctl を更新した後に `astroctl init` をもう一度実行すると、これらのファイルも新しくなります。自分で変更したファイルはそのまま残ります。`agy` 用のファイルは公式文書に合わせていますが、まだ実際には試していません。
 
-サーバーの確認と管理には、通常 `sudo` は必要ありません。K3s の再起動のように `sudo` が必要な作業も任せる場合だけ、パスワードを `~/.astroneer/.env` に保存してください。次のコマンドは、パスワードを画面にもシェルの履歴にも残しません。
+サーバーの確認と管理には、通常 `sudo` は必要ありません。サーバーの追加や K3s の再起動のように `sudo` が必要な作業も任せる場合だけ、パスワードを `~/.astroneer/.env` に保存してください。次のコマンドは、パスワードを画面にもシェルの履歴にも残しません。
 
 ```sh
 bash -c 'umask 077; IFS= read -rsp "sudo password: " p; echo; printf "\nSUDO_PASSWORD=%s\n" "$p" >> ~/.astroneer/.env; chmod 600 ~/.astroneer/.env'
 ```
 
-> パスワードはそのまま保存され、エージェントが管理者権限でコマンドを実行できるようになります。不要になったら `rm ~/.astroneer/.env` で削除してください。
+> パスワードはそのまま保存され、アシスタントが管理者権限でコマンドを実行できるようになります。不要になったら `sed -i '/^SUDO_PASSWORD=/d' ~/.astroneer/.env` で削除してください。

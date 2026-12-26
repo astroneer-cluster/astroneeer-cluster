@@ -9,6 +9,19 @@ Read the options of a command with `astroctl <command> --help` before the first 
 
 ## Before a change
 
+Fill the gaps first and ask for everything that is missing in one message:
+
+| Task | Needed from the user | Find it out yourself |
+| --- | --- | --- |
+| Start, stop, restart, save, back up | The server, if there are several | `astroctl list` |
+| Restore | Which backup. Show the dates and the saves. | `ls ~/.astroneer/backup`, `astroctl restore` without `--apply` |
+| Make an admin, or take the rights away | The URL or the 17-digit number of the Steam profile. A display name is not enough. | |
+| Remove or block a player | Which player. Show the names. | `astroctl players SERVER` |
+| Let only some players join | The names of all players who may join, also of the owner | `astroctl players SERVER` for those who are online |
+| Change a setting of the game | The setting and the new value. A password only through a file of the user, never in the chat. | The page `settings.md` of the manual |
+
+Then:
+
 1. `astroctl --json status SERVER` and `astroctl --json players SERVER` show the state now.
 2. Tell the user what happens to the players and get the approval, as `AGENTS.md` describes.
 3. Make a backup before a change to the world: `astroctl backup SERVER --context CONTEXT`.
@@ -35,7 +48,8 @@ Read the options of a command with `astroctl <command> --help` before the first 
 - A stopped server stays stopped after a restore or an admin change.
 - The new admin has to join and see **Server Admin** in the menu of the game. Only that proves it.
 - `astroctl shutdown` ends only the game process, which starts again. Use `stop` to stop a server.
-- Creating servers, `cluster deploy`, `cluster upgrade`, `cluster bootstrap`, `certificate` and `playit setup` change the installation. Read `astroctl cluster explain` and the manual first, and discuss the plan with the user.
+- To add a server, update or remove the installation use the skill `astroneer-setup`. For nodes and storage use `astroneer-cluster`.
+- `cluster deploy`, `cluster upgrade`, `cluster bootstrap`, `certificate` and `playit setup` change the installation. Read `astroctl cluster explain` and the manual first, and discuss the plan with the user.
 
 ## Result
 

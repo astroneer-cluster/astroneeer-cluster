@@ -78,8 +78,8 @@ install 'STORAGE_CLASS=second'
 [ "$(k -n astro-servers get pvc -o name | wc -l)" = 2 ] || fail 'the worlds are missing'
 [ "$(ls "$HOME/.astroneer/storage" | sed 's/.*_saved-//' | sort | xargs)" = 'base-0 moon-0' ] || fail 'the worlds are not in ~/.astroneer/storage'
 
-(cd "$HOME/.astroneer" && sha256sum --check --quiet .agents/astroctl.sha256 && [ -s .claude/skills/astroneer-monitor/SKILL.md ] && [ -s .agents/skills/astroneer-manage/SKILL.md ]) ||
-  fail 'the files for coding agents are missing'
+(cd "$HOME/.astroneer" && sha256sum --check --quiet .agents/astroctl.sha256 && [ -s .claude/skills/astroneer-monitor/SKILL.md ] && [ -s .agents/skills/astroneer-setup/SKILL.md ]) ||
+  fail 'the files for coding assistants are missing'
 
 only_answers() { [ "$(ls "$HOME/.astroneer/setup" | paste -sd' ')" = "$1" ] && [ -z "$(find "$tmp/runs" -name 'tmp.*')" ] || fail "working files are left: $(ls "$HOME/.astroneer/setup" "$tmp/runs")"; }
 only_answers 'apply.log servers.env'

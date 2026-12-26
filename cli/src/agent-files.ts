@@ -14,7 +14,7 @@ function contents() {
     '.agents/askpass': source('askpass.sh'),
   }
   // Codex and Antigravity read .agents, Claude Code reads .claude.
-  for (const skill of ['astroneer-monitor', 'astroneer-manage'])
+  for (const skill of ['astroneer-monitor', 'astroneer-manage', 'astroneer-setup', 'astroneer-cluster'])
     for (const dir of ['.agents', '.claude']) files[`${dir}/skills/${skill}/SKILL.md`] = source(skill + '.md')
   return files
 }
@@ -34,7 +34,7 @@ function write(path: string, text: string, ours?: string) {
   }
 }
 
-/** Write the instructions and skills for coding agents. A file that the user created or changed stays. */
+/** Write the instructions and skills for coding assistants. A file that the user created or changed stays. */
 export function agentFiles(home: string) {
   const path = join(home, list)
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })

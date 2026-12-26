@@ -14,7 +14,7 @@ astroctl --version
 astroctl init
 ```
 
-`init`은 설정 폴더를 만들고 [코딩 에이전트용 파일](operate.md#코딩-에이전트로-관리)을 준비합니다. 폴더는 `--home`, `ASTRONEER_HOME`, `~/.astroneer` 순으로 정합니다. 업데이트할 때도 같은 명령을 다시 실행하세요. 설치 스크립트로 만든 서버에서는 `sudo env PATH="$PATH" npm install -g @mirolab/astroctl@latest && astroctl init`을 씁니다.
+`init`은 설정 폴더를 만들고 [코딩 어시스턴트용 파일](operate.md#코딩-어시스턴트로-관리)을 준비합니다. 폴더는 `--home`, `ASTRONEER_HOME`, `~/.astroneer` 순으로 정합니다. 업데이트할 때도 같은 명령을 다시 실행하세요. 설치 스크립트로 만든 서버에서는 `sudo env PATH="$PATH" npm install -g @mirolab/astroctl@latest && astroctl init`을 씁니다.
 
 도움말과 결과는 시스템 언어에 따라 한국어, 영어, 일본어로 나오고 그 밖의 언어에서는 영어로 나옵니다. WSL은 보통 영어로 나옵니다. 언어를 고정하려면 `~/.bashrc`에 추가하세요.
 

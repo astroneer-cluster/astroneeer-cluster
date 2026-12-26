@@ -10,7 +10,7 @@ Provide one management API to provision, monitor, start, and stop multiple Astro
 - **Cluster administrators** select a K3s context to inspect namespaces, network exposure, workloads and storage. They manage installation separately from game access.
 - **Read-only users** can view status, connected players, and saved games for servers they are authorized to access.
 - **Players** connect to the game UDP address assigned to their server. A stopped server does not start on connection, because the tested Steam client sends no packets while the server is offline.
-- **Coding agents** (Claude Code, Codex, Antigravity) monitor and manage a server for its owner with the files that `astroctl init` prepares. They ask before they stop a server or change a world.
+- **Coding assistants** (Claude Code, Codex, Antigravity) install, manage and remove servers for their owner with the manual and the files that `astroctl init` prepares. They ask before they stop a server or change a world.
 
 ## Scope and Acceptance Criteria
 
@@ -29,7 +29,8 @@ Provide one management API to provision, monitor, start, and stop multiple Astro
 | P-11 | [Backup, restore and admins](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/cli/SPEC.md#world-backups) | One command copies a world to a file while players stay online. A restore saves the current world first, replaces only the saved games and reports whether the world changed. A Steam account becomes an admin without editing files. |
 | P-12 | [Replacing the game image](SPEC.md#game-image-of-installed-servers) | One command replaces the image of a stopped server and shows the previous image. The world and the settings survive the change and the way back. |
 | P-13 | [Lag diagnosis](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/operate.md#find-the-cause-of-lag) | One read-only command reports server ticks, the internal path, the external latency and the host temperature, and says which values it could not measure. |
-| P-14 | [Instructions for coding agents](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/operate.md#manage-servers-with-a-coding-agent) | `astroctl init` installs rules and skills for coding agents. An update refreshes them and keeps files that the user changed. |
+| P-14 | [Instructions for coding assistants](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/assistant.md) | A coding assistant can install, manage and remove everything with the manual. It asks for all missing information first, and keys and passwords go only into a private file. `astroctl init` installs rules and skills. An update refreshes them and keeps files that the user changed. |
+| P-15 | [Nodes and storage](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/cluster.md) | The user can add and remove Ubuntu nodes, create new worlds on `local-path`, Longhorn or OpenEBS, and move a world with its settings between them. |
 
 ## Status
 
@@ -37,6 +38,6 @@ Provide one management API to provision, monitor, start, and stop multiple Astro
 - P-4 is verified with Playit and two Steam clients. Direct public addresses are still open in [#5](https://github.com/astroneer-cluster/astroneeer-cluster/issues/5).
 - P-5 is open in [#42](https://github.com/astroneer-cluster/astroneeer-cluster/issues/42).
 - P-6 works on isolated single-node clusters and stays disabled in production ([#8](https://github.com/astroneer-cluster/astroneeer-cluster/issues/8)).
-- P-7 to P-14 are released in astroctl. The installation page lists [what is not tested yet](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md#supported-environments).
+- P-7 to P-14 are released in astroctl. P-15 and the part of P-14 about installing and removing come with the first version after 0.10.0. The installation page lists [what is not tested yet](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md#supported-environments).
 
 Servers start through authenticated requests or the always-on policy.

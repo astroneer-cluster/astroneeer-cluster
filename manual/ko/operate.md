@@ -52,6 +52,8 @@ astroctl restore factory --context $ctx --file ~/.astroneer/backup/<파일 이�
 
 교체하기 전에 실패하거나 Ctrl+C를 누르면 월드는 그대로입니다. 오류 메시지에는 월드가 바뀌었는지와 서버의 현재 상태가 나옵니다. 잘못 복원했다면 3번에서 만든 파일로 다시 복원하세요.
 
+0.10.0보다 새 버전에는 `--with-settings` 옵션이 있습니다. 서버 이름, 암호, 관리자 같은 서버 설정도 백업의 것으로 바꿉니다. 새로 설치한 뒤에 되돌리거나 [월드를 옮길](cluster.md#월드-옮기기) 때 쓰세요.
+
 삭제 스크립트가 만든 `worlds-*.tar.gz`도 사용할 수 있습니다. 다른 서버의 월드를 가져오려면 `--from`에 백업에 든 서버 ID를 지정합니다.
 
 ## 관리자 등록
@@ -128,7 +130,7 @@ astroctl cluster upgrade factory --context $ctx --image <현재 이미지@sha256
 
 ## Playit 키 바꾸기
 
-Playit에서 터널을 새 키의 에이전트로 먼저 옮깁니다. 공개 주소가 바뀌는 서버는 `astroctl stop <ID> --wait`로 중지합니다. 그다음 기존 키를 지우고 스크립트를 다시 실행합니다.
+Playit에서 터널을 새 키의 에이전트로 먼저 옮깁니다. 공개 주소가 바뀌는 서버는 `astroctl stop <ID> --wait`로 중지합니다. `~/.astroneer/.env`에 `PLAYIT_KEY_1`이 있으면 그곳에 새 키를 입력합니다. 스크립트는 파일의 키를 쓰고 묻지 않습니다. 그다음 기존 키를 지우고 스크립트를 다시 실행합니다.
 
 ```sh
 curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh &&
@@ -151,9 +153,9 @@ Get-ScheduledTask -TaskName 'Astroneer WSL *' | Start-ScheduledTask
 
 `wsl.exe --shutdown`은 모든 배포판을 끕니다. 실행하기 전에 접속자가 없는지 확인하고 월드를 백업하세요.
 
-## 코딩 에이전트로 관리
+## 코딩 어시스턴트로 관리
 
-Claude Code, Codex, Antigravity(`agy`)로 서버를 모니터링하고 관리할 수 있습니다. 설치 스크립트와 `astroctl init`이 `~/.astroneer`에 에이전트용 파일을 준비합니다. 에이전트는 서버가 있는 컴퓨터에 따로 설치하세요. WSL에서는 Windows가 아니라 Ubuntu 안에 설치합니다.
+이 문서의 작업은 모두 Claude Code, Codex, Antigravity(`agy`)에게 맡길 수 있습니다. 설치 스크립트와 `astroctl init`이 `~/.astroneer`에 안내와 스킬을 준비합니다. 프로그램은 서버가 있는 컴퓨터에 따로 설치하세요. WSL에서는 Windows가 아니라 Ubuntu 안에 설치합니다.
 
 ```sh
 cd ~/.astroneer
@@ -162,18 +164,20 @@ claude        # 또는 codex, agy
 
 > 서버 상태와 접속자를 알려줘 · 월드를 백업해줘 · 접속이 안 되는 원인을 찾아줘
 
+스킬 설명, 서버나 관리자를 추가하는 예시, 설치부터 삭제까지 맡기는 방법은 [코딩 어시스턴트](assistant.md)에 있습니다.
+
 | 파일 | 내용 |
 | --- | --- |
-| `AGENTS.md`, `CLAUDE.md` | 에이전트가 지킬 규칙. 서버를 중지하거나 월드를 바꾸기 전에 물어보도록 안내합니다. |
-| `.agents/skills`, `.claude/skills` | 조회만 하는 `astroneer-monitor`와 변경을 맡는 `astroneer-manage` 스킬 |
+| `AGENTS.md`, `CLAUDE.md` | 어시스턴트가 지킬 규칙. 서버를 중지하거나 월드를 바꾸기 전에 물어보도록 안내합니다. |
+| `.agents/skills`, `.claude/skills` | `astroneer-monitor`는 조회만 하고, `astroneer-manage`는 서버와 월드를 변경합니다. 0.10.0보다 새 버전에는 서버 추가, 업데이트, 삭제를 맡는 `astroneer-setup`과 노드와 저장소를 맡는 `astroneer-cluster`도 있습니다. |
 | `.agents/askpass` | `sudo -A`에 암호를 전달하는 프로그램 |
 
-승인하기 전에 에이전트가 실행하려는 명령을 확인하세요. astroctl을 업데이트한 뒤 `astroctl init`을 다시 실행하면 이 파일도 새 버전으로 바뀝니다. 직접 고친 파일은 그대로 둡니다. `agy`는 공식 문서의 경로에 맞췄지만 아직 직접 시험하지 않았습니다.
+승인하기 전에 어시스턴트가 실행하려는 명령을 확인하세요. astroctl을 업데이트한 뒤 `astroctl init`을 다시 실행하면 이 파일도 새 버전으로 바뀝니다. 직접 고친 파일은 그대로 둡니다. `agy`용 파일은 공식 문서에 맞췄지만 아직 직접 시험하지 않았습니다.
 
-서버 조회와 관리에는 보통 `sudo`가 필요 없습니다. K3s 재시작처럼 `sudo`가 필요한 작업까지 맡길 때만 암호를 `~/.astroneer/.env`에 저장하세요. 다음 명령은 암호를 화면이나 셸 기록에 남기지 않습니다.
+서버 조회와 관리에는 보통 `sudo`가 필요 없습니다. 서버 추가나 K3s 재시작처럼 `sudo`가 필요한 작업까지 맡길 때만 암호를 `~/.astroneer/.env`에 저장하세요. 다음 명령은 암호를 화면이나 셸 기록에 남기지 않습니다.
 
 ```sh
 bash -c 'umask 077; IFS= read -rsp "sudo 암호: " p; echo; printf "\nSUDO_PASSWORD=%s\n" "$p" >> ~/.astroneer/.env; chmod 600 ~/.astroneer/.env'
 ```
 
-> 암호가 그대로 저장되며, 에이전트가 관리자 권한으로 명령을 실행할 수 있게 됩니다. 필요 없으면 `rm ~/.astroneer/.env`로 지우세요.
+> 암호가 그대로 저장되며, 어시스턴트가 관리자 권한으로 명령을 실행할 수 있게 됩니다. 필요 없어지면 `sed -i '/^SUDO_PASSWORD=/d' ~/.astroneer/.env`로 지우세요.
