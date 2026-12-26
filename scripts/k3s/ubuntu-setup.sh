@@ -1539,7 +1539,7 @@ started_before() {  # start-time file
 
 restart_services() {
   local started time name old=no
-  started=$(k -n astro-router get pods -l 'app.kubernetes.io/name in (astro-api, astro-router-control)' --field-selector=status.phase=Running \
+  started=$(k -n astro-router get pods -l 'app.kubernetes.io/name in (astro-api, astro-router-control)' --field-selector=status.phase!=Failed,status.phase!=Succeeded \
     -o jsonpath='{.items[*].status.startTime}')
   [ -n "$started" ] || return 0
   if [[ $RENEWED == *' astro-router/'* ]]; then old=yes; fi
