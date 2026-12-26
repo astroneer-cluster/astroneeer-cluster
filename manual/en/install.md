@@ -20,7 +20,7 @@ One command on Ubuntu installs K3s, astroctl, Playit and your ASTRONEER servers.
 
 As of 2026-12-26, installation, a second node, storage and removal were tested in virtual machines with Ubuntu 24.04. Some things are not tested yet.
 
-- Ubuntu 24.04 without WSL and removal were tested in virtual machines. The second node was joined by hand as described in [Nodes and storage](cluster.md). Real computers and joining a game are not tested.
+- On Ubuntu 24.04 without WSL, installation and removal were tested in virtual machines. The second node was joined by hand as described in [Nodes and storage](cluster.md). Real computers and joining a game are not tested.
 - In WSL, two nodes were tested with service images v0.1.0. The step in which the installer connects node 2 is not tested. With two computers, a real game on the second node and node failure are not tested.
 - The new game image was tested by one player for about 3 minutes, on one node in WSL 2. Several players at once and long sessions are not tested.
 
