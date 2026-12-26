@@ -10,7 +10,7 @@ Provide one management API to provision, monitor, start, and stop multiple Astro
 - **Cluster administrators** select a K3s context to inspect namespaces, network exposure, workloads and storage. They manage installation separately from game access.
 - **Read-only users** can view status, connected players, and saved games for servers they are authorized to access.
 - **Players** connect to the game UDP address assigned to their server. A stopped server does not start on connection, because the tested Steam client sends no packets while the server is offline.
-- **Coding agents** (Claude Code, Codex, Antigravity) monitor and manage a server for its owner with the files that `astroctl init` prepares. They ask before they stop a server or change a world.
+- **Coding assistants** (Claude Code, Codex, Antigravity) install, manage and remove servers for their owner with the manual and the files that `astroctl init` prepares. They ask before they stop a server or change a world.
 
 ## Scope and Acceptance Criteria
 

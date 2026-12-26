@@ -14,6 +14,8 @@ The commands use the context of an installation on Ubuntu without WSL:
 export KUBECONFIG=~/.kube/config ctx=astroneer
 ```
 
+If each command starts in a new shell, as with a coding assistant, set both again each time.
+
 ## What is possible
 
 - A **node** is a computer that belongs to the K3s cluster. The first node is the computer where you ran the installer. It controls the cluster. When it is off, nobody can manage or join the servers.
@@ -52,9 +54,11 @@ export KUBECONFIG=~/.kube/config ctx=astroneer
 ssh-copy-id <user>@<address of the new computer>
 ```
 
+For a coding assistant, leave the passphrase of the key empty. A key with a passphrase works only with `ssh-agent`.
+
 If a coding assistant should do the other steps and `sudo` needs a password on the new computer, save it there. Sign in with `ssh` and run the command from [Manage servers with a coding assistant](operate.md#manage-servers-with-a-coding-assistant), after `mkdir -p -m 700 ~/.astroneer`.
 
-**2. Open the firewall between the nodes.** Skip this if `sudo ufw status` says `inactive` on both computers. Otherwise run it on each computer with the address of the other one. Never forward these ports in your router.
+**2. Open the firewall between the nodes.** Skip this if `sudo ufw status` says `inactive` on both computers. Otherwise run it on each computer with the address of the other one. Never forward TCP 6443, TCP 10250 or UDP 8472 in your router.
 
 ```sh
 sudo ufw allow from <address of the other computer>
@@ -206,18 +210,21 @@ A world moves to another storage or node through a backup. With `--with-settings
 | Server | Which server should move? | `astroctl list` |
 | Target | To which storage or node? | `kubectl get storageclass`, `kubectl get nodes` |
 | Number of the server | Do not ask | `cat ~/.astroneer/setup/servers.env` |
+| Settings file | Only what is missing. The installer runs in step 3, after the old world is gone, so check this before step 1. | [Settings that every run needs](assistant.md#information-for-each-task) |
 | Time | May the server be offline for up to 30 minutes? | `astroctl players <ID>` |
 | Approval | The old copy of the world is deleted after the backup. Is that all right? | Required |
 
 The example moves the server `factory` with the number 1.
 
-**1. Stop it and back it up.** Skip the first command if the server is stopped already. The last command only shows what is in the backup. Go on only if it lists the saves you expect.
+**1. Stop it and back it up.** Skip the first command if the server is stopped already. The last command only shows what is in the backup.
 
 ```sh
 astroctl stop factory --wait
-astroctl backup factory --context $ctx --file ~/.astroneer/backup/factory-move.tar.gz
-astroctl restore factory --context $ctx --file ~/.astroneer/backup/factory-move.tar.gz --with-settings
+astroctl backup factory --context $ctx --file ~/.astroneer/backup/factory-move.tar.gz &&
+  astroctl restore factory --context $ctx --file ~/.astroneer/backup/factory-move.tar.gz --with-settings
 ```
+
+Go on only if the backup succeeded and the list has the saves and dates you expect. If the file already exists, it is from an earlier move and has an old world. Then use a new file name in all commands of these steps.
 
 **2. Delete the old world.** This cannot be undone without the backup.
 
@@ -241,15 +248,19 @@ astroctl start factory --wait --timeout 1500
 astroctl saves factory
 ```
 
-If a step fails, the backup still has everything. Fix the cause and go on with step 3. Keep the backup until you have joined the server and seen your world. The [table of all worlds](#put-a-new-server-on-another-node-or-storage) shows the new place.
+If step 2, 3 or 4 fails, the backup still has everything. Fix the cause and go on with step 3. Keep the backup until you have joined the server and seen your world. The [table of all worlds](#put-a-new-server-on-another-node-or-storage) shows the new place.
 
 ## Remove a node
+
+This is only for computers that you added yourself. In WSL the [uninstaller](install.md#uninstall) removes node 2 together with node 1.
 
 | Information | Question for the user | How to find it |
 | --- | --- | --- |
 | Node | Which computer should leave? The first node cannot. | `kubectl get nodes` |
 | Worlds on it | Where should each of these worlds go? Or may it be deleted? | The table in [Put a new server on another node or storage](#put-a-new-server-on-another-node-or-storage) |
-| Time | May the servers on it be offline? | `kubectl get pods -n astro-servers -o wide` |
+| Time | May the servers on it be offline? If `playit-agent` or `astro-router-relay` runs there, the players of all servers lose the connection for a moment. | `kubectl get pods -A -o wide --field-selector spec.nodeName=<name>` |
+
+To delete a world instead of moving it, do only steps 1 and 2 of [Move a world](#move-a-world).
 
 **1. Move the worlds** that are tied to the node with [Move a world](#move-a-world). Stop the other servers that run on it with `astroctl stop <ID> --wait`.
 
@@ -277,6 +288,10 @@ kubectl delete node <name>
 sudo /usr/local/bin/k3s-agent-uninstall.sh
 ```
 
+**5. Start the servers** that you stopped in step 1 with `astroctl start <ID> --wait --timeout 1500`.
+
+If you saved the password for `sudo` on that computer, delete it there with `rm ~/.astroneer/.env`.
+
 The folder from step 4 of [Add a node](#add-a-node) stays on that computer. With Longhorn or OpenEBS, `/var/lib/longhorn` or `/var/openebs` stays too. Delete them only when you are sure that no world in them is needed. On Ubuntu with `ufw`, remove the rules you added.
 
 ## Remove a storage
@@ -287,6 +302,8 @@ The uninstaller of this project refuses to run while Longhorn or OpenEBS is inst
 | --- | --- | --- |
 | Worlds in it | Move them to the local folder, or delete them after a backup? | The table in [Put a new server on another node or storage](#put-a-new-server-on-another-node-or-storage) |
 | Other use | Does another program use it? | `kubectl get pvc -A` |
+
+To delete a world instead of moving it, do only steps 1 and 2 of [Move a world](#move-a-world).
 
 **1.** [Move every world](#move-a-world) to `local-path`. `kubectl get pvc -A` must not show the storage class any more.
 

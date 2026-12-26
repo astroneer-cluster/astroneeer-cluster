@@ -130,7 +130,7 @@ astroctl cluster upgrade factory --context $ctx --image <今のイメージ@sha2
 
 ## Playit のキーを変える
 
-先に Playit で、トンネルを新しいキーのエージェントに割り当てます。公開アドレスが変わるサーバーは `astroctl stop <ID> --wait` で停止します。その後、以前のキーを削除してスクリプトを再実行します。
+先に Playit で、トンネルを新しいキーのエージェントに割り当てます。公開アドレスが変わるサーバーは `astroctl stop <ID> --wait` で停止します。`~/.astroneer/.env` に `PLAYIT_KEY_1` がある場合は、そこに新しいキーを入力します。スクリプトはファイルのキーを使い、質問しません。その後、以前のキーを削除してスクリプトを再実行します。
 
 ```sh
 curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh &&
@@ -172,7 +172,7 @@ claude        # または codex、agy
 | `.agents/skills`、`.claude/skills` | `astroneer-monitor` は確認だけを行い、`astroneer-manage` はサーバーとワールドを変更します。0.10.0 より新しいバージョンには、サーバーの追加、更新、削除を行う `astroneer-setup` と、ノードとストレージを扱う `astroneer-cluster` もあります。 |
 | `.agents/askpass` | `sudo -A` にパスワードを渡すプログラム |
 
-承認する前に、アシスタントが実行しようとしているコマンドを確認してください。astroctl を更新した後に `astroctl init` をもう一度実行すると、これらのファイルも新しくなります。自分で変更したファイルはそのまま残ります。
+承認する前に、アシスタントが実行しようとしているコマンドを確認してください。astroctl を更新した後に `astroctl init` をもう一度実行すると、これらのファイルも新しくなります。自分で変更したファイルはそのまま残ります。`agy` 用のファイルは公式文書に合わせていますが、まだ実際には試していません。
 
 サーバーの確認と管理には、通常 `sudo` は必要ありません。サーバーの追加や K3s の再起動のように `sudo` が必要な作業も任せる場合だけ、パスワードを `~/.astroneer/.env` に保存してください。次のコマンドは、パスワードを画面にもシェルの履歴にも残しません。
 

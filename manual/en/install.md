@@ -20,7 +20,7 @@ One command on Ubuntu installs K3s, astroctl, Playit and your ASTRONEER servers.
 
 As of 2026-12-26 with astroctl 0.10.0, some things are not tested yet.
 
-- For Ubuntu 24.04 without WSL, only installation and removal are tested, automatically and in a virtual machine. A real computer and joining the game are not tested.
+- For Ubuntu 24.04 without WSL, only installation and removal are tested, automatically and in a virtual machine. A real computer and joining the game are not tested. For later versions see also [what was tested with two nodes](cluster.md#what-is-possible).
 - Two nodes were tested with service images v0.1.0. The step in which the installer connects node 2 is not tested.
 - The new game image was tested by one player for about 3 minutes, on one node in WSL 2. Several players at once and long sessions are not tested.
 
@@ -268,7 +268,7 @@ To uninstall with the defaults and without questions, use `| bash -s -- --yes`. 
 | Removed | Kept |
 | --- | --- |
 | K3s, the game servers, the Playit agent and the worlds | Backups in `~/.astroneer/backup` |
-| The other installed files in `~/.astroneer`, with certificates, tokens and agent files | Your own files directly in `~/.astroneer` and agent files that you changed. This includes `.env` with a sudo password, so delete it yourself. |
+| The other installed files in `~/.astroneer`, with certificates, tokens and agent files | Your own files directly in `~/.astroneer` and agent files that you changed. This includes `.env` with keys and passwords, so delete it yourself. |
 | This cluster in your kubeconfig and the `KUBECONFIG` setting for bash, zsh and fish | Other clusters in your kubeconfig and `.bak` files. With other clusters, the `KUBECONFIG` setting stays too. |
 | The host name of the management API in `/etc/hosts` | `generateHosts=false` in `/etc/wsl.conf` |
 | `astroctl` | Ubuntu packages such as `curl` and `openssl`, and `ufw` rules you added |

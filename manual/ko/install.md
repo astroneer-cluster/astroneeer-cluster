@@ -20,7 +20,7 @@ Ubuntu에서 명령 한 줄로 K3s, astroctl, Playit, ASTRONEER 서버를 설치
 
 2026-12-26, astroctl 0.10.0 기준으로 아직 확인하지 않은 것이 있습니다.
 
-- 직접 설치한 Ubuntu 24.04는 가상 머신에서 설치와 삭제만 자동으로 시험합니다. 실제 PC와 게임 접속은 확인하지 않았습니다.
+- 직접 설치한 Ubuntu 24.04는 가상 머신에서 설치와 삭제만 자동으로 시험합니다. 실제 PC와 게임 접속은 확인하지 않았습니다. 이후 버전은 [노드 2대로 시험한 내용](cluster.md#할-수-있는-것)도 참고하세요.
 - 노드 2대는 서비스 이미지 v0.1.0으로 확인했습니다. 스크립트가 노드 2를 새로 연결하는 과정은 확인하지 않았습니다.
 - 새 게임 이미지는 WSL 2의 노드 1대에서 한 명이 약 3분 동안 접속해 확인했습니다. 여러 명의 동시 접속과 긴 플레이는 확인하지 않았습니다.
 
@@ -268,7 +268,7 @@ curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/late
 | 삭제하는 것 | 남기는 것 |
 | --- | --- |
 | K3s와 게임 서버, Playit 에이전트, 월드 | `~/.astroneer/backup`의 백업 |
-| `~/.astroneer`의 나머지 설치 파일, 인증서, 토큰, 에이전트용 파일 | `~/.astroneer` 바로 아래에 직접 넣은 파일과 고친 에이전트용 파일. sudo 암호를 저장한 `.env`도 남으니 직접 지우세요. |
+| `~/.astroneer`의 나머지 설치 파일, 인증서, 토큰, 에이전트용 파일 | `~/.astroneer` 바로 아래에 직접 넣은 파일과 고친 에이전트용 파일. 키와 암호가 든 `.env`도 남으니 직접 지우세요. |
 | kubeconfig의 이 클러스터 설정과 bash, zsh, fish의 `KUBECONFIG` 설정 | kubeconfig의 다른 클러스터 설정과 `.bak` 파일. 다른 클러스터 설정이 있으면 `KUBECONFIG` 설정도 남깁니다. |
 | `/etc/hosts`의 관리 API 호스트 이름 | `/etc/wsl.conf`의 `generateHosts=false` |
 | `astroctl` | `curl`, `openssl` 같은 Ubuntu 패키지와 직접 추가한 `ufw` 규칙 |

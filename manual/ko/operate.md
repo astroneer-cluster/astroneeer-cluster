@@ -130,7 +130,7 @@ astroctl cluster upgrade factory --context $ctx --image <현재 이미지@sha256
 
 ## Playit 키 바꾸기
 
-Playit에서 터널을 새 키의 에이전트로 먼저 옮깁니다. 공개 주소가 바뀌는 서버는 `astroctl stop <ID> --wait`로 중지합니다. 그다음 기존 키를 지우고 스크립트를 다시 실행합니다.
+Playit에서 터널을 새 키의 에이전트로 먼저 옮깁니다. 공개 주소가 바뀌는 서버는 `astroctl stop <ID> --wait`로 중지합니다. `~/.astroneer/.env`에 `PLAYIT_KEY_1`이 있으면 그곳에 새 키를 입력합니다. 스크립트는 파일의 키를 쓰고 묻지 않습니다. 그다음 기존 키를 지우고 스크립트를 다시 실행합니다.
 
 ```sh
 curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh &&
@@ -172,7 +172,7 @@ claude        # 또는 codex, agy
 | `.agents/skills`, `.claude/skills` | `astroneer-monitor`는 조회만 하고, `astroneer-manage`는 서버와 월드를 변경합니다. 0.10.0보다 새 버전에는 서버 추가, 업데이트, 삭제를 맡는 `astroneer-setup`과 노드와 저장소를 맡는 `astroneer-cluster`도 있습니다. |
 | `.agents/askpass` | `sudo -A`에 암호를 전달하는 프로그램 |
 
-승인하기 전에 어시스턴트가 실행하려는 명령을 확인하세요. astroctl을 업데이트한 뒤 `astroctl init`을 다시 실행하면 이 파일도 새 버전으로 바뀝니다. 직접 고친 파일은 그대로 둡니다.
+승인하기 전에 어시스턴트가 실행하려는 명령을 확인하세요. astroctl을 업데이트한 뒤 `astroctl init`을 다시 실행하면 이 파일도 새 버전으로 바뀝니다. 직접 고친 파일은 그대로 둡니다. `agy`용 파일은 공식 문서에 맞췄지만 아직 직접 시험하지 않았습니다.
 
 서버 조회와 관리에는 보통 `sudo`가 필요 없습니다. 서버 추가나 K3s 재시작처럼 `sudo`가 필요한 작업까지 맡길 때만 암호를 `~/.astroneer/.env`에 저장하세요. 다음 명령은 암호를 화면이나 셸 기록에 남기지 않습니다.
 

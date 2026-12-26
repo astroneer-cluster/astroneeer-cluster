@@ -81,6 +81,7 @@ nano ~/.astroneer/.env
 ```
 
 - Never write a key or password into the chat. The assistant has instructions not to open the file after you entered them.
+- Write each value directly after the equals sign and without quotes.
 - With `SUDO_PASSWORD` the installer and the assistant can do the steps that need `sudo`. The password is stored as plain text and gives administrator rights. Delete this line when you no longer need it. Without the line, run the commands with `sudo` in your own terminal.
 - The installer also needs the Playit key when you add a server or update later. Keep the file for that.
 - The installer stops if it finds an unknown key or a mark that is still open, so put nothing else into the file.
@@ -91,7 +92,7 @@ nano ~/.astroneer/.env
 This part and the next are written for the assistant.
 
 1. **Read first.** Read the part for the task below and the parts of other pages it links to. The other pages are in the same folder as this one, for example `install.md` next to `assistant.md`. The commands and values here take priority over what you remember. `--help` of the installed version takes priority over these pages.
-2. **Find out what you can.** Run the commands of the task that only read, and do not ask the user for something a command shows.
+2. **Find out what you can.** Run the commands of the task that only read, and do not ask the user for something a command shows. The context for `--context` is `astroneer`, or `astro-wsl` in WSL. If each of your commands starts in a new shell, set `KUBECONFIG=~/.kube/config` and other variables again each time.
 3. **Ask for the rest once.** Put every open question of the table into one message, in the language of the user, each with its default. Skip what the user has already said. Start only when all required answers are there.
 4. **Keep secrets out of the chat.** Never ask for a key, password or token. Write a `<…>` mark into the settings file and ask the user to replace it. After that never open, print or copy the file.
 5. **Show the plan.** Say what will change, which servers stop, who gets disconnected and what is deleted. Then wait for the approval. A request that names the action and the server is the approval for that action only.
@@ -109,20 +110,39 @@ END
 )
 
 # Set one value without showing the others.
-sed -i '/^SERVER_COUNT=/d' ~/.astroneer/.env; echo 'SERVER_COUNT=2' >> ~/.astroneer/.env
+sed -i -e '/^SERVER_COUNT=/d' -e '$a\' ~/.astroneer/.env; echo 'SERVER_COUNT=2' >> ~/.astroneer/.env
 
 # Show only the names of the values that the user still has to enter. No output means that all are there.
 sed -n 's/=<.*>$//p' ~/.astroneer/.env
 
 # Check the form of the key without showing it. The result has to be 1.
-grep -cE '^PLAYIT_KEY_1=[0-9a-fA-F]{64}$' ~/.astroneer/.env
+grep -cE '^PLAYIT_KEY_1=[0-9a-f]{64}$' ~/.astroneer/.env
 ```
+
+You have no terminal in which `sudo` could ask for the password. When `sudo -n true` does not work, write `SUDO_ASKPASS=~/.astroneer/.agents/askpass sudo -A` instead of `sudo`. This small program reads `SUDO_PASSWORD` from the settings file. Never run it yourself, because it prints the password. The installer brings it. If you need it before the installation, for example for `ufw`, get it first:
+
+```sh
+mkdir -p -m 700 ~/.astroneer/.agents
+curl -fsSLo ~/.astroneer/.agents/askpass https://raw.githubusercontent.com/astroneer-cluster/astroneeer-cluster/main/cli/agent/askpass.sh
+chmod 700 ~/.astroneer/.agents/askpass
+```
+
+Delete this copy with `rm ~/.astroneer/.agents/askpass` before you run the installer. Otherwise it counts as a file of the user and is never updated.
 
 When the user does not want to save the password for `sudo`, prepare everything else and ask them to run the command with `sudo`, or the installer, in their own terminal.
 
 ## Information for each task
 
 **Required** means that you cannot start without the answer. **Secret** means that the user enters it in the settings file.
+
+Every run of the installer needs these values in the settings file, also when you add a server, update or move a world. Check them before you stop or delete anything.
+
+| Setting | When | How to check it |
+| --- | --- | --- |
+| `PLAYIT_KEY_1` | Always | The command above shows 1. |
+| `SUDO_PASSWORD` | When `sudo -n true` does not work. The uninstaller needs it too. | `grep -c '^SUDO_PASSWORD=.' ~/.astroneer/.env` shows 1. |
+| `NODE2_DISTRO`, `PLAYIT_KEY_2` | With node 2 in WSL | `kubectl -n astro-router get deployment playit-agent-2` finds it. |
+| `API_HOST` | When the installation uses another name than `astro.example.test` | `kubectl -n astro-router get ingress astro-api -o jsonpath='{.spec.rules[0].host}'` |
 
 ### Install
 
@@ -134,24 +154,25 @@ Find out first:
 . /etc/os-release; echo "$ID $VERSION_ID"; uname -m; ps -p 1 -o comm=; id -u; hostname
 grep -i microsoft /proc/sys/kernel/osrelease      # a result means WSL
 ss -lnt | grep -E ':(80|443|6443|10250) '         # has to be empty
+grep -s '^ENABLED=yes' /etc/ufw/ufw.conf          # a result means that ufw is on
 nproc; free -h; df -h ~; ls -d ~/.astroneer ~/.kube 2>/dev/null
 ```
 
-Stop and explain it when the environment is not in the [list of supported environments](install.md#supported-environments), a port is in use or another cluster is in `~/.kube/config`.
+Stop and explain it when the environment is not in the [list of supported environments](install.md#supported-environments), a port is in use or another cluster is in `~/.kube/config`. When `ufw` is on, open it for the Pods [as described there](install.md#ubuntu-without-wsl) before you run the installer.
 
 | Setting | Question for the user | Valid answer | Default |
 | --- | --- | --- | --- |
-| `PLAYIT_KEY_1` | Do you have a Playit agent and one UDP port for each server? If not, guide the user through [Set up Playit](install.md#2-set-up-playit). | Required, secret. 64 hexadecimal digits | |
+| `PLAYIT_KEY_1` | Do you have a Playit agent and one UDP port for each server? If not, guide the user through [Set up Playit](install.md#2-set-up-playit). | Required, secret. 64 digits from 0-9 and a-f | |
 | `SERVER_COUNT` | How many game servers do you want? | 1 to 128 | `1` |
-| `SERVER_1_ID` | Which short ID do you want for the commands? It cannot be changed later. | Up to 15 characters: a-z, 0-9 and single hyphens. Starts with a letter. Not `servers` or `game` | `factory`, `second`, `server-3` |
+| `SERVER_1_ID` | Which short ID do you want for the commands? It cannot be changed later. | Up to 15 characters: a-z, 0-9 and single hyphens. Starts with a letter and does not end with a hyphen. Not `servers` or `game` | `factory`, `second`, `server-3` |
 | `SERVER_1_NAME` | Which name should the game show? | ASCII characters | `Astroneer <ID>` |
 | `SERVER_1_PASSWORD` | Should joining need a password? | Secret. ASCII characters, or empty for none | None |
 | `SERVER_1_OWNER` | What is the Steam display name of the owner? | ASCII characters | None |
 | `SERVER_1_MAX_PLAYERS` | How many players at most? | 1 to 8 | `8` |
-| `STORAGE_CLASS` | Is one computer enough, or should worlds move between several? For several see [Nodes and storage](cluster.md#choose-a-storage). | Name of a storage class | `local-path` |
+| `STORAGE_CLASS` | Is one computer enough, or should worlds move between several? For several, install with the default first. Then follow [Nodes and storage](cluster.md#choose-a-storage) to add the nodes and the storage and to move the worlds. | Name of a storage class | `local-path` |
 | `AUTOSTART` | Only with WSL: should the servers start when you sign in to Windows? | `yes` or `no` | `no`. Recommend `yes`. |
 | `NODE2_DISTRO`, `PLAYIT_KEY_2` | Only with WSL, and only if the user asks for two nodes: which distribution is node 2? | Name in `wsl.exe --list`. The key is secret. | None |
-| `SUDO_PASSWORD` | Do not ask if `sudo -n true` works. | Secret | |
+| `SUDO_PASSWORD` | Do you want to save your password for `sudo` in the file, or run the installer yourself? Do not ask if `sudo -n true` works. | Secret | |
 
 The other servers use `SERVER_2_`, `SERVER_3_` and so on. Ask about the ID, name, password, owner and players for each one. The host name `API_HOST` rarely matters, so use the default and do not ask.
 
@@ -171,7 +192,7 @@ Check: `astroctl list` and `astroctl status <ID>` show every server as `ready`, 
 
 Page: [Run it again and update](install.md#run-it-again-and-update)
 
-Find out first: `astroctl list` shows the servers, and `grep -E '_(ID|PORT)=|COUNT=' ~/.astroneer/setup/servers.env` shows their numbers and ports.
+Find out first: `astroctl list` shows the servers, and `cat ~/.astroneer/setup/servers.env` shows their numbers, IDs and ports.
 
 | Setting | Question for the user | Valid answer | Default |
 | --- | --- | --- | --- |
@@ -179,8 +200,7 @@ Find out first: `astroctl list` shows the servers, and `grep -E '_(ID|PORT)=|COU
 | `SERVER_<n>_ID`, `_NAME`, `_PASSWORD`, `_OWNER`, `_MAX_PLAYERS` | The same questions as for the installation, only for the new servers | See above | See above |
 | `SERVER_<n>_NODE` | Only with several nodes: which computer should run it? | Name in `kubectl get nodes` | The first node |
 | Playit port | Does Playit have a free UDP port for each new server? | Yes. Otherwise add a tunnel first | |
-| `PLAYIT_KEY_1` | Only if the settings file does not have it any more | Secret | |
-| `API_HOST` | Do not ask. Set it only if `grep '"url"' ~/.astroneer/auth.json` shows another name than `astro.example.test`. | Host name | `astro.example.test` |
+| Other values | Only what is missing from the [settings that every run needs](#information-for-each-task) | See there | |
 
 Never change the numbers and IDs of the present servers. Use the installer of the installed version, so that nothing else is updated:
 
@@ -189,7 +209,7 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/dow
 bash ubuntu-setup.sh --yes
 ```
 
-It skips what is already there. Players can lose the connection for a moment, so ask first when somebody is online.
+It skips what is already there. Players can lose the connection for a moment, so ask first when somebody is online. It also starts servers that are stopped. If they should stay stopped, add `--no-start` and start only the new one with `astroctl start <ID> --wait --timeout 1500`.
 
 ### Update
 
@@ -221,7 +241,7 @@ Pages: [Add an admin](operate.md#add-an-admin), [Game commands](astroctl.md#game
 | --- | --- | --- |
 | Make an admin | The URL of the Steam profile or its 17-digit number. A display name is not enough. May the server restart? | `astroctl admin <ID> <profile> --context <context>`, then with `--apply` |
 | Take the admin rights away | The same | The same with `--remove` |
-| Allow only some players | The names of the players in the game | `astroctl category <ID> <name> whitelisted --wait` for each one, then `astroctl whitelist <ID> on --wait` |
+| Allow only some players | The names in the game of all who may join, also of the owner | `astroctl category <ID> <name> whitelisted --wait` for each one, then `astroctl whitelist <ID> on --wait` |
 | Remove a player | Which player? Show the names. | `astroctl kick <ID> <player ID> --wait` |
 | Block a player | Which player? The name goes on the list, and other players can have the same name. | `astroctl category <ID> <name> blacklisted --wait` |
 
@@ -248,7 +268,7 @@ Find out first: `astroctl list`, `astroctl players <ID>` for each server, `kubec
 | `REMOVE_NODE` | Should Node.js go too? Other programs can use it. | `yes` or `no` | `no` |
 | `NODE2_DISTRO` | Only with WSL and two nodes: should node 2 go too? | Name of the distribution, or empty | Stays |
 
-Before that, [remove other nodes](cluster.md#remove-a-node) and [other storage](cluster.md#remove-a-storage). The script refuses to start while they are there.
+Before that, remove [nodes that you added yourself](cluster.md#remove-a-node) and [other storage](cluster.md#remove-a-storage). The script refuses to start while they are there. Node 2 in WSL is different. The script removes it when you put `NODE2_DISTRO=<name>` before `bash`.
 
 ```sh
 curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-uninstall.sh

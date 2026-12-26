@@ -14,6 +14,8 @@
 export KUBECONFIG=~/.kube/config ctx=astroneer
 ```
 
+코딩 어시스턴트처럼 명령마다 새 셸이 열린다면 두 값을 매번 다시 설정합니다.
+
 ## 할 수 있는 것
 
 - **노드**는 K3s 클러스터에 속한 컴퓨터입니다. 첫 번째 노드는 설치 스크립트를 실행한 컴퓨터이며 클러스터를 제어합니다. 이 컴퓨터가 꺼지면 서버를 관리하거나 접속할 수 없습니다.
@@ -52,9 +54,11 @@ export KUBECONFIG=~/.kube/config ctx=astroneer
 ssh-copy-id <사용자>@<새 컴퓨터의 주소>
 ```
 
+코딩 어시스턴트에게 맡기려면 키의 암호(passphrase)를 비워 두세요. 암호가 있는 키는 `ssh-agent`를 쓸 때만 동작합니다.
+
 나머지 단계를 코딩 어시스턴트에게 맡기고 새 컴퓨터의 `sudo`가 암호를 묻는다면 암호를 그 컴퓨터에 저장합니다. `ssh`로 로그인해 `mkdir -p -m 700 ~/.astroneer`를 실행한 뒤 [코딩 어시스턴트로 관리](operate.md#코딩-어시스턴트로-관리)에 있는 명령을 실행하세요.
 
-**2. 노드 사이의 방화벽을 엽니다.** 두 컴퓨터에서 모두 `sudo ufw status`가 `inactive`이면 건너뜁니다. 아니면 컴퓨터마다 상대 컴퓨터의 주소를 넣어 실행합니다. 이 포트를 공유기에서 외부로 열지 마세요.
+**2. 노드 사이의 방화벽을 엽니다.** 두 컴퓨터에서 모두 `sudo ufw status`가 `inactive`이면 건너뜁니다. 아니면 컴퓨터마다 상대 컴퓨터의 주소를 넣어 실행합니다. 공유기에서 TCP 6443, TCP 10250, UDP 8472 포트를 외부로 열지 마세요.
 
 ```sh
 sudo ufw allow from <상대 컴퓨터의 주소>
@@ -206,18 +210,21 @@ kubectl get pv -o custom-columns='WORLD:.spec.claimRef.name,STORAGE:.spec.storag
 | 서버 | 어느 서버를 옮길까요? | `astroctl list` |
 | 옮길 곳 | 어느 저장소나 노드로 옮길까요? | `kubectl get storageclass`, `kubectl get nodes` |
 | 서버 번호 | 묻지 않습니다. | `cat ~/.astroneer/setup/servers.env` |
+| 설정 파일 | 빠진 값만 묻습니다. 원래 월드를 삭제한 뒤 3단계에서 설치 스크립트를 실행하므로 1단계 전에 확인합니다. | [실행할 때마다 필요한 설정](assistant.md#작업별로-필요한-정보) |
 | 시간 | 서버를 최대 30분 동안 꺼도 되나요? | `astroctl players <ID>` |
 | 승인 | 백업한 뒤 원래 월드를 삭제합니다. 괜찮나요? | 필수 |
 
 예시는 번호가 1인 `factory` 서버를 옮깁니다.
 
-**1. 중지하고 백업합니다.** 서버가 이미 중지되어 있으면 첫 명령은 건너뜁니다. 마지막 명령은 백업의 내용만 보여 줍니다. 예상한 저장이 목록에 있을 때만 계속하세요.
+**1. 중지하고 백업합니다.** 서버가 이미 중지되어 있으면 첫 명령은 건너뜁니다. 마지막 명령은 백업의 내용만 보여 줍니다.
 
 ```sh
 astroctl stop factory --wait
-astroctl backup factory --context $ctx --file ~/.astroneer/backup/factory-move.tar.gz
-astroctl restore factory --context $ctx --file ~/.astroneer/backup/factory-move.tar.gz --with-settings
+astroctl backup factory --context $ctx --file ~/.astroneer/backup/factory-move.tar.gz &&
+  astroctl restore factory --context $ctx --file ~/.astroneer/backup/factory-move.tar.gz --with-settings
 ```
+
+백업이 성공하고 목록의 저장 파일과 날짜가 맞을 때만 계속하세요. 파일이 이미 있다고 나오면 예전에 옮길 때 만든 백업이라 옛 월드가 들어 있습니다. 그때는 이 순서의 모든 명령에 새 파일 이름을 쓰세요.
 
 **2. 원래 월드를 삭제합니다.** 백업이 없으면 되돌릴 수 없습니다.
 
@@ -241,15 +248,19 @@ astroctl start factory --wait --timeout 1500
 astroctl saves factory
 ```
 
-중간에 실패해도 백업에 모두 남아 있습니다. 원인을 고치고 3단계부터 계속하세요. 서버에 접속해 월드를 확인할 때까지 백업을 지우지 마세요. 새 위치는 [월드마다 저장소를 보여 주는 명령](#새-서버를-다른-노드나-저장소에-만들기)으로 확인합니다.
+2~4단계에서 실패해도 백업에 모두 남아 있습니다. 원인을 고치고 3단계부터 계속하세요. 서버에 접속해 월드를 확인할 때까지 백업을 지우지 마세요. 새 위치는 [월드마다 저장소를 보여 주는 명령](#새-서버를-다른-노드나-저장소에-만들기)으로 확인합니다.
 
 ## 노드 제거
+
+직접 추가한 컴퓨터에만 해당합니다. WSL의 노드 2는 [삭제 스크립트](install.md#삭제)가 노드 1과 함께 삭제합니다.
 
 | 정보 | 사용자에게 할 질문 | 확인 방법 |
 | --- | --- | --- |
 | 노드 | 어느 컴퓨터를 뺄까요? 첫 번째 노드는 뺄 수 없습니다. | `kubectl get nodes` |
 | 그 노드의 월드 | 월드를 각각 어디로 옮길까요? 아니면 삭제해도 되나요? | [월드마다 저장소를 보여 주는 명령](#새-서버를-다른-노드나-저장소에-만들기) |
-| 시간 | 그 노드의 서버를 꺼도 되나요? | `kubectl get pods -n astro-servers -o wide` |
+| 시간 | 그 노드의 서버를 꺼도 되나요? `playit-agent`나 `astro-router-relay`가 그 노드에 있으면 모든 서버의 접속이 잠시 끊깁니다. | `kubectl get pods -A -o wide --field-selector spec.nodeName=<이름>` |
+
+월드를 옮기지 않고 삭제하려면 [월드 옮기기](#월드-옮기기)의 1단계와 2단계만 진행합니다.
 
 **1. 월드를 옮깁니다.** 그 노드에 묶인 월드를 [월드 옮기기](#월드-옮기기)로 옮깁니다. 그 노드에서 실행 중인 다른 서버는 `astroctl stop <ID> --wait`로 중지합니다.
 
@@ -277,6 +288,10 @@ kubectl delete node <이름>
 sudo /usr/local/bin/k3s-agent-uninstall.sh
 ```
 
+**5. 서버를 다시 시작합니다.** 1단계에서 중지한 서버를 `astroctl start <ID> --wait --timeout 1500`으로 시작합니다.
+
+그 컴퓨터에 `sudo` 암호를 저장했다면 그곳에서 `rm ~/.astroneer/.env`로 지우세요.
+
 [노드 추가](#노드-추가)의 4단계에서 만든 폴더는 그 컴퓨터에 남습니다. Longhorn이나 OpenEBS를 썼다면 `/var/lib/longhorn`이나 `/var/openebs`도 남습니다. 필요한 월드가 없는지 확인한 뒤에만 지우세요. `ufw`를 쓴다면 추가한 규칙도 지웁니다.
 
 ## 저장소 제거
@@ -287,6 +302,8 @@ Longhorn이나 OpenEBS가 설치되어 있으면 삭제 스크립트가 실행�
 | --- | --- | --- |
 | 저장소의 월드 | 로컬 폴더로 옮길까요, 아니면 백업한 뒤 삭제할까요? | [월드마다 저장소를 보여 주는 명령](#새-서버를-다른-노드나-저장소에-만들기) |
 | 다른 용도 | 다른 프로그램도 이 저장소를 쓰나요? | `kubectl get pvc -A` |
+
+월드를 옮기지 않고 삭제하려면 [월드 옮기기](#월드-옮기기)의 1단계와 2단계만 진행합니다.
 
 **1.** [모든 월드를 옮깁니다](#월드-옮기기). `STORAGE_CLASS`는 `local-path`로 적습니다. `kubectl get pvc -A`에 제거할 스토리지 클래스가 더 이상 나오지 않아야 합니다.
 

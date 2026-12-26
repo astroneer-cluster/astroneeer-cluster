@@ -81,6 +81,7 @@ nano ~/.astroneer/.env
 ```
 
 - 키와 암호를 채팅에 적지 마세요. 어시스턴트는 입력이 끝난 파일을 열지 않도록 안내받습니다.
+- 값은 등호 바로 뒤에 따옴표 없이 적으세요.
 - `SUDO_PASSWORD`를 적어 두면 설치 스크립트와 어시스턴트가 `sudo`가 필요한 단계까지 진행합니다. 암호가 그대로 저장되고 관리자 권한을 주게 되므로 필요 없어지면 이 줄을 지우세요. 적지 않았다면 `sudo`가 필요한 명령은 터미널에서 직접 실행합니다.
 - 나중에 서버를 추가하거나 업데이트할 때도 Playit 키가 필요하니 파일을 보관하세요.
 - 모르는 키가 있거나 표시가 남아 있으면 설치 스크립트가 멈춥니다. 다른 내용은 넣지 마세요.
@@ -91,10 +92,10 @@ nano ~/.astroneer/.env
 여기부터는 어시스턴트가 읽을 내용입니다.
 
 1. **먼저 읽습니다.** 아래에서 해당 작업을 찾아 읽고, 그 작업이 연결하는 다른 문서의 해당 부분도 읽습니다. 다른 문서는 이 문서와 같은 폴더에 있습니다. 예를 들어 `install.md`는 `assistant.md` 옆에 있습니다. 기억하고 있는 내용보다 이 문서의 명령과 값을 따릅니다. 설치된 버전의 `--help`는 이 문서보다 우선합니다.
-2. **알아낼 수 있는 것은 직접 확인합니다.** 작업에 적힌 조회 명령을 실행하고, 명령으로 알 수 있는 것은 사용자에게 묻지 않습니다.
+2. **알아낼 수 있는 것은 직접 확인합니다.** 작업에 적힌 조회 명령을 실행하고, 명령으로 알 수 있는 것은 사용자에게 묻지 않습니다. `--context`에 쓸 컨텍스트는 `astroneer`이고 WSL에서는 `astro-wsl`입니다. 명령마다 새 셸이 열린다면 `KUBECONFIG=~/.kube/config`와 다른 변수를 매번 다시 설정합니다.
 3. **나머지는 한 번에 묻습니다.** 표에서 아직 모르는 항목을 모두 한 메시지에 담아 사용자의 언어로 묻고, 항목마다 기본값을 알려 줍니다. 이미 말한 것은 다시 묻지 않습니다. 필수 항목의 답이 모두 있을 때만 시작합니다.
 4. **비밀 값은 채팅에 넣지 않습니다.** 키, 암호, 토큰을 묻지 않습니다. 설정 파일에 `<…>` 표시를 적고 사용자에게 바꿔 달라고 합니다. 그 뒤에는 파일을 열거나 출력하거나 복사하지 않습니다.
-5. **계획을 보여 줍니다.** 무엇이 바뀌고, 어떤 서버가 중지되고, 누가 접속이 끊기고, 무엇이 삭제되는지 알린 뒤 승인을 기다립니다. 작업과 서버를 정확히 말한 요청은 그 작업에 대한 승인입니다.
+5. **계획을 보여 줍니다.** 무엇이 바뀌고, 어떤 서버가 중지되고, 누가 접속이 끊기고, 무엇이 삭제되는지 알린 뒤 승인을 기다립니다. 작업과 서버를 정확히 말한 요청은 그 작업만 승인한 것으로 봅니다.
 6. **끝까지 실행합니다.** 설치와 게임 시작은 30분쯤 걸릴 수 있으니 제한 시간을 길게 잡거나 백그라운드로 실행합니다. 오류가 나면 메시지를 읽고 원인을 고친 뒤 같은 명령을 다시 실행합니다. [문제 해결](troubleshooting.md)을 참고합니다. 오류를 넘기려고 월드, PVC, Pod, 네임스페이스를 삭제하지 않습니다.
 7. **확인하고 알립니다.** 확인한 것, 확인하지 않은 것, Steam 접속처럼 사용자만 확인할 수 있는 것을 나누어 알립니다.
 
@@ -109,20 +110,39 @@ END
 )
 
 # 다른 값을 보지 않고 값 하나를 바꿉니다.
-sed -i '/^SERVER_COUNT=/d' ~/.astroneer/.env; echo 'SERVER_COUNT=2' >> ~/.astroneer/.env
+sed -i -e '/^SERVER_COUNT=/d' -e '$a\' ~/.astroneer/.env; echo 'SERVER_COUNT=2' >> ~/.astroneer/.env
 
 # 사용자가 아직 입력하지 않은 값의 이름만 봅니다. 아무것도 나오지 않으면 모두 입력한 것입니다.
 sed -n 's/=<.*>$//p' ~/.astroneer/.env
 
 # 키를 보지 않고 형식만 확인합니다. 결과가 1이어야 합니다.
-grep -cE '^PLAYIT_KEY_1=[0-9a-fA-F]{64}$' ~/.astroneer/.env
+grep -cE '^PLAYIT_KEY_1=[0-9a-f]{64}$' ~/.astroneer/.env
 ```
+
+어시스턴트에게는 `sudo`가 암호를 물어볼 터미널이 없습니다. `sudo -n true`가 실패하면 `sudo` 대신 `SUDO_ASKPASS=~/.astroneer/.agents/askpass sudo -A`를 씁니다. 이 작은 프로그램은 설정 파일의 `SUDO_PASSWORD`를 읽습니다. 암호를 출력하므로 직접 실행하지 않습니다. 설치 스크립트가 이 프로그램을 준비합니다. `ufw` 설정처럼 설치하기 전에 필요하면 먼저 받습니다.
+
+```sh
+mkdir -p -m 700 ~/.astroneer/.agents
+curl -fsSLo ~/.astroneer/.agents/askpass https://raw.githubusercontent.com/astroneer-cluster/astroneeer-cluster/main/cli/agent/askpass.sh
+chmod 700 ~/.astroneer/.agents/askpass
+```
+
+설치 스크립트를 실행하기 전에 이 복사본을 `rm ~/.astroneer/.agents/askpass`로 지웁니다. 남겨 두면 사용자가 만든 파일로 여겨 업데이트하지 않습니다.
 
 사용자가 `sudo` 암호를 저장하고 싶어 하지 않으면 나머지를 모두 준비한 뒤, `sudo`가 필요한 명령이나 설치 스크립트를 터미널에서 직접 실행해 달라고 합니다.
 
 ## 작업별로 필요한 정보
 
 **필수**는 답이 없으면 시작할 수 없다는 뜻입니다. **비밀**은 사용자가 설정 파일에 직접 입력한다는 뜻입니다.
+
+설치 스크립트를 실행할 때마다 설정 파일에 다음 값이 있어야 합니다. 서버를 추가하거나, 업데이트하거나, 월드를 옮길 때도 마찬가지입니다. 무엇이든 중지하거나 삭제하기 전에 확인합니다.
+
+| 설정 | 필요한 경우 | 확인 방법 |
+| --- | --- | --- |
+| `PLAYIT_KEY_1` | 항상 | 위의 명령에서 1이 나옵니다. |
+| `SUDO_PASSWORD` | `sudo -n true`가 실패할 때. 삭제 스크립트에도 필요합니다. | `grep -c '^SUDO_PASSWORD=.' ~/.astroneer/.env`에서 1이 나옵니다. |
+| `NODE2_DISTRO`, `PLAYIT_KEY_2` | WSL에 노드 2가 있을 때 | `kubectl -n astro-router get deployment playit-agent-2`에 나옵니다. |
+| `API_HOST` | `astro.example.test`가 아닌 이름으로 설치했을 때 | `kubectl -n astro-router get ingress astro-api -o jsonpath='{.spec.rules[0].host}'` |
 
 ### 설치
 
@@ -134,24 +154,25 @@ grep -cE '^PLAYIT_KEY_1=[0-9a-fA-F]{64}$' ~/.astroneer/.env
 . /etc/os-release; echo "$ID $VERSION_ID"; uname -m; ps -p 1 -o comm=; id -u; hostname
 grep -i microsoft /proc/sys/kernel/osrelease      # 결과가 있으면 WSL
 ss -lnt | grep -E ':(80|443|6443|10250) '         # 결과가 없어야 합니다
+grep -s '^ENABLED=yes' /etc/ufw/ufw.conf          # 결과가 있으면 ufw가 켜져 있음
 nproc; free -h; df -h ~; ls -d ~/.astroneer ~/.kube 2>/dev/null
 ```
 
-[지원 환경](install.md#지원-환경)에 없는 컴퓨터이거나, 포트를 이미 쓰고 있거나, `~/.kube/config`에 다른 클러스터가 있으면 멈추고 이유를 설명합니다.
+[지원 환경](install.md#지원-환경)에 없는 컴퓨터이거나, 포트를 이미 쓰고 있거나, `~/.kube/config`에 다른 클러스터가 있으면 멈추고 이유를 설명합니다. `ufw`가 켜져 있으면 설치하기 전에 [안내대로](install.md#직접-설치한-ubuntu) Pod 통신을 허용합니다.
 
 | 설정 | 사용자에게 할 질문 | 쓸 수 있는 값 | 기본값 |
 | --- | --- | --- | --- |
-| `PLAYIT_KEY_1` | Playit 에이전트와 서버 수만큼의 UDP 포트가 있나요? 없으면 [Playit 설정](install.md#2-playit-설정)을 함께 진행합니다. | 필수, 비밀. 64자리 16진수 | |
+| `PLAYIT_KEY_1` | Playit 에이전트와 서버 수만큼의 UDP 포트가 있나요? 없으면 [Playit 설정](install.md#2-playit-설정)을 함께 진행합니다. | 필수, 비밀. 0-9와 a-f로 된 64자리 | |
 | `SERVER_COUNT` | 게임 서버를 몇 대 설치할까요? | 1~128 | `1` |
-| `SERVER_1_ID` | 명령에 쓸 짧은 ID를 무엇으로 할까요? 나중에 바꿀 수 없습니다. | 영문 소문자로 시작하고 소문자, 숫자, 하이픈으로 15자까지. 하이픈은 연달아 쓰지 않습니다. `servers`, `game`은 제외 | `factory`, `second`, `server-3` |
+| `SERVER_1_ID` | 명령에 쓸 짧은 ID를 무엇으로 할까요? 나중에 바꿀 수 없습니다. | 영문 소문자로 시작하고 소문자, 숫자, 하이픈으로 15자까지. 하이픈은 연달아 쓰거나 끝에 쓸 수 없습니다. `servers`, `game`은 제외 | `factory`, `second`, `server-3` |
 | `SERVER_1_NAME` | 게임에 어떤 이름으로 표시할까요? | 영문, 숫자, ASCII 기호 | `Astroneer <ID>` |
 | `SERVER_1_PASSWORD` | 접속 암호를 쓸까요? | 비밀. 영문, 숫자, ASCII 기호. 비우면 암호 없음 | 없음 |
 | `SERVER_1_OWNER` | 소유자의 Steam 표시 이름은 무엇인가요? | 영문, 숫자, ASCII 기호 | 없음 |
 | `SERVER_1_MAX_PLAYERS` | 최대 몇 명까지 접속하나요? | 1~8 | `8` |
-| `STORAGE_CLASS` | 컴퓨터 한 대면 충분한가요, 아니면 월드를 여러 컴퓨터로 옮길 수 있어야 하나요? 여러 대라면 [저장소 고르기](cluster.md#저장소-고르기)를 봅니다. | 스토리지 클래스 이름 | `local-path` |
+| `STORAGE_CLASS` | 컴퓨터 한 대면 충분한가요, 아니면 월드를 여러 컴퓨터로 옮길 수 있어야 하나요? 여러 대라면 먼저 기본값으로 설치합니다. 그다음 [노드와 저장소](cluster.md#저장소-고르기)에 따라 노드와 저장소를 추가하고 월드를 옮깁니다. | 스토리지 클래스 이름 | `local-path` |
 | `AUTOSTART` | WSL에서만: Windows에 로그인할 때 서버를 자동으로 켤까요? | `yes` 또는 `no` | `no`. `yes`를 권합니다. |
 | `NODE2_DISTRO`, `PLAYIT_KEY_2` | WSL에서 사용자가 노드 2대를 원할 때만: 노드 2로 쓸 배포판은 무엇인가요? | `wsl.exe --list`에 나오는 이름. 키는 비밀입니다. | 없음 |
-| `SUDO_PASSWORD` | `sudo -n true`가 성공하면 묻지 않습니다. | 비밀 | |
+| `SUDO_PASSWORD` | `sudo` 암호를 파일에 저장할까요, 아니면 설치 스크립트를 직접 실행할까요? `sudo -n true`가 성공하면 묻지 않습니다. | 비밀 | |
 
 다른 서버는 `SERVER_2_`, `SERVER_3_`처럼 번호로 구분합니다. ID, 이름, 암호, 소유자, 인원은 서버마다 묻습니다. 호스트 이름 `API_HOST`는 바꿀 일이 거의 없으니 묻지 말고 기본값을 씁니다.
 
@@ -179,8 +200,7 @@ ASTROCTL_LANG=ko bash ubuntu-setup.sh --yes
 | `SERVER_<번호>_ID`, `_NAME`, `_PASSWORD`, `_OWNER`, `_MAX_PLAYERS` | 설치할 때와 같은 질문을 새 서버에 대해서만 합니다. | 위의 표와 같음 | 위의 표와 같음 |
 | `SERVER_<번호>_NODE` | 노드가 여러 대일 때만: 어느 컴퓨터에서 실행할까요? | `kubectl get nodes`에 나오는 이름 | 첫 번째 노드 |
 | Playit 포트 | Playit에 새 서버마다 쓸 빈 UDP 포트가 있나요? | 있어야 합니다. 없으면 터널부터 추가합니다. | |
-| `PLAYIT_KEY_1` | 설정 파일에 더 이상 없을 때만 | 비밀 | |
-| `API_HOST` | 묻지 않습니다. `grep '"url"' ~/.astroneer/auth.json`에 `astro.example.test`가 아닌 이름이 나올 때만 적습니다. | 호스트 이름 | `astro.example.test` |
+| 그 밖의 값 | [실행할 때마다 필요한 설정](#작업별로-필요한-정보) 중 빠진 것만 | 해당 표 참고 | |
 
 기존 서버의 번호와 ID는 바꾸지 않습니다. 다른 것이 함께 업데이트되지 않도록 설치된 버전과 같은 스크립트를 씁니다.
 
@@ -189,7 +209,7 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/dow
 ASTROCTL_LANG=ko bash ubuntu-setup.sh --yes
 ```
 
-이미 있는 것은 건너뜁니다. 접속이 잠시 끊길 수 있으니 접속자가 있으면 먼저 묻습니다.
+이미 있는 것은 건너뜁니다. 접속이 잠시 끊길 수 있으니 접속자가 있으면 먼저 묻습니다. 중지해 둔 서버도 함께 시작합니다. 계속 꺼 두려면 `--no-start`를 붙이고 새 서버만 `astroctl start <ID> --wait --timeout 1500`으로 시작합니다.
 
 ### 업데이트
 
@@ -221,7 +241,7 @@ ASTROCTL_LANG=ko bash ubuntu-setup.sh --yes
 | --- | --- | --- |
 | 관리자 등록 | Steam 프로필의 URL이나 17자리 번호. 표시 이름으로는 할 수 없습니다. 서버를 다시 시작해도 되나요? | `astroctl admin <ID> <프로필> --context <컨텍스트>`, 그다음 `--apply` 추가 |
 | 관리자 해제 | 위와 같음 | 위의 명령에 `--remove` 추가 |
-| 정한 사람만 접속 | 게임에서 쓰는 플레이어 이름 | 사람마다 `astroctl category <ID> <이름> whitelisted --wait`, 그다음 `astroctl whitelist <ID> on --wait` |
+| 정한 사람만 접속 | 소유자를 포함해 접속할 모든 사람이 게임에서 쓰는 이름 | 사람마다 `astroctl category <ID> <이름> whitelisted --wait`, 그다음 `astroctl whitelist <ID> on --wait` |
 | 접속자 내보내기 | 누구인가요? 이름을 보여 줍니다. | `astroctl kick <ID> <플레이어 ID> --wait` |
 | 차단 | 누구인가요? 이름으로 차단하므로 같은 이름을 쓰는 다른 사람도 막힐 수 있습니다. | `astroctl category <ID> <이름> blacklisted --wait` |
 
@@ -248,7 +268,7 @@ ASTROCTL_LANG=ko bash ubuntu-setup.sh --yes
 | `REMOVE_NODE` | Node.js도 삭제할까요? 다른 프로그램이 쓸 수 있습니다. | `yes` 또는 `no` | `no` |
 | `NODE2_DISTRO` | WSL에서 노드가 2대일 때만: 노드 2도 삭제할까요? | 배포판 이름. 비우면 남깁니다. | 남김 |
 
-그 전에 [다른 노드](cluster.md#노드-제거)와 [다른 저장소](cluster.md#저장소-제거)를 제거합니다. 남아 있으면 삭제 스크립트가 시작하지 않습니다.
+그 전에 [직접 추가한 노드](cluster.md#노드-제거)와 [다른 저장소](cluster.md#저장소-제거)를 제거합니다. 남아 있으면 삭제 스크립트가 시작하지 않습니다. WSL의 노드 2는 다릅니다. `bash` 앞에 `NODE2_DISTRO=<이름>`을 적으면 스크립트가 함께 삭제합니다.
 
 ```sh
 curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-uninstall.sh

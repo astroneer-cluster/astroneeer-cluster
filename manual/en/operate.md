@@ -129,7 +129,7 @@ Check the preview and add `--apply`. This does not add limits. If the request is
 
 ## Change the Playit key
 
-In Playit, assign the tunnels to the agent of the new key first. If a public address changes, stop that server with `astroctl stop <ID> --wait`. Then delete the old key and run the installer again.
+In Playit, assign the tunnels to the agent of the new key first. If a public address changes, stop that server with `astroctl stop <ID> --wait`. If `~/.astroneer/.env` has `PLAYIT_KEY_1`, enter the new key there, because the installer takes it from the file and does not ask. Then delete the old key and run the installer again.
 
 ```sh
 curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh &&
@@ -171,7 +171,7 @@ claude        # or codex, agy
 | `.agents/skills`, `.claude/skills` | `astroneer-monitor` only reads. `astroneer-manage` changes servers and worlds. Versions after 0.10.0 add `astroneer-setup` for new servers, updates and the removal, and `astroneer-cluster` for nodes and storage. |
 | `.agents/askpass` | Passes the password to `sudo -A` |
 
-Read the command that the assistant wants to run before you approve it. After an update of astroctl, run `astroctl init` again to update these files. Files that you changed stay.
+Read the command that the assistant wants to run before you approve it. After an update of astroctl, run `astroctl init` again to update these files. Files that you changed stay. The files for `agy` follow its documentation and are not tested yet.
 
 Managing servers normally needs no `sudo`. Save the password in `~/.astroneer/.env` only if the assistant should also do work that needs `sudo`, such as adding a server or restarting K3s. This command does not show the password or keep it in the shell history.
 
