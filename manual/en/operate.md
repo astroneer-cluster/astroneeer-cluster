@@ -51,7 +51,7 @@ Without `--apply`, `restore` only shows the saves in the backup and the steps. W
 
 If it fails or you press Ctrl+C before the replacement, the world does not change. The error message says whether the world changed and what state the server is in. If you restored the wrong file, restore the one from step 3.
 
-Astroctl 0.11.0 and later have the option `--with-settings`. It also replaces the settings of the server, such as its name, password and admins, with the ones in the backup. Use it after a new installation or when you [move a world](cluster.md#move-a-world).
+Version 0.11.0 and later have the option `--with-settings`. It also replaces the settings of the server, such as its name, password and admins, with the ones in the backup. Use it after a new installation or when you [move a world](cluster.md#move-a-world).
 
 You can also use a `worlds-*.tar.gz` file from the uninstaller. To take the world of another server, give the ID in the backup with `--from`.
 
@@ -168,7 +168,7 @@ claude        # or codex, agy
 | File | Contents |
 | --- | --- |
 | `AGENTS.md`, `CLAUDE.md` | Rules for the assistant. It has to ask before it stops a server or changes a world. |
-| `.agents/skills`, `.claude/skills` | `astroneer-monitor` only reads. `astroneer-manage` changes servers and worlds. Astroctl 0.11.0 and later add `astroneer-setup` for new servers, updates and the removal, and `astroneer-cluster` for nodes and storage. |
+| `.agents/skills`, `.claude/skills` | `astroneer-monitor` only reads. `astroneer-manage` changes servers and worlds. Version 0.11.0 and later add `astroneer-setup` for new servers, updates and the removal, and `astroneer-cluster` for nodes and storage. |
 | `.agents/askpass` | Passes the password to `sudo -A` |
 
 Read the command that the assistant wants to run before you approve it. After an update of astroctl, run `astroctl init` again to update these files. Files that you changed stay. The files for `agy` follow its documentation and are not tested yet.

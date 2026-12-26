@@ -38,6 +38,6 @@ Provide one management API to provision, monitor, start, and stop multiple Astro
 - P-4 is verified with Playit and two Steam clients. Direct public addresses are still open in [#5](https://github.com/astroneer-cluster/astroneeer-cluster/issues/5).
 - P-5 is open in [#42](https://github.com/astroneer-cluster/astroneeer-cluster/issues/42).
 - P-6 works on isolated single-node clusters and stays disabled in production ([#8](https://github.com/astroneer-cluster/astroneeer-cluster/issues/8)).
-- P-7 to P-14 are released in astroctl. P-14 and P-15 are released with astroctl 0.11.0. The installation page lists [what is not tested yet](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md#supported-environments).
+- P-7 to P-15 are released in astroctl. P-15 and the part of P-14 about installing and removing need version 0.11.0 or later. The installation page lists [what is not tested yet](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md#supported-environments).
 
 Servers start through authenticated requests or the always-on policy.

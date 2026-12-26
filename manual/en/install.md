@@ -20,8 +20,8 @@ One command on Ubuntu installs K3s, astroctl, Playit and your ASTRONEER servers.
 
 As of 2026-12-26, installation, a second node, storage and removal were tested in virtual machines with Ubuntu 24.04. Some things are not tested yet.
 
-- Ubuntu 24.04 without WSL, node 2 joining, and removal were tested in virtual machines. Real computers and joining a game are not tested. See also [what was tested with two nodes](cluster.md#what-is-possible).
-- Two nodes, `local-path`, Longhorn and OpenEBS were tested. A real game on node 2 and node failure are not tested.
+- Ubuntu 24.04 without WSL and removal were tested in virtual machines. The second node was joined by hand as described in [Nodes and storage](cluster.md). Real computers and joining a game are not tested.
+- In WSL, two nodes were tested with service images v0.1.0. The step in which the installer connects node 2 is not tested. With two computers, a real game on the second node and node failure are not tested.
 - The new game image was tested by one player for about 3 minutes, on one node in WSL 2. Several players at once and long sessions are not tested.
 
 ### Warnings before the installation
@@ -178,7 +178,7 @@ astroctl 0.11.0 or later has two more settings for [nodes and storage](cluster.m
 | --- | --- |
 | Installer | 128 servers. The router does not support more. The installer stops before it changes anything. |
 | Playit | One UDP port for each server |
-| Memory, CPU and disk of the PC | The installer does not check them. A node failure does not move its servers. Astroctl 0.11.0 or later can [put a new server on another node](cluster.md#put-a-new-server-on-another-node-or-storage). |
+| Memory, CPU and disk of the PC | The installer does not check them. By default all games run on node 1, also with two nodes. Version 0.11.0 and later can [put a new server on another node](cluster.md#put-a-new-server-on-another-node-or-storage). |
 
 The games start one after the other, so many servers take a long time. A setup with 100 servers was tested up to the deployment. 100 running games were not tested.
 
@@ -209,7 +209,7 @@ All files for installation and operation are in `~/.astroneer`.
 | `backup` | Backups of the worlds |
 | `pki` | Certificates and management tokens. Back them up separately and do not share them. |
 | `site` | Deployment files of the installer |
-| `setup` | `servers.env` with the IDs and ports of your servers, which the next run needs, and `apply.log` of the last deployment. Versions up to 0.10.0 also leave working files such as `site.json` and downloads here. You can delete everything except `servers.env`. |
+| `setup` | `servers.env` with the IDs and ports of your servers, which the next run needs, and `apply.log` of the last deployment. Versions up to 0.10.0 also leave working files such as `site.json` and downloads here. Version 0.11.0 and later keep only the working files of a failed run, in `failed-run`, until the installer runs again. You can delete everything except `servers.env`. |
 | `.agents`, `.claude` | Optional files for [coding assistants](operate.md#manage-servers-with-a-coding-assistant), written by `astroctl init`. Keep `.agents/astroctl.sha256`. It shows which of these files you changed. |
 
 Do not move or change files in `storage` while a server runs. Worlds from installers up to 0.6.0 can be in `/var/lib/rancher/k3s/storage`.
@@ -218,7 +218,7 @@ Do not move or change files in `storage` while a server runs. Worlds from instal
 
 Run the same command again to add a server or to update to a new version. Existing worlds, management tokens and ports do not change. Players can lose the connection for a moment when the relay or the Playit agent restarts, so do this while nobody is online.
 
-The certificates of the management API are valid for 397 days. astroctl 0.11.0 or later renew them when you run the installer in the last 120 days or after they have ended. Games keep running meanwhile. At the end of each run they show the day until which everything is valid. This includes the access to K3s, which K3s issues for 365 days. Version 0.10.0 and earlier do not renew them.
+The certificates of the management API are valid for 397 days. Version 0.11.0 and later renew them when you run the installer in the last 120 days or after they have ended. Games keep running meanwhile. At the end of each run they show the day until which everything is valid. This includes the access to K3s, which K3s issues for 365 days. Version 0.10.0 and earlier do not renew them.
 
 To update the servers too, follow these steps.
 

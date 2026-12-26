@@ -67,6 +67,6 @@ kubectl --context $ctx -n astro-servers logs factory-0 -c game --tail=50
 | `HTTP 404` | The server ID or operation ID is wrong. |
 | `HTTP 409` | Another operation is running or the server is not ready yet. Try again in a moment. |
 | `HTTP 503` | The server is stopped or still starting. `status` of a stopped server always returns this error. |
-| Certificate or HTTPS connection error | Check the address, the `--ca` file and the clock of the computer. `openssl x509 -enddate -noout -in ~/.astroneer/pki/ingress.crt` shows the last day of the certificate. If it has passed, run the installation command again. Astroctl 0.11.0 and later renew the certificates. If another computer uses a copy of `ingress-ca.crt`, copy the file again afterwards. |
+| Certificate or HTTPS connection error | Check the address, the `--ca` file and the clock of the computer. `openssl x509 -enddate -noout -in ~/.astroneer/pki/ingress.crt` shows the last day of the certificate. If it has passed, run the installation command again. Version 0.11.0 and later renew the certificates. If another computer uses a copy of `ingress-ca.crt`, copy the file again afterwards. |
 
 If this does not help, open an [issue](https://github.com/astroneer-cluster/astroneeer-cluster/issues) with the version of astroctl, the command and the error message. Remove keys, passwords and tokens first.

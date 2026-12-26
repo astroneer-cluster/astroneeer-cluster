@@ -6,7 +6,7 @@ Claude Code, Codex, Antigravity로 서버를 설치하고, 관리하고, 마지�
 
 [시작하기](#시작하기) · [요청 예시](#요청-예시) · [설정 파일](#설정-파일) · [어시스턴트가 지킬 규칙](#어시스턴트가-지킬-규칙) · [작업별로 필요한 정보](#작업별로-필요한-정보)
 
-> 이 기능은 astroctl 0.11.0 이상이 필요합니다. `astroctl --version`으로 확인하세요.
+> 설정 파일 `~/.astroneer/.env`와 `astroneer-setup`, `astroneer-cluster` 스킬은 astroctl 0.11.0 이상이 필요합니다. `astroctl --version`으로 확인하세요. Antigravity용 파일은 공식 문서에 맞췄지만 아직 직접 시험하지 않았습니다.
 
 ## 시작하기
 
