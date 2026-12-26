@@ -214,10 +214,11 @@ keeps_cluster 'a link'
 rm -r "$tmp/elsewhere" "$tmp/k3s"
 succeeds 'active=inactive' --yes
 [[ $out == *'Nothing of the installation was found.'* ]] && [ -L "$tmp/home/.astroneer/cluster" ] || fail "a cluster folder counts as an installation: $out"
-# It may also appear while the plan is on the screen.
-new_home
-BACKUP=no succeeds 'clean_up() { mkdir "$ROOT/cluster"; echo late > "$ROOT/cluster/a.savegame"; if [ "$1" = sudo ]; then rm -r "$ROOT/storage"; fi; }' --yes
-[ "$(cat "$tmp/home/.astroneer/cluster/a.savegame")" = late ] || fail 'a cluster folder that appears after the plan is gone'
+# A world in it may also change after the plan. Earlier backups stay as well.
+new_home; mkdir "$tmp/home/.astroneer"/{cluster,backup}; echo old | tee "$tmp/home/.astroneer/cluster/a.savegame" > "$tmp/home/.astroneer/backup/earlier.tar.gz"
+BACKUP=no succeeds 'clean_up() { echo late > "$ROOT/cluster/a.savegame"; if [ "$1" = sudo ]; then rm -r "$ROOT/storage"; fi; }' --yes
+[ "$(cat "$tmp/home/.astroneer/cluster/a.savegame" "$tmp/home/.astroneer/backup/earlier.tar.gz" | xargs)" = 'late old' ] || fail 'a world that changed after the plan or an earlier backup is gone'
+[ ! -e "$tmp/home/.astroneer/site" ] || fail 'the files of the installer are left'
 new_home; echo 'my rule' >> "$tmp/home/.astroneer/.claude/skills/astroneer-manage/SKILL.md"
 mkdir "$tmp/home/.astroneer/.agents/skills/mine"; echo mine | tee "$tmp/home/.astroneer/.agents/skills/mine/SKILL.md" "$tmp/home/.astroneer/.env" > "$tmp/outside"
 (cd "$tmp/home/.astroneer"; sha256sum .env .agents/skills/mine/SKILL.md ../../outside .agents/skills/../../../../outside >> .agents/astroctl.sha256)
