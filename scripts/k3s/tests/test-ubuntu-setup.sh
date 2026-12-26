@@ -134,7 +134,7 @@ run_as() (  # what the steps do
   # shellcheck source=scripts/k3s/ubuntu-setup.sh
   source "$script"
   for step in preflight collect install_node find_tunnels ask_game check_values install_k3s check_deployed install_astroctl persist_host stage_site make_pki \
-    server_certificates create_secrets join_node2 deploy login write_agent_files configure_game start_games autostart summary; do eval "$step() { :; }"; done
+    server_certificates renew_certificates create_secrets restart_services join_node2 deploy restart_checkers login write_agent_files configure_game start_games autostart summary; do eval "$step() { :; }"; done
   id() { echo 1000; }
   stage_site() { echo site > "$RUN/site.yaml"; [ "$(stat -c %a "$RUN")" = 700 ] || fail 'other users can read the working files'; }
   SERVER_COUNT=0 NODE1_NAME=node-1 NODE2_NAME='' API_HOST=astro.example.test
@@ -521,6 +521,8 @@ k3s_test() (  # number of servers, folder that K3s uses now
   sudo() { echo "$*"; }
   sync_kubeconfig() { :; }
   wait_for() { :; }
+  own=${3:-lasts}
+  k3s_ends() { [ "$own" = ends ]; }
   install_k3s
 )
 touch "$tmp/.bashrc"
@@ -528,6 +530,7 @@ storage=$tmp/.astroneer/storage
 [[ $(k3s_test 100 "$storage") == *'config.yaml.d/astro-max-pods.yaml 644: kubelet-arg+: [max-pods=250]'*'systemctl restart k3s'* ]] || fail 'K3s does not allow enough Pods'
 out=$(k3s_test 2 "$storage")
 [[ $out == *'systemctl start k3s'* && $out != *max-pods* && $out != *restart* && $out != *provisioner* ]] || fail 'K3s is restarted without need'
+[[ $(k3s_test 2 "$storage" ends) == *'systemctl restart k3s'* ]] || fail 'K3s does not renew its certificates'
 out=$(k3s_test 2 /var/lib/rancher/k3s/storage)
 [[ $out == *"config.yaml.d/astro-storage.yaml 644: default-local-storage-path: $storage"*'systemctl restart k3s'*'rollout status deploy/local-path-provisioner'* && -d $storage ]] ||
   fail 'new worlds are not kept in ~/.astroneer/storage'
@@ -658,6 +661,155 @@ openssl x509 -in "$tmp/pki/moon-checker.crt" -noout -checkhost moon-checker.astr
 [ "$(stat -c %a "$tmp/pki/moon-checker.key")" = 600 ] || fail 'a server key is readable'
 [ "$(stat -c %a "$tmp/pki")" = 700 ] && [ "$(stat -c %a "$tmp/pki/ingress.key")" = 600 ] || fail 'key files are readable'
 openssl x509 -in "$tmp/pki/ingress.crt" -noout -checkhost astro.example.test | grep -q 'does match' || fail 'ingress name'
+
+# A run renews certificates that end soon. Keys and names stay, so every copy of an old file works until its own end.
+new_pki() { rm -rf "$tmp/pki"; make_pki "$tmp/pki" astro.example.test >/dev/null; server_certificates "$tmp/pki" astro.example.test base >/dev/null; }
+renew() { renew_certificates "$tmp/pki" astro.example.test base; }
+end_in() (  # days of the certificates, days of their authorities
+  cd "$tmp/pki"; LEAF_DAYS=$1 CA_DAYS=$2
+  openssl() { [ "$1" = verify ] || command openssl "$@"; }  # accepts a certificate that has ended
+  for name in "${AUTHORITIES[@]}"; do authority "$name"; done
+  while read -r name ca usage dns; do leaf "$name" "$ca" "$usage" "$dns"; done < <(leaves astro.example.test base)
+)
+# shellcheck disable=SC2048,SC2086
+sums() { (cd "$tmp/pki"; sha256sum $* | sort -k 2); }  # files or patterns...
+all_last() {  # days: every file belongs to its key and its authority, which lasts longer
+  local name ca usage dns
+  while read -r name ca usage dns; do
+    lasts "$1" "$tmp/pki/$name.crt" || fail "$name.crt ends too early: $(end_of "$tmp/pki/$name.crt")"
+    [[ ! $(end_of "$tmp/pki/$name.crt") > $(end_of "$tmp/pki/$ca.crt") ]] || fail "$name.crt lasts longer than $ca.crt"
+    (cd "$tmp/pki"; own_certificate "$name" "$ca") || fail "$name.crt does not belong to its key and authority"
+    openssl x509 -in "$tmp/pki/$name.crt" -noout -checkhost "$dns" | grep -q 'does match' || fail "$name.crt has the wrong name"
+  done < <(leaves astro.example.test base)
+}
+new_pki
+before=$(sums '*')
+[ -z "$(renew)" ] && [ "$(sums '*')" = "$before" ] || fail 'valid certificates were changed'
+for days in '119 119' '0 1' '10 300'; do
+  # shellcheck disable=SC2086
+  end_in $days
+  rm -rf "$tmp/old"; cp -r "$tmp/pki" "$tmp/old"; before=$(sums '*.key' '*.token')
+  out=$(renew) || fail "certificates with '$days' days are not renewed: $out"
+  [[ $out == *"${MESSAGES[renew]/'{1}'/120}"*'ingress.crt: OK'*'base-checker.crt: OK'* ]] || fail "the renewal is not reported: $out"
+  all_last 390
+  [ "$(sums '*.key' '*.token')" = "$before" ] || fail 'a renewal changes keys or tokens'
+  openssl verify -no_check_time -CAfile "$tmp/old/ingress-ca.crt" "$tmp/pki/ingress.crt" >/dev/null || fail 'a copy of the old authority refuses the new certificate'
+  openssl verify -no_check_time -CAfile "$tmp/pki/ingress-ca.crt" "$tmp/old/ingress.crt" >/dev/null || fail 'the new authority refuses the old certificate'
+  before=$(sums '*')
+  [ -z "$(renew)" ] && [ "$(sums '*')" = "$before" ] || fail 'a second renewal changes something'
+done
+# Only an authority ends.
+end_in 397 119; before=$(sums ./{ingress,base-checker}.crt)
+renew >/dev/null
+all_last 390; lasts 800 "$tmp/pki/ingress-ca.crt" && [ "$(sums ./{ingress,base-checker}.crt)" = "$before" ] || fail 'the renewal of an authority is wrong'
+# A run that stops halfway leaves files that work, and the next one renews the rest.
+end_in 119 825
+(eval "whole_$(declare -f leaf)"; leaf() { [ "$1" != api-management ] || exit 1; whole_leaf "$@"; }; renew) >/dev/null 2>&1 && fail 'the renewal was not interrupted'
+(cd "$tmp/pki"; own_certificate ingress ingress-ca && own_certificate api-management management-client-ca) || fail 'an interrupted renewal leaves broken files'
+before=$(sums ./ingress.crt)
+renew >/dev/null; all_last 390
+[ "$(sums ./ingress.crt)" = "$before" ] || fail 'a renewed certificate is renewed again'
+# Certificates of somebody else stay, also when this computer trusts their authority. So do those without the key of their authority.
+new_pki; end_in 119 825
+mkdir "$tmp/other"
+(cd "$tmp/other"; LEAF_DAYS=10; authority ingress-ca; leaf ingress ingress-ca serverAuth astro.example.test >/dev/null; openssl rehash . 2>/dev/null; cp ingress.{crt,key} "$tmp/pki")
+rm "$tmp/pki/control-server-ca.key"
+before=$(sums ./ingress{,-ca}.{crt,key} ./router-control.crt)
+out=$(SSL_CERT_DIR=$tmp/other renew)
+[ "$(sums ./ingress{,-ca}.{crt,key} ./router-control.crt)" = "$before" ] || fail 'a certificate of another authority was replaced'
+[[ $out == *"$tmp/pki/router-control.crt ends on"*"$tmp/pki/ingress.crt ends on $(date -d '10 days' +%F)"*'api-control.crt: OK'* ]] || fail "certificates that stay are not named: $out"
+
+# Renewed certificates reach their Secrets, and private keys do not travel again.
+secrets_test() (  # functions that change the start
+  PKI=$tmp/pki SERVERS=(base) SITE_HOME=$tmp PLAYIT_KEY_1=key PLAYIT_KEY_2=
+  k() {
+    local name=${5:-}
+    case "$*" in
+      *'get configmap'*) echo configmap ;;
+      *'get secret'*) [ ! -e "$tmp/secrets/$name" ] || cat "$tmp/secrets/$name"; [ -e "$tmp/secrets/$name" ] ;;
+      *'create secret'*)
+        name=$6; shift 6
+        for arg in "$@"; do [[ $arg != --from-file=* ]] || { arg=${arg#--from-file=}; printf ',"%s":"%s"' "${arg%%=*}" "$(base64 -w 0 "${arg#*=}")"; }; done | sed 's/^,/{/; s/$/}/' > "$tmp/secrets/$name"
+        echo "create $name" ;;
+      *'patch secret'*) echo "patch $name ${*:6}" ;;
+    esac
+  }
+  eval "$1"
+  create_secrets
+  echo "RENEWED=$RENEWED"
+)
+new_pki; mkdir "$tmp/secrets"
+out=$(secrets_test '')
+[ "$(grep -c '^create' <<< "$out")" = 9 ] && [[ $out == *'RENEWED= ' ]] || fail "wrong Secrets: $out"
+out=$(secrets_test '')
+[[ $out != *create\ * && $out != *patch* && $out == *'RENEWED= ' ]] || fail "Secrets with valid certificates were changed: $out"
+cp "$tmp/other/ingress.crt" "$tmp/user.crt"
+printf '{"tls.crt":"%s","tls.key":"mine"}' "$(base64 -w 0 "$tmp/user.crt")" > "$tmp/secrets/astro-api-ingress-tls"
+end_in 397 825
+out=$(secrets_test '')
+[ "$(grep '^patch' <<< "$out" | cut -d' ' -f2 | sort | paste -sd' ')" = 'astro-api-checker-client astro-api-control-client astro-router-checker-client astro-router-control-tls base-checker-health-tls checker-management-client-ca' ] ||
+  fail "the wrong Secrets were renewed: $out"
+[[ $out == *"patch base-checker-health-tls --type=merge -p {\"data\":{\"tls.crt\":\"$(base64 -w 0 "$tmp/pki/base-checker.crt")\",\"client-ca.crt\":\"$(base64 -w 0 "$tmp/pki/health-client-ca.crt")\"}}"* ]] ||
+  fail "a renewed Secret has the wrong content: $out"
+[[ $out != *'tls.key'* && $out == *'RENEWED='*' astro-servers/base-checker-health-tls '* ]] || fail "a private key is sent again: $out"
+# Files that the user keeps somewhere else are not needed for Secrets that exist.
+mkdir "$tmp/empty"
+[[ $(secrets_test 'PKI=$tmp/empty') == *'RENEWED= ' ]] || fail 'Secrets that exist need the files'
+
+# The API and the controller read their files when they start, so they restart when they are older than a certificate.
+services_test() (  # start of the Pods, renewed Secrets
+  PKI=$tmp/pki RENEWED=" $2 " pods=$1
+  k() { case "$*" in *'get pods'*) echo "$pods" ;; *) echo "$*" ;; esac; }
+  restart_services
+)
+new_pki
+early=$(date -u -d '1 hour ago' +%FT%TZ) late=$(date -u -d '1 hour' +%FT%TZ)
+[[ $(services_test "$late $early" '') == *'rollout restart deployment/astro-api deployment/astro-router-control' ]] || fail 'services keep an old certificate'
+[ -z "$(services_test "$late $late" '')" ] || fail 'services restart without need'
+[[ $(services_test "$late" astro-router/astro-api-checker-client) == *'rollout restart'* ]] || fail 'services do not read a changed Secret'
+[ -z "$(services_test '' astro-router/astro-api-checker-client)" ] || fail 'services that do not run are restarted'
+
+# Of a running game only the checker restarts, and not before the Pod has the new file.
+checkers_test() (  # start of the checker, certificate in the Secret
+  PKI=$tmp/pki RUNNING='base ' RENEWED=' ' begin=$1 in_secret=$2
+  sleep() { :; }
+  k() {
+    case "$*" in
+      *'get secret base-checker-health-tls'*) base64 -w 0 "$in_secret" ;;
+      *'get pod base-0'*) if [ -e "$tmp/restarted" ]; then echo "$late true"; else echo "$begin true"; fi ;;
+      *'exec base-0 -c checker -- cat /tls/health/tls.crt') echo read >> "$tmp/reads"; if [ "$(wc -l < "$tmp/reads")" -gt 2 ]; then cat "$in_secret"; else echo old; fi ;;
+      *"exec base-0 -c checker -- sh -c kill 1") touch "$tmp/restarted"; echo "restart after $(wc -l < "$tmp/reads")" >&2; return 137 ;;
+      *) echo "unexpected: $*" >&2 ;;
+    esac
+  }
+  rm -f "$tmp/restarted" "$tmp/reads"
+  restart_checkers
+)
+out=$(checkers_test "$early" "$tmp/pki/base-checker.crt" 2>&1)
+[[ $out == *'checker of base'*'restart after 3' ]] || fail "the checker keeps an old certificate: $out"
+[ -z "$(checkers_test "$late" "$tmp/pki/base-checker.crt" 2>&1)" ] || fail 'a checker restarts without need'
+[ -z "$(checkers_test "$early" "$tmp/user.crt" 2>&1)" ] || fail 'a checker with a certificate of the user restarts'
+
+# K3s renews its own certificates when it starts, but not the copy of its kubeconfig.
+kubeconfig_test() (  # certificate in the copy, certificate of K3s
+  KUBECONFIG=$tmp/kube/config
+  sudo() { case $1 in test) [ -s "$tmp/kube/k3s.yaml" ] ;; *) "${@:1:$#-1}" "$tmp/kube/k3s.yaml" ;; esac; }
+  write() { command kubectl config --kubeconfig "$1" set-cluster default --server=https://127.0.0.1:6443 --certificate-authority="$tmp/pki/ingress-ca.crt" --embed-certs=true
+    command kubectl config --kubeconfig "$1" set-credentials default --client-certificate="$2" --client-key="$tmp/pki/ingress.key" --embed-certs=true
+    command kubectl config --kubeconfig "$1" set-context "$3" --cluster=default --user=default; } >/dev/null
+  rm -rf "$tmp/kube"; mkdir "$tmp/kube"
+  write "$tmp/kube/k3s.yaml" "$2" default; write "$KUBECONFIG" "$1" "$CTX"
+  kubectl config set-context work --cluster=work --user=work >/dev/null
+  sync_kubeconfig
+  kubectl config view --raw -o jsonpath='{.users[0].user.client-certificate-data}' | base64 -d > "$tmp/kube/now.crt"
+  kubectl config get-contexts -o name | sort | xargs
+)
+new_pki; cp "$tmp/pki/ingress.crt" "$tmp/fresh.crt"; end_in 119 825; cp "$tmp/pki/ingress.crt" "$tmp/ending.crt"
+out=$(kubeconfig_test "$tmp/ending.crt" "$tmp/fresh.crt")
+[[ $out == *"$tmp/kube/config"*"$CTX work" ]] && cmp -s "$tmp/kube/now.crt" "$tmp/fresh.crt" || fail "the access to K3s is not renewed: $out"
+[ "$(kubeconfig_test "$tmp/fresh.crt" "$tmp/ending.crt")" = "$CTX work" ] && cmp -s "$tmp/kube/now.crt" "$tmp/fresh.crt" || fail 'a valid access to K3s was replaced'
+[ "$(kubeconfig_test "$tmp/ending.crt" "$tmp/ending.crt")" = "$CTX work" ] || fail 'the same access to K3s is renewed'
+[ "$(kubeconfig_test "$tmp/pki/router-health.crt" "$tmp/fresh.crt" 2>/dev/null)" = "$CTX work" ] || fail 'the access of another user was replaced'
 
 # The first request after an update of the API may still go to the old Pod.
 login_test() (  # number of failing requests

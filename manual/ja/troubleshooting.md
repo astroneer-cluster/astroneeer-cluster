@@ -67,6 +67,6 @@ kubectl --context $ctx -n astro-servers logs factory-0 -c game --tail=50
 | `HTTP 404` | サーバー ID または処理 ID が間違っています。 |
 | `HTTP 409` | 別の処理が進行中か、サーバーの準備ができていません。少し待ってからやり直します。 |
 | `HTTP 503` | サーバーが停止中または起動中です。停止中のサーバーの `status` は、必ずこのエラーになります。 |
-| 証明書または HTTPS 接続のエラー | アドレス、`--ca` のファイル、コンピューターの時計を確認します。証明書の有効期間は 397 日で、インストールスクリプトは証明書を更新しません。期限は `openssl x509 -enddate -noout -in ~/.astroneer/pki/ingress.crt` で確認できます。期限が切れている場合は Issue を作成してください。 |
+| 証明書または HTTPS 接続のエラー | アドレス、`--ca` のファイル、コンピューターの時計を確認します。証明書の期限は `openssl x509 -enddate -noout -in ~/.astroneer/pki/ingress.crt` で確認できます。期限が切れている場合は、インストールコマンドをもう一度実行してください。0.10.0 より新しいバージョンが証明書を更新します。別のコンピューターで `ingress-ca.crt` のコピーを使っている場合は、その後でもう一度コピーしてください。 |
 
 解決しない場合は、[Issue](https://github.com/astroneer-cluster/astroneeer-cluster/issues) に astroctl のバージョン、実行したコマンド、エラーメッセージを書いてください。キー、パスワード、トークンは消してから投稿してください。

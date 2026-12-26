@@ -98,8 +98,55 @@ install "$again"
 only_answers 'apply.log notes servers.env'
 state | diff "$tmp/state" - || fail 'another run changes the worlds, certificates, IDs or ports'
 
-echo '== A running game that saves when it stops'
+echo '== Renew certificates that have ended while a game runs'
 image=$(sed -n 's/^NODE_IMAGE=//p' scripts/k3s/ubuntu-setup.sh)
+# A small program takes the place of the game, because nothing downloads it here. The checker beside it is the real one.
+program='process.on("SIGTERM", () => process.exit()); setInterval(() => {}, 1000)'
+k -n astro-servers patch statefulset base --type=strategic -p "$(jq -n --arg image "$image" --arg program "$program" \
+  '{spec: {replicas: 1, template: {spec: {containers: [{name: "game", image: $image, command: ["node", "-e", $program], args: [], lifecycle: null}]}}}}')"
+k -n astro-servers rollout status statefulset/base --timeout=180s
+containers() { k -n astro-servers get pod base-0 -o jsonpath="{.metadata.uid} {.status.containerStatuses[?(@.name==\"$1\")].containerID} {.status.containerStatuses[?(@.name==\"$1\")].restartCount}"; }
+game=$(containers game) checker=$(containers checker)
+control=$(k -n astro-router get pods -l app.kubernetes.io/name=astro-router-control -o jsonpath='{.items[*].metadata.uid}')
+served() { openssl s_client -connect "$1" -servername "$2" </dev/null 2>/dev/null | openssl x509 -noout -enddate -checkend $((390 * 86400)); }  # address name
+checker_address() { k -n astro-servers get service base-checker -o jsonpath='{.spec.clusterIP}:8443'; }
+# Everything ends now, in the files and in the cluster. The functions of the installer keep the keys, as time would.
+(
+  # shellcheck source=scripts/k3s/ubuntu-setup.sh
+  source scripts/k3s/ubuntu-setup.sh
+  export KUBECONFIG=$HOME/.kube/config
+  API_HOST=astro.cycle.test SERVERS=(base moon) PLAYIT_KEY_2='' LEAF_DAYS=0 CA_DAYS=1 RUNNING='base '
+  openssl() { [ "$1" = verify ] || command openssl "$@"; }
+  cd "$PKI"
+  for name in "${AUTHORITIES[@]}"; do authority "$name"; done
+  while read -r name ca usage dns; do leaf "$name" "$ca" "$usage" "$dns"; done < <(leaves "$API_HOST" "${SERVERS[@]}")
+  sleep 1
+  create_secrets; restart_services; restart_checkers
+  k -n astro-router rollout status deployment/astro-api --timeout=120s
+  k -n astro-router rollout status deployment/astro-router-control --timeout=120s
+)
+if served "$(checker_address)" base-checker.astro-servers.svc; then fail 'the checker still has a valid certificate'; fi
+if astroctl list; then fail 'astroctl accepts a certificate that has ended'; fi
+[ "$(containers game)" = "$game" ] && [ "$(containers checker)" != "$checker" ] || fail 'the preparation of the test is wrong'
+tokens=$(cat "$HOME"/.astroneer/pki/*.{key,token} | sha256sum)
+checker=$(containers checker)
+install "$again" | tee "$tmp/log"
+grep -q 'Renewing certificates that end within' "$tmp/log" || fail 'the renewal is not reported'
+served "$(checker_address)" base-checker.astro-servers.svc || fail 'the checker serves the old certificate'
+served 127.0.0.1:443 astro.cycle.test || fail 'the API is served with the old certificate'
+[ "$(containers game)" = "$game" ] || fail 'the renewal restarted the game'
+[ "$(containers checker)" != "$checker" ] || fail 'the checker was not restarted'
+[ "$(k -n astro-router get pods -l app.kubernetes.io/name=astro-router-control -o jsonpath='{.items[*].metadata.uid}')" != "$control" ] || fail 'the controller was not restarted'
+[ "$(cat "$HOME"/.astroneer/pki/*.{key,token} | sha256sum)" = "$tokens" ] || fail 'the renewal changed keys or tokens'
+astroctl list
+astroctl status base
+checker=$(containers checker)
+state > "$tmp/state"
+install "$again" > "$tmp/log"
+state | diff "$tmp/state" - || fail 'a run with new certificates changes something'
+[ "$(containers game) $(containers checker)" = "$game $checker" ] || fail 'a run without a renewal restarts the server'
+
+echo '== A running game that saves when it stops'
 k apply -f - <<YAML
 apiVersion: apps/v1
 kind: StatefulSet

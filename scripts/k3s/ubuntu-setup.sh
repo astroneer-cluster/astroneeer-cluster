@@ -49,9 +49,13 @@ OLD_GAME_IMAGE=ghcr.io/birdhimself/astroneer-server
 NODE_IMAGE=docker.io/library/node@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
 PLAYIT_IMAGE=ghcr.io/playit-cloud/playit-agent@sha256:aa410c5bc0df8228d32c41adcd20572e9702ba08fcabf55b40aeafac5c1d0958
 
-# Validity of new certificates.
+# Validity of new certificates. A run renews those that end within RENEW_DAYS, the limit that K3s has for its own.
 CA_DAYS=825
 LEAF_DAYS=397
+RENEW_DAYS=120
+K3S_KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+# Secrets that got renewed certificates in this run, with a space around each.
+RENEWED=' '
 
 # Accepted settings. Each may come from --config, the environment or a prompt.
 KEYS=(PLAYIT_KEY_1 PLAYIT_KEY_2 API_HOST NODE2_DISTRO AUTOSTART SERVER_COUNT)
@@ -187,6 +191,10 @@ messages_en() {
     [image_left]='An image was not replaced.'
     [rendered]='Resources rendered: {1}'
     [pki]='Creating certificates and tokens'
+    [renew]='Renewing certificates that end within {1} days'
+    [not_renewed]='{1} ends on {2}. It was not renewed, because its key or authority is missing here or not from this installer.'
+    [kubeconfig_renewed]='Renewed the access to K3s in {1}'
+    [checker]='Restarting the checker of {1} with its new certificate. The game keeps running'
     [secrets]='Creating namespaces, initial state and Secrets'
     [secret_kept]='Kept: {1}'
 
@@ -228,6 +236,7 @@ messages_en() {
     [not_started]='game not started'
     [manage]='Manage: astroctl status {1} (in a new terminal)'
     [pki_note]='Certificates and tokens: {1} (back them up and never share them)'
+    [pki_end]='The certificates are valid until {1}. Run the installer again in the last {2} days before that to renew them.'
     [agents_note]='Claude Code, Codex and agy can manage the servers. Start them in {1}'
     [wsl_closes]='The servers stop when you close every WSL window. To start them automatically, run this again and answer yes to the question about automatic start.'
   )
@@ -352,6 +361,10 @@ messages_ko() {
     [image_left]='교체되지 않은 이미지가 있습니다.'
     [rendered]='렌더링 완료: {1}개 리소스'
     [pki]='인증서와 토큰 생성'
+    [renew]='{1}일 안에 만료되는 인증서 갱신'
+    [not_renewed]='{1}의 만료일은 {2}입니다. 키나 인증 기관이 이곳에 없거나 이 설치 스크립트가 만든 것이 아니어서 갱신하지 않았습니다.'
+    [kubeconfig_renewed]='{1}의 K3s 접속 인증서를 갱신했습니다'
+    [checker]='{1}의 체커를 새 인증서로 재시작. 게임은 계속 실행됩니다'
     [secrets]='네임스페이스, 초기 상태와 Secret 등록'
     [secret_kept]='유지: {1}'
 
@@ -393,6 +406,7 @@ messages_ko() {
     [not_started]='게임 시작 안 함'
     [manage]='관리: astroctl status {1} (새 터미널에서 실행)'
     [pki_note]='인증서와 토큰: {1} (백업하고 공유하지 마세요)'
+    [pki_end]='인증서는 {1}까지 유효합니다. 만료 전 {2}일 안에 설치 스크립트를 다시 실행하면 갱신됩니다.'
     [agents_note]='Claude Code, Codex, agy로도 서버를 관리할 수 있습니다. {1} 폴더에서 실행하세요'
     [wsl_closes]='WSL 창을 모두 닫으면 서버가 꺼집니다. 자동으로 켜려면 다시 실행해 자동 시작 질문에 yes로 답하세요.'
   )
@@ -517,6 +531,10 @@ messages_ja() {
     [image_left]='置き換えられていないイメージがあります。'
     [rendered]='レンダリング完了: リソース {1} 個'
     [pki]='証明書とトークンの作成'
+    [renew]='{1} 日以内に期限が切れる証明書の更新'
+    [not_renewed]='{1} の期限は {2} です。鍵または認証局がここにないか、このインストーラーが作成したものではないため、更新しませんでした。'
+    [kubeconfig_renewed]='{1} の K3s 接続用証明書を更新しました'
+    [checker]='{1} のチェッカーを新しい証明書で再起動します。ゲームは動き続けます'
     [secrets]='Namespace、初期状態、Secret の登録'
     [secret_kept]='維持: {1}'
 
@@ -558,6 +576,7 @@ messages_ja() {
     [not_started]='ゲームは起動していません'
     [manage]='管理: astroctl status {1} (新しいターミナルで実行)'
     [pki_note]='証明書とトークン: {1} (バックアップし、共有しないでください)'
+    [pki_end]='証明書は {1} まで有効です。期限までの {2} 日以内にインストーラーをもう一度実行すると更新されます。'
     [agents_note]='Claude Code、Codex、agy でもサーバーを管理できます。{1} で起動してください'
     [wsl_closes]='WSL のウィンドウをすべて閉じるとサーバーが停止します。自動で起動するには、もう一度実行して自動起動の質問に yes と答えてください。'
   )
@@ -998,8 +1017,8 @@ install_k3s() {
     curl -fsSL https://get.k3s.io -o "$RUN/k3s-install.sh"
     sudo env INSTALL_K3S_VERSION="$K3S_VERSION" sh "$RUN/k3s-install.sh" server
     restart=no
-  # Ask K3s itself, because an earlier run may have stopped before the restart.
-  elif [ "$restart" = yes ] || ! storage_set 2>/dev/null; then
+  # Ask K3s itself, because an earlier run may have stopped before the restart. K3s renews its certificates when it starts.
+  elif [ "$restart" = yes ] || k3s_ends || ! storage_set 2>/dev/null; then
     say k3s_restart
     sudo systemctl restart k3s
     restart=yes
@@ -1041,19 +1060,36 @@ add_line() {  # file line
   } 2>/dev/null; then note line_missing "$1" "$2"; fi
 }
 
+k3s_value() { sudo sed -n "s/^ *$1: //p" "$K3S_KUBECONFIG"; }  # name
+k3s_ends() { sudo test -s "$K3S_KUBECONFIG" && ! k3s_value client-certificate-data | base64 -d | lasts "$RENEW_DAYS" /dev/stdin; }
+has_context() { grep -qF "$(k3s_value certificate-authority-data)" "$KUBECONFIG" && kubectl config get-contexts "$CTX" >/dev/null 2>&1; }
+
+# K3s renews its certificates when it starts. The copy for the user does not follow, and its access would end after a year.
+renew_kubeconfig() {
+  local user old new
+  user=$(kubectl config view -o jsonpath="{.contexts[?(@.name==\"$CTX\")].context.user}")
+  old=$(kubectl config view --raw -o jsonpath="{.users[?(@.name==\"$user\")].user.client-certificate-data}")
+  new=$(k3s_value client-certificate-data)
+  if [ "$old" = "$new" ] || base64 -d <<< "$old" | lasts "$RENEW_DAYS" /dev/stdin; then return; fi
+  # The user may have chosen another account.
+  [ "$(base64 -d <<< "$old" | subject)" = "$(base64 -d <<< "$new" | subject)" ] || return 0
+  kubectl config set-credentials "$user" --embed-certs=true --client-certificate=<(base64 -d <<< "$new") \
+    --client-key=<(k3s_value client-key-data | base64 -d) >/dev/null
+  note kubeconfig_renewed "$KUBECONFIG"
+}
+
 # A reinstalled K3s has a new CA, so an older copy of the kubeconfig stops working.
 sync_kubeconfig() {
-  local ca backup
+  local backup
   mkdir -p "$HOME/.kube"
-  wait_for 60 'K3s kubeconfig' sudo test -s /etc/rancher/k3s/k3s.yaml
-  ca=$(sudo awk '/certificate-authority-data:/{print $2; exit}' /etc/rancher/k3s/k3s.yaml)
+  wait_for 60 'K3s kubeconfig' sudo test -s "$K3S_KUBECONFIG"
   if [ -e "$KUBECONFIG" ]; then
-    if grep -qF "$ca" "$KUBECONFIG" && kubectl config get-contexts "$CTX" >/dev/null 2>&1; then return; fi
+    if has_context; then renew_kubeconfig; return; fi
     [ "$(kubectl config get-contexts -o name | wc -l)" -le 1 ] || die old_context "$KUBECONFIG" "$CTX"
     backup=$KUBECONFIG.$(date +%Y%m%d-%H%M%S).bak
     mv "$KUBECONFIG" "$backup"; note kubeconfig_kept "$backup"
   fi
-  sudo cat /etc/rancher/k3s/k3s.yaml | (umask 077; cat > "$KUBECONFIG")
+  sudo cat "$K3S_KUBECONFIG" | (umask 077; cat > "$KUBECONFIG")
   kubectl config rename-context default "$CTX" >/dev/null
 }
 
@@ -1423,10 +1459,114 @@ server_certificates() {  # pki-dir hostname ids...
   done < <(leaves "$@" | grep -- '-checker ')
 }
 
+# The next functions read certificates.
+lasts() { openssl x509 -noout -checkend $(($1 * 86400)) -in "$2" >/dev/null 2>&1; }  # days file
+end_of() { openssl x509 -noout -enddate -dateopt iso_8601 -in "$1" 2>/dev/null | sed 's/^notAfter=//; s/ .*//' || true; }  # file
+public_key() { openssl x509 -noout -pubkey 2>/dev/null || true; }
+subject() { openssl x509 -noout -subject -nameopt RFC2253 2>/dev/null || true; }
+has_key() { [ -s "$1.key" ] && [ -s "$1.crt" ] && [ "$(public_key < "$1.crt")" = "$(openssl pkey -in "$1.key" -passin pass: -pubout 2>/dev/null)" ]; }  # name
+own_authority() { has_key "$1" && [ "$(subject < "$1.crt")" = "subject=CN=astro-$1" ]; }  # name
+# Only our authority counts, not those that this computer trusts.
+own_certificate() {  # name ca
+  own_authority "$2" && has_key "$1" &&
+    openssl verify -no_check_time -no-CApath -no-CAstore -CAfile "$2.crt" "$1.crt" >/dev/null 2>&1
+}
+
+# A renewed certificate has the same key and name, so it works together with every certificate and copy that is still valid.
+renew_certificates() {  # pki-dir hostname ids...
+  local pki=$1; shift
+  (
+    umask 077; cd "$pki"
+    due=()
+    while read -r name ca usage dns; do
+      if [ -s "$name.crt" ] && ! lasts "$RENEW_DAYS" "$name.crt"; then due+=("$name $ca $usage $dns"); fi
+    done < <(leaves "$@")
+    for name in "${AUTHORITIES[@]}"; do
+      if [ -s "$name.crt" ] && ! lasts "$RENEW_DAYS" "$name.crt"; then due+=("$name"); fi
+    done
+    [ ${#due[@]} -gt 0 ] || exit 0
+    say renew "$RENEW_DAYS"
+    for entry in "${due[@]}"; do
+      read -r name ca usage dns <<< "$entry"
+      # An authority may be renewed already, because it has to outlast a certificate.
+      if lasts "$RENEW_DAYS" "$name.crt"; then continue; fi
+      if [ -z "$ca" ] && own_authority "$name"; then renew_authority "$name"
+      elif [ -n "$ca" ] && own_certificate "$name" "$ca"; then
+        if ! lasts "$LEAF_DAYS" "$ca.crt"; then renew_authority "$ca"; fi
+        leaf "$name" "$ca" "$usage" "$dns"
+      else note not_renewed "$pki/$name.crt" "$(end_of "$name.crt")"; fi
+    done
+  )
+}
+renew_authority() { authority "$1"; echo "$1.crt: OK"; }
+
 secret() {  # namespace name args...
-  local ns=$1 name=$2; shift 2
-  if k -n "$ns" get secret "$name" >/dev/null 2>&1; then note secret_kept "$ns/$name"
+  local ns=$1 name=$2 data; shift 2
+  if data=$(k -n "$ns" get secret "$name" -o jsonpath='{.data}' 2>/dev/null); then renew_secret "$ns" "$name" "$data" "$@"
   else k -n "$ns" create secret generic "$name" "$@"; fi
+}
+
+# Put renewed certificates into a Secret that exists. One with another key comes from the user and stays, like all other values.
+renew_secret() {  # namespace name current-data args...
+  local ns=$1 name=$2 data=$3 arg key file old new public patch=; shift 3
+  for arg in "$@"; do
+    [[ $arg =~ ^--from-file=(.+\.crt)=(.+)$ ]] || continue
+    key=${BASH_REMATCH[1]} file=${BASH_REMATCH[2]}
+    [ -s "$file" ] || continue
+    new=$(base64 -w 0 "$file"); old=${data#*"\"$key\":\""}; old=${old%%\"*}
+    [ "$old" != "$new" ] || continue
+    public=$(public_key < "$file")
+    if [ -n "$public" ] && [ "$public" = "$(base64 -d <<< "$old" 2>/dev/null | public_key)" ]; then patch+="${patch:+,}\"$key\":\"$new\""; fi
+  done
+  if [ -z "$patch" ]; then note secret_kept "$ns/$name"; return; fi
+  k -n "$ns" patch secret "$name" --type=merge -p "{\"data\":{$patch}}"
+  RENEWED+="$ns/$name "
+}
+
+# Services read their certificates only when they start. One that started before the certificate was issued uses the old one,
+# also when an earlier run stopped halfway.
+started_before() {  # start-time file
+  [ -n "$1" ] && [ -s "$2" ] &&
+    [ "$(date -d "$1" +%s)" -le "$(date -d "$(openssl x509 -noout -startdate -in "$2" | cut -d= -f2)" +%s)" ]
+}
+
+restart_services() {
+  local started time name old=no
+  started=$(k -n astro-router get pods -l 'app.kubernetes.io/name in (astro-api, astro-router-control)' -o jsonpath='{.items[*].status.startTime}')
+  [ -n "$started" ] || return 0
+  if [[ $RENEWED == *' astro-router/'* ]]; then old=yes; fi
+  for time in $started; do
+    for name in api-management api-control router-control router-health; do
+      if started_before "$time" "$PKI/$name.crt"; then old=yes; fi
+    done
+  done
+  [ "$old" = yes ] || return 0
+  k -n astro-router rollout restart deployment/astro-api deployment/astro-router-control
+}
+
+checker_state() { k -n astro-servers get pod "$1-0" --ignore-not-found -o jsonpath='{range .status.containerStatuses[?(@.name=="checker")]}{.state.running.startedAt} {.ready}{end}'; }
+checker_restarted() { local state; state=$(checker_state "$1"); [[ $state == *' true' && $state != "$2 "* ]]; }  # id old-start
+has_certificate() { k -n astro-servers exec "$1-0" -c checker -- cat /tls/health/tls.crt | cmp -s - "$PKI/$1-checker.crt"; }  # id
+
+# Only the container of the checker restarts. The game in the same Pod goes on, so nobody is disconnected.
+restart_checkers() {
+  local s file started stored
+  for s in $RUNNING; do
+    file=$PKI/$s-checker.crt
+    [ -s "$file" ] || continue
+    started=$(checker_state "$s"); started=${started%% *}
+    # A checker that does not run reads the new files when it starts.
+    [ -n "$started" ] || continue
+    if [[ $RENEWED != *" astro-servers/$s-checker-health-tls "* ]] && ! started_before "$started" "$file"; then continue; fi
+    stored=$(k -n astro-servers get secret "$s-checker-health-tls" -o jsonpath='{.data.tls\.crt}')
+    [ "$stored" = "$(base64 -w 0 "$file")" ] || continue
+    say checker "$s"
+    # Kubernetes copies a changed Secret into a running Pod after about a minute.
+    wait_for 180 "$s" has_certificate "$s"
+    # The end of the container may also end this command with an error.
+    k -n astro-servers exec "$s-0" -c checker -- sh -c 'kill 1' || true
+    wait_for 120 "$s" checker_restarted "$s" "$started"
+  done
 }
 
 create_secrets() {
@@ -1452,9 +1592,7 @@ create_secrets() {
   secret astro-router astro-api-control-client --from-file=tls.crt="$PKI/api-control.crt" \
     --from-file=tls.key="$PKI/api-control.key" --from-file=ca.crt="$PKI/control-server-ca.crt"
   secret astro-router astro-api-tokens --from-file=operator="$PKI/operator.token" --from-file=viewer="$PKI/viewer.token"
-  if ! k -n astro-router get secret astro-api-ingress-tls >/dev/null 2>&1; then
-    k -n astro-router create secret tls astro-api-ingress-tls --cert="$PKI/ingress.crt" --key="$PKI/ingress.key"
-  fi
+  secret astro-router astro-api-ingress-tls --type=kubernetes.io/tls --from-file=tls.crt="$PKI/ingress.crt" --from-file=tls.key="$PKI/ingress.key"
   # The key reaches kubectl through a file descriptor, never through arguments.
   secret astro-router playit-agent --from-file=secret-key=<(printf %s "$PLAYIT_KEY_1")
   if [ -n "${PLAYIT_KEY_2:-}" ]; then
@@ -1834,7 +1972,7 @@ autostart() {
 }
 
 summary() {
-  local n addresses=() replies=()
+  local n end name addresses=() replies=()
   say finished
   for ((n = 1; n <= SERVER_COUNT; n++)); do addresses+=("$(setting "$n" IP) $(setting "$n" PORT)"); done
   if [ "$START" = yes ]; then mapfile -t replies < <(probe_public "${addresses[@]}"); fi
@@ -1846,6 +1984,8 @@ summary() {
   done
   note manage "${SERVERS[0]}"
   note pki_note "$PKI"
+  end=$(leaves "$API_HOST" "${SERVERS[@]}" | while read -r name _; do end_of "$PKI/$name.crt"; done | sort | sed -n 1p)
+  if [ -n "$end" ]; then note pki_end "$end" "$RENEW_DAYS"; fi
   if [ -e "${WORK%/*}/AGENTS.md" ]; then note agents_note "${WORK%/*}"; fi
   if [ "$WSL" = yes ] && [ "$AUTOSTART" != yes ]; then note wsl_closes; fi
 }
@@ -1905,6 +2045,8 @@ main() {
   # A shell opened before the first installation does not have it, and the questions already look at the cluster.
   export KUBECONFIG=$HOME/.kube/config
   preflight
+  # The questions already look at the cluster.
+  if [ -e "$KUBECONFIG" ] && sudo test -s "$K3S_KUBECONFIG" && has_context; then renew_kubeconfig; fi
   collect
   install_node
   find_tunnels
@@ -1928,9 +2070,12 @@ main() {
   stage_site
   make_pki "$PKI" "$API_HOST"
   server_certificates "$PKI" "$API_HOST" "${SERVERS[@]}"
+  renew_certificates "$PKI" "$API_HOST" "${SERVERS[@]}"
   create_secrets
+  restart_services
   join_node2
   deploy
+  restart_checkers
   login
   write_agent_files
   for ((n = 1; n <= SERVER_COUNT; n++)); do configure_game "${SERVERS[n - 1]}" "$n"; done
