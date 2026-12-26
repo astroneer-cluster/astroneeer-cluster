@@ -559,9 +559,20 @@ describe('restoring a world', () => {
     expect(saves()).toEqual({ [current]: 'current world' })
   })
 
-  it('needs settings in the backup when they are requested', async () => {
+  it('names a way back when only the settings differ', async () => {
+    const l = lab()
+    const file = archive()
+    const first = await restore(l, file)
+    renameSync(first.data.previous!, join(dir, 'first.tar.gz'))
+    const second = await restore(l, file, { withSettings: true })
+    expect(second.data).toMatchObject({ withSettings: true })
+    expect(second.data.next).toContain(second.data.previous)
+  })
+
+  it.each([undefined, ''])('needs settings in the backup when they are requested: %j', async (empty) => {
     const root = mkdtempSync(join(dir, 'old-'))
     write(join(root, 'saved-factory-0/world/SaveGames', old), 'older world')
+    if (empty !== undefined) write(join(root, 'saved-factory-0/world', settings), empty)
     writeFileSync(join(root, 'w.tar.gz'), execFileSync('tar', ['-cz', 'saved-factory-0'], { cwd: root }))
     await expect(restore(lab(), join(root, 'w.tar.gz'), { withSettings: true })).rejects.toThrow(
       /no settings/,

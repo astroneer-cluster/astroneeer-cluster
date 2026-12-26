@@ -102,7 +102,7 @@ export async function restoreWorld(home: string, server: string, options: Restor
   const world = pickWorld(await readWorlds(file, options.from ?? server), server, options.from)
   const active = activeSave(world)
   const settings = options.withSettings ? world.settings : undefined
-  if (options.withSettings && !settings) throw Error(messages.world.noSettings(world.server))
+  if (options.withSettings && !settings?.length) throw Error(messages.world.noSettings(world.server))
   const target = await kube.target(server)
   const running = usable(target, server)
   if (target.others.length) throw Error(messages.world.mounted(target.others.join(', ')))
@@ -117,6 +117,7 @@ export async function restoreWorld(home: string, server: string, options: Restor
     source: world.folder,
     saves: list(world.saves),
     active: active.name,
+    withSettings: Boolean(settings),
     running,
     players,
   }
@@ -155,8 +156,9 @@ export async function restoreWorld(home: string, server: string, options: Restor
         kept = previous.file
         note(messages.world.kept(kept))
         // After an earlier run got this far, the world before the restore is in the file of that run.
-        if (same(previous.saves, world.saves)) note(messages.world.already)
-        else if (previous.saves.length)
+        const repeated = same(previous.saves, world.saves)
+        if (repeated) note(messages.world.already)
+        if (previous.saves.length && (settings || !repeated))
           back = messages.world.back(
             `astroctl restore ${server} --context ${quoted(options.context)} --file ${quoted(kept)}${settings ? ' --with-settings' : ''} --apply`,
           )

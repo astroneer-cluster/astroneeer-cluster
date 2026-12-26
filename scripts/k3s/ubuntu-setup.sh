@@ -79,6 +79,7 @@ Usage: bash ubuntu-setup.sh [options]
 
   --config FILE  settings file with KEY=value lines. You are asked for missing values.
                  Without this option, ~/.astroneer/.env is used if it exists.
+                 Values in the file take priority over variables of the shell.
   --yes          skip the questions. The installer stops if a required value is missing.
   --no-start     deploy everything but do not start the games.
   --help         show this help
@@ -121,7 +122,8 @@ messages_en() {
     [config_open]='{1} still has the placeholder in the settings file. Enter the value, or leave it empty.'
     [no_terminal]='There is no terminal. Write the settings into ~/.astroneer/.env and use --yes.'
     [password_public]='Other users can read {1}, which has your password for sudo. Run chmod 600 on it.'
-    [password_wrong]='sudo does not accept SUDO_PASSWORD in {1}.'
+    [password_form]='Write SUDO_PASSWORD=password in {1} at the start of the line and without spaces around the equals sign.'
+    [password_wrong]='sudo does not accept SUDO_PASSWORD in {1}. Quotes count as part of the password.'
 
     [ask_key_1]='Key of the first Playit agent'
     [ask_key_2]='Key of the second Playit agent'
@@ -219,7 +221,9 @@ messages_en() {
     [world_left]='The existing server {1} is missing from your answers. Enter the number and management IDs of all installed servers.'
     [node2_missing]='This cluster has a second node. Enter NODE2_DISTRO and PLAYIT_KEY_2.'
     [class_missing]='K3s runs, but it has no storage class {1}. Nothing was deployed. Install that storage and run the same command again. Available storage classes: {2}'
+    [class_kept]='{1} has no world yet, but it was already prepared for the storage class {2}. Nothing was deployed. Set STORAGE_CLASS={2}, or delete the empty server with this command and run the installer again: {3}'
     [node_missing]='The cluster has no node {1}. Nothing was deployed. Add the node and run the same command again. Available nodes: {2}'
+    [node_wsl]='{1} cannot be used on WSL. All worlds stay on the first distribution. Remove the line from the settings.'
     [new_world]='The world of {1} goes to the storage class {2} on the node {3}.'
     [server_moved]='The address of the running {1} server differs from its tunnel ({2}). Stop it with astroctl stop {1} --wait and run this again.'
     [deploy]='Deploying'
@@ -260,6 +264,7 @@ usage_ko() {
 
   --config FILE  KEY=값 형식의 설정 파일. 없는 값은 물어봅니다.
                  지정하지 않으면 ~/.astroneer/.env가 있을 때 그 파일을 씁니다.
+                 파일의 값이 셸 변수보다 우선합니다.
   --yes          확인 질문을 건너뜁니다. 필요한 값이 없으면 중단합니다.
   --no-start     배포까지만 하고 게임은 켜지 않습니다.
   --help         이 도움말
@@ -302,7 +307,8 @@ messages_ko() {
     [config_open]='설정 파일의 {1} 값이 아직 예시 그대로입니다. 값을 입력하거나 비워 두세요.'
     [no_terminal]='터미널이 없습니다. ~/.astroneer/.env에 설정을 적고 --yes를 쓰세요.'
     [password_public]='sudo 암호가 든 {1} 을(를) 다른 사용자가 읽을 수 있습니다. chmod 600을 실행하세요.'
-    [password_wrong]='{1} 의 SUDO_PASSWORD가 sudo 암호와 다릅니다.'
+    [password_form]='{1} 에 SUDO_PASSWORD=암호 형식으로 적으세요. 줄 맨 앞에서 시작하고 등호 앞뒤에 공백을 넣지 않습니다.'
+    [password_wrong]='sudo가 {1} 의 SUDO_PASSWORD를 받아들이지 않습니다. 따옴표도 암호의 일부로 봅니다.'
 
     [ask_key_1]='첫 번째 Playit 에이전트 키'
     [ask_key_2]='두 번째 Playit 에이전트 키'
@@ -400,7 +406,9 @@ messages_ko() {
     [world_left]='이미 설치한 {1} 서버가 입력에서 빠졌습니다. 이미 설치한 모든 서버의 수와 관리용 ID를 입력하세요.'
     [node2_missing]='노드 2가 연결된 클러스터입니다. NODE2_DISTRO와 PLAYIT_KEY_2를 입력하세요.'
     [class_missing]='K3s는 실행 중이지만 스토리지 클래스 {1} 이(가) 없습니다. 아무것도 배포하지 않았습니다. 해당 스토리지를 설치한 뒤 같은 명령을 다시 실행하세요. 사용할 수 있는 스토리지 클래스: {2}'
+    [class_kept]='{1} 서버는 아직 월드가 없지만 이미 스토리지 클래스 {2} 로 준비되어 있습니다. 아무것도 배포하지 않았습니다. STORAGE_CLASS={2} 로 설정하거나, 다음 명령으로 빈 서버를 삭제한 뒤 설치 스크립트를 다시 실행하세요: {3}'
     [node_missing]='클러스터에 노드 {1} 이(가) 없습니다. 아무것도 배포하지 않았습니다. 노드를 추가한 뒤 같은 명령을 다시 실행하세요. 사용할 수 있는 노드: {2}'
+    [node_wsl]='WSL에서는 {1} 을(를) 쓸 수 없습니다. 모든 월드는 첫 번째 배포판에 있어야 합니다. 설정에서 이 줄을 지우세요.'
     [new_world]='{1} 서버의 월드는 노드 {3} 에서 스토리지 클래스 {2} 에 만듭니다.'
     [server_moved]='실행 중인 {1} 서버의 주소가 터널({2})과 다릅니다. astroctl stop {1} --wait 로 중지한 뒤 다시 실행하세요.'
     [deploy]='배포'
@@ -441,6 +449,7 @@ usage_ja() {
 
   --config FILE  KEY=値 形式の設定ファイル。足りない値は質問します。
                  指定しない場合、~/.astroneer/.env があればそのファイルを使います。
+                 ファイルの値はシェル変数より優先されます。
   --yes          質問を省略します。必要な値がない場合は中止します。
   --no-start     デプロイまで行い、ゲームは起動しません。
   --help         このヘルプを表示
@@ -483,7 +492,8 @@ messages_ja() {
     [config_open]='設定ファイルの {1} が例のままです。値を入力するか、空にしてください。'
     [no_terminal]='ターミナルがありません。~/.astroneer/.env に設定を書いて --yes を使用してください。'
     [password_public]='sudo のパスワードを含む {1} をほかのユーザーが読み取れます。chmod 600 を実行してください。'
-    [password_wrong]='{1} の SUDO_PASSWORD が sudo のパスワードと一致しません。'
+    [password_form]='{1} に SUDO_PASSWORD=パスワード の形式で書いてください。行の先頭から始め、等号の前後に空白を入れません。'
+    [password_wrong]='sudo が {1} の SUDO_PASSWORD を受け付けません。引用符もパスワードの一部とみなします。'
 
     [ask_key_1]='1 つ目の Playit エージェントのキー'
     [ask_key_2]='2 つ目の Playit エージェントのキー'
@@ -581,7 +591,9 @@ messages_ja() {
     [world_left]='インストール済みのサーバー {1} が入力にありません。インストール済みのすべてのサーバーの台数と管理用 ID を入力してください。'
     [node2_missing]='このクラスターにはノード 2 が接続されています。NODE2_DISTRO と PLAYIT_KEY_2 を入力してください。'
     [class_missing]='K3s は動作していますが、ストレージクラス {1} がありません。何もデプロイしていません。そのストレージをインストールしてから、同じコマンドをもう一度実行してください。使用できるストレージクラス: {2}'
+    [class_kept]='{1} にはまだワールドがありませんが、すでにストレージクラス {2} 用に準備されています。何もデプロイしていません。STORAGE_CLASS={2} を設定するか、次のコマンドで空のサーバーを削除してからインストーラーをもう一度実行してください: {3}'
     [node_missing]='クラスターにノード {1} がありません。何もデプロイしていません。ノードを追加してから、同じコマンドをもう一度実行してください。使用できるノード: {2}'
+    [node_wsl]='WSL では {1} を使用できません。すべてのワールドは最初のディストリビューションに置かれます。設定からこの行を削除してください。'
     [new_world]='{1} のワールドは、ノード {3} でストレージクラス {2} に作成します。'
     [server_moved]='実行中の {1} サーバーのアドレスがトンネル ({2}) と異なります。astroctl stop {1} --wait で停止してから、もう一度実行してください。'
     [deploy]='デプロイ'
@@ -645,20 +657,21 @@ load_config() {
       playit.agent.key.1) key=PLAYIT_KEY_1 ;;
       playit.agent.key.2) key=PLAYIT_KEY_2 ;;
     esac
-    [[ ! $value =~ ^\<.*\>$ ]] || die config_open "$key"
-    # Only the program for sudo reads this one.
-    if [ "$key" = SUDO_PASSWORD ]; then continue; fi
     if [[ $value =~ ^\"(.*)\"$ || $value =~ ^\'(.*)\'$ ]]; then value=${BASH_REMATCH[1]}; fi
+    [[ ! $value =~ ^\<.*\>$ ]] || die config_open "$key"
+    # Only the program for sudo uses this one.
+    if [ "$key" = SUDO_PASSWORD ]; then continue; fi
     if [[ " ${KEYS[*]} " == *" $key "* || $key =~ ^(SERVER_[1-9][0-9]*|FACTORY|SECOND)_($SERVER_KEYS)$ ]]; then
       printf -v "$key" %s "$value"
     elif [[ $key != *.* ]]; then die config_key "$key"; fi
   done < "$file"
 }
 
-# Without a terminal sudo cannot ask. A small program gives it the password, which so appears in no variable, command or output.
+# Without a terminal sudo cannot ask. A small program gives it the password, which so appears in no command and no output.
 use_password() {  # file-with-SUDO_PASSWORD program-to-write
-  grep -qs '^SUDO_PASSWORD=.' "$1" || return 0
-  case $(stat -c %a "$1") in 400 | 600) ;; *) die password_public "$1" ;; esac
+  if grep -qsE '^[[:blank:]]+SUDO_PASSWORD|^SUDO_PASSWORD([[:blank:]]|=[[:blank:]])' "$1"; then die password_form "$1"; fi
+  grep -qs $'^SUDO_PASSWORD=[^\r]' "$1" || return 0
+  case $(stat -Lc %a "$1") in 400 | 600) ;; *) die password_public "$1" ;; esac
   {
     printf '#!/bin/bash\ncase $(cat "/proc/$PPID/comm") in sudo | sudo-rs) ;; *) exit 1 ;; esac\n'
     printf 'sed -n "s/^SUDO_PASSWORD=//p" %q | tail -n 1 | tr -d "\\r"\n' "$1"
@@ -666,7 +679,8 @@ use_password() {  # file-with-SUDO_PASSWORD program-to-write
   chmod 700 "$2"
   export SUDO_ASKPASS=$2
   sudo() { command sudo -A "$@"; }
-  sudo -v || die password_wrong "$1"
+  # Without -k a password that sudo remembers hides a wrong one until it runs out.
+  sudo -k -v || die password_wrong "$1"
 }
 
 read_settings() {
@@ -917,6 +931,8 @@ check_values() {
   for ((n = 1; n <= SERVER_COUNT; n++)); do
     p=SERVER_$n
     v=${p}_NODE; [ -z "${!v:-}" ] || valid_object "${!v}" || die value_invalid "$v"
+    # The uninstaller saves and deletes only the worlds of the first distribution.
+    [ -z "${!v:-}" ] || [ "$WSL" = no ] || die node_wsl "$v"
     v=${p}_IP; valid_ip "${!v:-}" || die value_invalid "$v"
     v=${p}_PORT; valid_port "${!v:-}" || die value_invalid "$v"
     [ -z "${ports[${!v}]:-}" ] || die ports_equal "${ports[${!v}]}" "${SERVERS[n - 1]}" "${!v}"
@@ -1814,26 +1830,32 @@ console.log(JSON.stringify(list))
 EOF
 }
 
-# The storage class of each server. A claim cannot change it, so STORAGE_CLASS and SERVER_n_NODE count only for a new world.
-declare -A CLASS_OF=()
+# The storage class in the claim and in the StatefulSet of each server. Kubernetes lets neither change, and they differ when somebody
+# made the claim. So STORAGE_CLASS and SERVER_n_NODE count only for a new world.
+declare -A CLASS_OF=() SET_CLASS=()
 check_placement() {
   local n s sets claims entry node class
-  CLASS_OF=()
+  local -A phase=()
+  CLASS_OF=() SET_CLASS=()
   sets=$(k -n astro-servers get statefulsets -o jsonpath='{range .items[*]}{.metadata.name}={.spec.volumeClaimTemplates[0].spec.storageClassName} {end}') || die cluster_lookup
-  claims=$(k -n astro-servers get pvc -o jsonpath='{range .items[*]}{.metadata.name}={.spec.storageClassName} {end}') || die cluster_lookup
-  for entry in $sets; do CLASS_OF[${entry%%=*}]=${entry#*=}; done
+  claims=$(k -n astro-servers get pvc -o jsonpath='{range .items[*]}{.metadata.name}={.status.phase}={.spec.storageClassName} {end}') || die cluster_lookup
+  for entry in $sets; do SET_CLASS[${entry%%=*}]=${entry#*=}; done
   for entry in $claims; do
-    if [[ $entry =~ ^saved-(.+)-0=(.+)$ ]]; then CLASS_OF[${BASH_REMATCH[1]}]=${BASH_REMATCH[2]}; fi
+    if [[ $entry =~ ^saved-(.+)-0=([A-Za-z]*)=(.*)$ ]]; then
+      phase[${BASH_REMATCH[1]}]=${BASH_REMATCH[2]} CLASS_OF[${BASH_REMATCH[1]}]=${BASH_REMATCH[3]}
+    fi
   done
   for ((n = 1; n <= SERVER_COUNT; n++)); do
     s=${SERVERS[n - 1]} node=$(setting "$n" NODE)
-    class=${CLASS_OF[$s]:-$STORAGE_CLASS}
-    CLASS_OF[$s]=$class
-    if [[ " $claims" == *" saved-$s-0="* ]]; then continue; fi
+    class=${CLASS_OF[$s]:-${SET_CLASS[$s]:-$STORAGE_CLASS}}
+    CLASS_OF[$s]=$class SET_CLASS[$s]=${SET_CLASS[$s]:-$class}
+    # Only a claim without a volume has no world yet.
+    case ${phase[$s]:-Pending} in Pending) ;; *) continue ;; esac
+    [ "$class" = "$STORAGE_CLASS" ] ||
+      die class_kept "$s" "$class" "kubectl --context $CTX -n astro-servers delete statefulset/$s pod/$s-initial-settings pvc/saved-$s-0 --ignore-not-found"
     [ -n "$(k get storageclass "$class" --ignore-not-found -o name)" ] ||
       die class_missing "$class" "$(k get storageclass -o jsonpath='{range .items[*]}{.metadata.name} {end}')"
-    # The second node of WSL joins later in this run.
-    if [ -n "$node" ] && [ "$node" != "$NODE2_NAME" ]; then
+    if [ -n "$node" ]; then
       [ -n "$(k get nodes -l "kubernetes.io/hostname=$node" -o name)" ] ||
         die node_missing "$node" "$(k get nodes -o jsonpath='{range .items[*]}{.metadata.name} {end}')"
     fi
@@ -1892,7 +1914,7 @@ deploy() {
   if [ -n "$RUNNING" ]; then note running_kept "${RUNNING% }"; fi
   # shellcheck disable=SC2086
   keep_images "$RUN/site.json" $images > "$RUN/kept.json"
-  for s in "${!CLASS_OF[@]}"; do classes+=("$s=${CLASS_OF[$s]}"); done
+  for s in "${!SET_CLASS[@]}"; do classes+=("$s=${SET_CLASS[$s]}"); done
   place_worlds "$RUN/kept.json" "${classes[@]}" > "$RUN/placed.json"
   # shellcheck disable=SC2086
   drop_objects "$RUN/placed.json" StatefulSet $RUNNING > "$RUN/apply.json"

@@ -73,7 +73,8 @@ messages_en() {
     [no_terminal]='There is no terminal. Use --yes to accept the defaults.'
     [not_root]='Run this as a regular user, not as root.'
     [password_public]='Other users can read {1}, which has your password for sudo. Run chmod 600 on it.'
-    [password_wrong]='sudo does not accept SUDO_PASSWORD in {1}.'
+    [password_form]='Write SUDO_PASSWORD=password in {1} at the start of the line and without spaces around the equals sign.'
+    [password_wrong]='sudo does not accept SUDO_PASSWORD in {1}. Quotes count as part of the password.'
     [yes_or_no]='{1}: answer yes or no.'
 
     [check]='Checking what is installed'
@@ -86,7 +87,7 @@ messages_en() {
     [k3s_stopped]='K3s is not running, so it is unknown whether it also has other programs. They would be deleted too.'
     [start_k3s]='K3s is not running. Run sudo systemctl start k3s first, or run this without --yes. Nothing was deleted.'
     [unreadable]='Cannot read {1}. Nothing was deleted.'
-    [world_elsewhere]='The files of {1} are not in {2}, so they cannot be backed up. Nothing was deleted.'
+    [world_elsewhere]='The files of {1} are not in {2}, so they cannot be backed up. Nothing was deleted. Save this world with astroctl backup and delete its StatefulSet and claim, or move it to local-path. Then run this again.'
 
     [ask_backup]='Back up the worlds ({1}) first? (yes/no)'
     [node_packages]='Other programs also use this Node.js: {1}'
@@ -165,7 +166,8 @@ messages_ko() {
     [no_terminal]='터미널이 없습니다. 기본값으로 진행하려면 --yes를 사용하세요.'
     [not_root]='root가 아닌 일반 사용자로 실행하세요.'
     [password_public]='sudo 암호가 든 {1} 을(를) 다른 사용자가 읽을 수 있습니다. chmod 600을 실행하세요.'
-    [password_wrong]='{1} 의 SUDO_PASSWORD가 sudo 암호와 다릅니다.'
+    [password_form]='{1} 에 SUDO_PASSWORD=암호 형식으로 적으세요. 줄 맨 앞에서 시작하고 등호 앞뒤에 공백을 넣지 않습니다.'
+    [password_wrong]='sudo가 {1} 의 SUDO_PASSWORD를 받아들이지 않습니다. 따옴표도 암호의 일부로 봅니다.'
     [yes_or_no]='{1}: yes나 no로 답하세요.'
 
     [check]='설치된 항목 확인'
@@ -178,7 +180,7 @@ messages_ko() {
     [k3s_stopped]='K3s가 꺼져 있어 다른 프로그램이 들어 있는지 확인할 수 없습니다. 있다면 함께 삭제됩니다.'
     [start_k3s]='K3s가 꺼져 있습니다. 먼저 sudo systemctl start k3s를 실행하거나 --yes 없이 실행하세요. 아무것도 삭제하지 않았습니다.'
     [unreadable]='{1} 폴더를 읽을 수 없습니다. 아무것도 삭제하지 않았습니다.'
-    [world_elsewhere]='{1}의 파일이 {2}에 없어 백업할 수 없습니다. 아무것도 삭제하지 않았습니다.'
+    [world_elsewhere]='{1}의 파일이 {2}에 없어 백업할 수 없습니다. 아무것도 삭제하지 않았습니다. astroctl backup으로 월드를 백업한 뒤 StatefulSet과 PVC를 삭제하거나, 월드를 local-path로 옮기세요. 그다음 다시 실행하세요.'
 
     [ask_backup]='먼저 월드({1})를 백업할까요? (yes/no)'
     [node_packages]='이 Node.js를 쓰는 다른 프로그램이 있습니다: {1}'
@@ -257,7 +259,8 @@ messages_ja() {
     [no_terminal]='端末がありません。既定値で進めるには --yes を使ってください。'
     [not_root]='root ではなく一般ユーザーで実行してください。'
     [password_public]='sudo のパスワードを含む {1} をほかのユーザーが読み取れます。chmod 600 を実行してください。'
-    [password_wrong]='{1} の SUDO_PASSWORD が sudo のパスワードと一致しません。'
+    [password_form]='{1} に SUDO_PASSWORD=パスワード の形式で書いてください。行の先頭から始め、等号の前後に空白を入れません。'
+    [password_wrong]='sudo が {1} の SUDO_PASSWORD を受け付けません。引用符もパスワードの一部とみなします。'
     [yes_or_no]='{1}: yes か no で答えてください。'
 
     [check]='インストール済みの項目を確認'
@@ -270,7 +273,7 @@ messages_ja() {
     [k3s_stopped]='K3s が停止しているため、ほかのプログラムが入っているか確認できません。ある場合は一緒に削除されます。'
     [start_k3s]='K3s が停止しています。先に sudo systemctl start k3s を実行するか、--yes を付けずに実行してください。何も削除していません。'
     [unreadable]='{1} を読み取れません。何も削除していません。'
-    [world_elsewhere]='{1} のファイルが {2} にないため、バックアップできません。何も削除していません。'
+    [world_elsewhere]='{1} のファイルが {2} にないため、バックアップできません。何も削除していません。astroctl backup でワールドをバックアップしてから StatefulSet と PVC を削除するか、ワールドを local-path に移してください。その後、もう一度実行してください。'
 
     [ask_backup]='先にワールド ({1}) をバックアップしますか? (yes/no)'
     [node_packages]='この Node.js を使うほかのプログラムがあります: {1}'
@@ -330,10 +333,11 @@ show() { printf '    %s\n' "$*"; }
 note() { show "$(msg "$@")"; }
 stop() { printf '\n%s: %s\n' "${MESSAGES[error]}" "$1" >&2; exit 1; }
 die() { stop "$(msg "$@")"; }
-# Without a terminal sudo cannot ask. A small program gives it the password, which so appears in no variable, command or output.
+# Without a terminal sudo cannot ask. A small program gives it the password, which so appears in no command and no output.
 use_password() {  # file-with-SUDO_PASSWORD program-to-write
-  grep -qs '^SUDO_PASSWORD=.' "$1" || return 0
-  case $(stat -c %a "$1") in 400 | 600) ;; *) die password_public "$1" ;; esac
+  if grep -qsE '^[[:blank:]]+SUDO_PASSWORD|^SUDO_PASSWORD([[:blank:]]|=[[:blank:]])' "$1"; then die password_form "$1"; fi
+  grep -qs $'^SUDO_PASSWORD=[^\r]' "$1" || return 0
+  case $(stat -Lc %a "$1") in 400 | 600) ;; *) die password_public "$1" ;; esac
   {
     printf '#!/bin/bash\ncase $(cat "/proc/$PPID/comm") in sudo | sudo-rs) ;; *) exit 1 ;; esac\n'
     printf 'sed -n "s/^SUDO_PASSWORD=//p" %q | tail -n 1 | tr -d "\\r"\n' "$1"
@@ -341,7 +345,8 @@ use_password() {  # file-with-SUDO_PASSWORD program-to-write
   chmod 700 "$2"
   export SUDO_ASKPASS=$2
   sudo() { command sudo -A "$@"; }
-  sudo -v || die password_wrong "$1"
+  # Without -k a password that sudo remembers hides a wrong one until it runs out.
+  sudo -k -v || die password_wrong "$1"
 }
 # The kubectl of K3s with its own settings always means the cluster of this computer.
 # Uninstalling K3s deletes /run/k3s, so no cache is left in /root.

@@ -354,7 +354,22 @@ unset SERVER_100_PASSWORD
   chmod 644 "$settings"; rejects read_settings
   chmod 600 "$settings"; echo other > "$HOME/right"; rejects read_settings
   printf %s "$secret" > "$HOME/right"
-  for line in 'PLAYIT_KEY_1=<key>' 'SUDO_PASSWORD=<password>'; do echo "$line" > "$settings"; rejects read_settings; done
+  for line in 'PLAYIT_KEY_1=<key>' 'SERVER_1_PASSWORD="<password to join>"' 'SUDO_PASSWORD=<password>'; do
+    echo "$line" > "$settings"; printf '<password>' > "$HOME/right"
+    out=$( (read_settings) 2>&1) && fail "a placeholder was accepted: $line"
+    [[ $out == *"${line%%=*} still has the placeholder"* ]] || fail "the placeholder is not explained: $out"
+  done
+  # Spaces around the equals sign are fine for the other settings, so say that this line is different.
+  printf x > "$HOME/right"
+  for line in 'SUDO_PASSWORD = x' 'SUDO_PASSWORD= x' ' SUDO_PASSWORD=x'; do
+    echo "$line" > "$settings"
+    out=$( (read_settings) 2>&1) && fail "accepted: '$line'"
+    [[ $out == *'without spaces'* ]] || fail "'$line' is not explained: $out"
+  done
+  rm "$HOME/given"; printf 'SUDO_PASSWORD=\r\n' > "$settings"; read_settings > /dev/null
+  [ ! -e "$HOME/given" ] || fail 'an empty password was used'
+  mv "$settings" "$HOME/linked"; ln -s "$HOME/linked" "$settings"; echo SUDO_PASSWORD=x > "$settings"
+  (read_settings) > /dev/null || fail 'a link to a private file was refused'
   echo SERVER_COUNT=3 > "$tmp/own"; CONFIG=$tmp/own; read_settings > /dev/null
   [ "$SERVER_COUNT" = 3 ] || fail '--config was ignored'
 )
@@ -679,21 +694,33 @@ placed() (  # settings
   eval "$1"
   check_placement
   echo "factory=${CLASS_OF[factory]} second=${CLASS_OF[second]}"
+  [ -z "${show_sets:-}" ] || echo "sets factory=${SET_CLASS[factory]} second=${SET_CLASS[second]}"
 )
 [ "$(placed '')" = 'factory=local-path second=local-path' ] || fail "the default storage changed: $(placed '')"
-out=$(placed 'STORAGE_CLASS=longhorn SERVER_2_NODE=node-3 live_claims="other-data=x saved-factory-0=local-path "')
+out=$(placed 'STORAGE_CLASS=longhorn SERVER_2_NODE=node-3 live_claims="other-data=Bound=x saved-factory-0=Bound=local-path "')
 [[ $out == *second*longhorn*node-3*'factory=local-path second=longhorn' && $out != *'world of factory'* ]] || fail "the storage of an existing world changed: $out"
-[[ $(placed 'live_sets="factory=longhorn second=local-path "') == *'factory=longhorn second=local-path' ]] || fail 'the storage of an existing server changed'
+[ "$(placed 'live_sets="factory=local-path " live_claims="saved-factory-0=Bound=longhorn "; show_sets=yes')" = $'factory=longhorn second=local-path\nsets factory=local-path second=local-path' ] ||
+  fail 'a world moved by hand changes the StatefulSet, which Kubernetes refuses'
+# Nothing is in a claim without a volume. It keeps its class, so somebody has to delete it before the world can go elsewhere.
+for left in 'live_sets="factory=longhorn "' 'live_claims="saved-factory-0=Pending=longhorn "'; do
+  out=$( (placed "$left") 2>&1) && fail "the class of an unfinished server was ignored: $left"
+  [[ $out == *'factory'*'longhorn'*'STORAGE_CLASS=longhorn'*'delete statefulset/factory pod/factory-initial-settings pvc/saved-factory-0'* ]] || fail "an unfinished server is not explained: $out"
+  [[ $(placed "$left STORAGE_CLASS=longhorn") == *'factory=longhorn second=longhorn' ]] || fail "an unfinished server cannot go on: $left"
+done
+(placed 'SERVER_1_NODE=node-9 live_claims="saved-factory-0=Pending=local-path "') > /dev/null 2>&1 && fail 'a missing node was accepted for a world without a volume'
 out=$( (placed 'STORAGE_CLASS=lost') 2>&1) && fail 'a missing storage class was accepted'
 [[ $out == *'storage class lost'*'Nothing was deployed.'*'local-path longhorn'* ]] || fail "the missing storage class is not explained: $out"
 out=$( (placed 'SERVER_2_NODE=node-9') 2>&1) && fail 'a missing node was accepted'
 [[ $out == *'node node-9'*'Nothing was deployed.'*'node-1 node-3'* ]] || fail "the missing node is not explained: $out"
-[[ $(placed 'SERVER_2_NODE=node-2 NODE2_NAME=node-2') == *'second=local-path' ]] || fail 'the second node of this run was refused'
-[[ $(placed 'SERVER_1_NODE=node-9 live_claims="saved-factory-0=local-path "') == *'factory=local-path '* ]] || fail 'the node of an existing world matters'
+[[ $(placed 'SERVER_1_NODE=node-9 live_claims="saved-factory-0=Bound=local-path "') == *'factory=local-path '* ]] || fail 'the node of an existing world matters'
 (placed 'k() { return 1; }') >/dev/null 2>&1 && fail 'an unreachable cluster has no worlds'
-for bad in 'STORAGE_CLASS="a b"' 'STORAGE_CLASS=A' 'SERVER_1_NODE="x: y"' 'SERVER_1_NODE=Node-1'; do
-  out=$( (choose "$one"; PLAYIT_KEY_1=$key PLAYIT_KEY_2='' API_HOST=a.test; eval "$bad"; check_values) 2>&1) && fail "accepted: $bad"
+valued() ( choose "$one"; PLAYIT_KEY_1=$key PLAYIT_KEY_2='' API_HOST=a.test WSL=no; eval "$1"; check_values )
+valued SERVER_1_NODE=node-3 || fail 'another node was refused'
+# The uninstaller saves and deletes only the worlds of the first distribution.
+for bad in 'STORAGE_CLASS="a b"' 'STORAGE_CLASS=A' 'SERVER_1_NODE="x: y"' 'SERVER_1_NODE=Node-1' 'WSL=yes SERVER_1_NODE=node-2'; do
+  out=$( (valued "$bad") 2>&1) && fail "accepted: $bad"
 done
+[[ $out == *'SERVER_1_NODE'*'WSL'* ]] || fail "the node on WSL is not explained: $out"
 render classes "$one" "$two"
 classes() { place_worlds "$tmp/classes.json" "$@" | jq -r '.items[] | select(.kind == "StatefulSet") | .spec.volumeClaimTemplates[0].spec.storageClassName' | xargs; }
 [ "$(classes second=longhorn factory=local-path)" = 'local-path longhorn' ] || fail "wrong storage classes: $(classes second=longhorn factory=local-path)"
