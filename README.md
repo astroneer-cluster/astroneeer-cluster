@@ -11,13 +11,15 @@
 
 Run ASTRONEER dedicated servers on K3s and manage them with the `astroctl` CLI.
 
+**User manual:** [English](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/README.md) · [한국어](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/ko/README.md) · [日本語](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/ja/README.md)
+
 **Project home:** [https://github.com/astroneer-cluster](https://github.com/astroneer-cluster) has the network setup guide, architecture and all service repositories.
 
 ## Install everything on Ubuntu or WSL 2
 
 One command installs K3s, astroctl, the Playit agent and as many game servers as you choose on Ubuntu 24.04 (x86_64), either under WSL 2 or installed directly. Ubuntu 26.04 is supported under WSL 2 with one node.
 
-1. Create a [Playit](https://playit.gg) agent and one UDP port per server, as one tunnel with several ports or as separate tunnels, with [these tunnel settings](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/ubuntu-setup.ko.md#2-playit-설정).
+1. Create a [Playit](https://playit.gg) agent and one UDP port per server, as one tunnel with several ports or as separate tunnels, with [these tunnel settings](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md#2-set-up-playit).
 2. In Ubuntu, run the installer as a regular user with `sudo` rights.
 
 ```sh
@@ -36,7 +38,7 @@ Add options after `bash -s --`, for example `| bash -s -- --help`.
 
 | Option | Effect |
 | --- | --- |
-| `--config FILE` | Read answers from a [`KEY=value` file](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/ubuntu-setup.ko.md#질문-없이-실행하기) |
+| `--config FILE` | Read answers from a [`KEY=value` file](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md#install-without-questions) |
 | `--yes` | Use defaults for missing answers and skip confirmation. The default is **no server password** |
 | `--no-start` | Deploy without starting the games |
 
@@ -48,9 +50,9 @@ less ubuntu-setup.sh
 bash ubuntu-setup.sh
 ```
 
-Worlds are stored in `~/.astroneer/storage` and backups in `~/.astroneer/backup`.
+New worlds are stored in `~/.astroneer/storage` and backups in `~/.astroneer/backup`. Worlds of installations made before 0.7.0 can be in `/var/lib/rancher/k3s/storage`.
 
-See the [installation manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/ubuntu-setup.ko.md) (Korean) for tested environments, joining from Steam, daily operation and troubleshooting.
+The [installation manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md) lists the tested environments and explains how to join from Steam.
 
 ### Uninstall
 
@@ -58,7 +60,7 @@ See the [installation manual](https://github.com/astroneer-cluster/astroneeer-cl
 curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-uninstall.sh | bash
 ```
 
-The script asks first whether to back up the worlds, lists what it will delete and starts after you confirm. It removes the game servers, K3s, Playit, astroctl and their files, on WSL also the automatic start in Windows. [What stays](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/ubuntu-setup.ko.md#삭제) is in the manual.
+The script asks first whether to back up the worlds, lists what it will delete and starts after you confirm. It removes the game servers, K3s, Playit, astroctl and their files, on WSL also the automatic start in Windows. [What stays](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md#uninstall) is in the manual.
 
 ## Install only the CLI
 
@@ -75,27 +77,27 @@ Help, results and error messages follow your language in English, Korean or Japa
 | --- | --- |
 | Sign in to the management API | `astroctl auth login --url https://HOST --token-file FILE --ca FILE` |
 | List servers and check one (`factory` is the default ID) | `astroctl list`, `astroctl status factory` |
-| Start, save and stop a game | `astroctl start factory --wait`, `astroctl save factory --wait`, `astroctl stop factory --wait` |
+| Start, save and stop a game | `astroctl start factory --wait --timeout 1500`, `astroctl save factory --wait`, `astroctl stop factory --wait` |
 | Make a Steam account an admin of a server | `astroctl admin factory PROFILE_URL --context NAME --apply` |
 | Back up a world to a `tar.gz` file and restore it | `astroctl backup factory --context NAME`, `astroctl restore factory --context NAME --file FILE` |
+| Replace the game image of a stopped server | `astroctl cluster upgrade factory --context NAME --image IMAGE@sha256:DIGEST` |
+| Find the cause of lag | `astroctl doctor --context NAME --performance factory` |
+| Prepare files for coding agents | `astroctl init` |
 | Inspect a cluster | `astroctl cluster status --context NAME` |
 | Prepare deployment files | `astroctl cluster install` |
 
-`cluster install` writes files under `~/.astroneer/cluster`, keeps existing settings and does not change a cluster. Game commands use the HTTPS API and need no Kubernetes access. See the [CLI guide](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/cli/README.md) for sign-in and administrator commands.
+`cluster install` writes files under `~/.astroneer/cluster`, keeps existing settings and does not change a cluster. Game commands use the HTTPS API and need no Kubernetes access. The manual lists [all commands](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/astroctl.md).
 
 ## Documents
 
 | Document | Contents |
 | --- | --- |
-| [Ubuntu installation manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/ubuntu-setup.ko.md) (Korean) | One-command installation, Playit settings, operation and troubleshooting |
-| [WSL single-node](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/wsl-single-node.ko.md) and [multi-node](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/wsl-multi-node.ko.md) manuals (Korean) | The same setup step by step, backup and restart |
-| [astroctl operator guide](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/astroctl.ko.md) (Korean) | Cluster checks, API sign-in, server operations and troubleshooting |
-| [K3s deployment](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/deploy/k3s/README.md) | Templates, overlays, certificates and storage |
-| [Multi-node design](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/kubernetes-multinode.md) | Volume migration and node failure recovery |
-| [Docker Compose](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/dedicated-server.md) | Run servers without Kubernetes |
-| [Integrated SPEC](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/SPEC.md) | APIs, authentication, UDP routing and storage contracts |
+| [User manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/README.md) (English, Korean, Japanese) | Installation, operation, server settings, commands and troubleshooting |
+| [Development documents](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/README.md) | Requirements, contracts, design, guides and test procedures |
+| [K3s deployment templates](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/deploy/k3s/README.md) | Use the templates on your own cluster |
+| [Docker Compose](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/guides/dedicated-server.md) | Run servers without Kubernetes |
 | [Release notes](https://github.com/astroneer-cluster/astroneeer-cluster/releases) (Korean) | Changes and upgrade steps for each version |
 
 ## Contributing and license
 
-Report problems in the [issue tracker](https://github.com/astroneer-cluster/astroneeer-cluster/issues). See [Contributing](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/CONTRIBUTING.md) for local checks and review steps. This repository uses the [MIT license](LICENSE).
+Report problems in the [issue tracker](https://github.com/astroneer-cluster/astroneeer-cluster/issues). See [Contributing](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/CONTRIBUTING.md) for local checks and review steps. This repository uses the [MIT license](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/LICENSE).

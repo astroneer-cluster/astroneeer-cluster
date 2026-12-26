@@ -31,9 +31,8 @@ it.each([
   expect(pool.slots.filter((s: any) => s.owner?.kind === 'registration')).toEqual([assigned])
   expect(assigned.owner.serverId).toBe(fixture('registration').spec.serverId)
   expect(revision(assigned)).toBe(digest)
-  expect(readFileSync(pool.version === 1 ? 'docs/SPEC.md' : 'docs/playit-endpoint-v2.md', 'utf8')).toContain(
-    digest,
-  )
+  const document = pool.version === 1 ? 'docs/SPEC.md' : 'docs/design/playit-endpoint-v2.md'
+  expect(readFileSync(document, 'utf8')).toContain(digest)
   record.status.routeRevision = digest
   record.status.endpoint = { ipv4: assigned.ipv4, port: assigned.port }
   expect(owned(pool, record)).toEqual(assigned)

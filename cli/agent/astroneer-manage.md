@@ -48,4 +48,4 @@ Read the options of a command with `astroctl <command> --help` before the first 
 
 Report what changed, how you checked it, the file of a new backup, and what only the user can check in the game.
 
-Manual in Korean: <https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/ubuntu-setup.ko.md>
+Manual: [English](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/operate.md), [Korean](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/ko/operate.md), [Japanese](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/ja/operate.md)

@@ -16,7 +16,13 @@ try {
   const agent = ['instructions.md', 'astroneer-monitor.md', 'astroneer-manage.md', 'askpass.sh'].map(
     (f) => 'cli/agent/' + f,
   )
-  for (const required of ['LICENSE', 'README.md', 'cli/docs/guide.ko.md', 'dist/index.js', ...agent])
+  // The user manual has the same pages in every language.
+  const manual = ['en', 'ko', 'ja'].flatMap((language) =>
+    ['README', 'install', 'operate', 'settings', 'astroctl', 'troubleshooting'].map(
+      (page) => `manual/${language}/${page}.md`,
+    ),
+  )
+  for (const required of ['LICENSE', 'README.md', 'dist/index.js', 'manual/README.md', ...manual, ...agent])
     assert.ok(plan.files.some((item) => item.path === required))
   const assets = JSON.parse(readFileSync('cli/assets.json', 'utf8')).map((name) => 'bundle/' + name)
   assert.deepEqual(
@@ -27,11 +33,8 @@ try {
     assets.sort(),
   )
   for (const { path } of plan.files) {
-    if (assets.includes(path) || agent.includes(path)) continue
-    assert.match(
-      path,
-      /^(dist\/[a-z0-9_/-]+\.js|README\.md|LICENSE|package\.json|cli\/docs\/guide\.ko\.md)$/i,
-    )
+    if (assets.includes(path) || agent.includes(path) || manual.includes(path)) continue
+    assert.match(path, /^(dist\/[a-z0-9_/-]+\.js|README\.md|LICENSE|package\.json|manual\/README\.md)$/i)
   }
   npm('install', '--no-fund', '--no-audit', '--ignore-scripts', '--prefix', tmp, archive)
   const binary =

@@ -38,16 +38,18 @@ Use the [Astroneer Cluster board](https://github.com/orgs/astroneer-cluster/proj
 
 For integrated design or deployment work assigned by the root, edit the integrated docs, K3s manifests, and operations scripts in this repository. Report the owning directory and contract changes to the root if Rust code or service APIs need updates. In the handoff, list changed files, single-node and multi-node impact, and separate manifest rendering from actual cluster verification.
 
+- `manual/` is the user manual. It has the same pages in `en`, `ko` and `ja`. Change all three languages together and keep the same section order. Describe only what a released version does and what was tested. Keep development details out of it.
+- `docs/` is for development. [docs/README.md](docs/README.md) lists the documents by type. Put a new document into the matching folder, add it to that list and delete a plan once it is done. Files that only point to a new place keep links from released versions working.
 - `docs/PRD.md` defines integrated requirements, and `docs/SPEC.md` defines service contracts. Each Rust crate's `docs/` describes its implementation.
 - Use TDD to define deployment failure criteria and verification steps first. Test start and stop, access isolation, and PVC retention with mock servers or an isolated cluster.
 - Apply Tidy First by separating file structure, label, and overlay cleanup from deployment behavior changes. Use dedicated test volumes and clusters for verification.
 - Reflect DDD service boundaries in namespaces and roles. Use Clean Architecture to place authentication, game control, UDP forwarding, and health checks in their respective execution boundaries. Use Clean Code to make the target cluster, errors, and state changes explicit in manifests and scripts.
-- Keep common Kubernetes resources in `deploy/k3s/base/` and environment differences in `deploy/k3s/overlays/`. Put local commands and operations automation in `scripts/k3s/`.
+- Keep common Kubernetes resources in `deploy/k3s/base/` and environment differences in `deploy/k3s/overlays/`. Put operator commands in `cli/src`. Keep the Ubuntu installer, the uninstaller and their tests in `scripts/k3s/`.
 - Keep Kubernetes credentials, RCON passwords, world saves, and PVC backups out of Git. Manage PVC lifetimes independently of application lifetimes.
 - When service contracts change, review the integrated SPEC and the affected service SPECs. Record actual verification separately from the design state.
 
 ## TypeScript operations
 
-Follow [the CLI guide](cli/AGENTS.md) and [release procedure](cli/docs/release.md). Keep operator commands and isolated verification in cli/src. Stage only approved templates and fixtures via cli/assets.json. Run npm checks from this repository root. Changes to the legacy stop hook require an updated digest, new profile revisions and isolated Linux process tests.
+Follow [the CLI guide](cli/AGENTS.md) and [release procedure](docs/cli/release.md). Keep operator commands and isolated verification in cli/src. Stage only approved templates and fixtures via cli/assets.json. Run npm checks from this repository root. Changes to the legacy stop hook require an updated digest, new profile revisions and isolated Linux process tests.
 
 For astroctl npm releases and release notes, use the [astroctl-release skill](.agents/skills/astroctl-release/SKILL.md). Publish only through the manual GitHub Actions workflow on reviewed main. The skill and release drafts stay outside the npm archive.

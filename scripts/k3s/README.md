@@ -1,10 +1,18 @@
-# K3s Operations Scripts
+# K3s scripts
 
-For day-to-day use, follow the [astroctl operator guide](../../docs/astroctl.ko.md). Use `astroctl cluster explain` for offline guidance, `astroctl cluster status --context "$TEST_CONTEXT"` for read-only Kubernetes inventory and `astroctl auth status` for a separate authenticated HTTPS check. Keep the isolated exercises below away from production. Several of them create resources or interrupt workloads.
+| File | Purpose |
+| --- | --- |
+| `ubuntu-setup.sh` | Installs K3s, astroctl, Playit and the game servers on Ubuntu or WSL 2. [Manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md) |
+| `ubuntu-uninstall.sh` | Backs up the worlds and removes the installation. [Manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md#uninstall) |
+| `render-rust-candidate.sh`, `verify-workload-access.sh` | Tools for isolated test clusters, described below |
+| `checker-health/`, `provisioning-game/`, `fixtures/` | Images and data for these tests |
+| `tests/` | Tests of the scripts. CI runs them. The comment at the top of each file says how to run it. |
+
+For day-to-day use, follow the [manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/operate.md). Use `astroctl cluster explain` for offline guidance, `astroctl cluster status --context "$TEST_CONTEXT"` for read-only Kubernetes inventory and `astroctl auth status` for a separate authenticated HTTPS check. Keep the isolated exercises below away from production. Several of them create resources or interrupt workloads.
 
 ## Initialize the installation home
 
-Install @mirolab/astroctl 0.2 or later on Node.js 22.14+. The CLI stages bundled manifests offline. Use the optional --source flag for a reviewed cluster checkout. Run lab commands only against disposable sites. Keep credential files private (mode 0600 on POSIX).
+Install the current `@mirolab/astroctl` on Node.js 22.14 or later. The CLI stages bundled manifests offline. Use the optional --source flag for a reviewed cluster checkout. Run lab commands only against disposable sites. Keep credential files private (mode 0600 on POSIX).
 
 ```sh
 astroctl cluster install
@@ -15,11 +23,11 @@ astroctl cluster install --home "/srv/Astroneer Cluster"
 
 Use the staged `cluster/deploy/k3s/README.md` to configure and apply the manifests to your chosen K3s context. The installer prepares local deployment files and each game continues storing its world on a dedicated Kubernetes PVC. Keep the operator's credential files and backups outside Git.
 
-The default `--ingress direct` keeps the existing deployment choices. To stage a single manually allocated UDP tunnel in a **fresh** home, follow the [Playit pilot](../../docs/playit-pilot.md). Only the selected site overlay sets the factory address, reserved origin and game Pod port.
+The default `--ingress direct` keeps the existing deployment choices. To stage a single manually allocated UDP tunnel in a **fresh** home, follow the [static Playit site](../../docs/guides/static-playit-site.md) guide. Only the selected site overlay sets the factory address, reserved origin and game Pod port.
 
 ## Render the Rust game candidate
 
-Use a disposable checkout or staged installation for [cluster #49](../../docs/SPEC.md#isolated-rust-game-candidate). The renderer needs Bash, `jq` and `kubectl`. It runs `kubectl kustomize` followed by an empty `kubectl patch --local` to read the manifests as JSON without cluster access. On success it writes one Kubernetes `v1/List` to stdout. Run `bash scripts/k3s/tests/test-rust-candidate.sh` to compare both candidates with their original profiles.
+Use a disposable checkout or staged installation for [cluster #49](https://github.com/astroneer-cluster/astroneeer-cluster/issues/49). The renderer needs Bash, `jq` and `kubectl`. It runs `kubectl kustomize` followed by an empty `kubectl patch --local` to read the manifests as JSON without cluster access. On success it writes one Kubernetes `v1/List` to stdout. It accepts only the static pair `factory` and `second` with zero replicas. It runs `configure` with `--initialize-rcon` and removes the stop hook of the earlier image with its ConfigMap. Run `bash scripts/k3s/tests/test-rust-candidate.sh` to compare both candidates with their original profiles.
 
 Set `GAME_DIGEST` to the verified `sha256:…` digest of `ghcr.io/astroneer-cluster/astroneer-game-server`. The [static registry](../../deploy/k3s/base/management/registry.json) uses documentation addresses for `factory` and `second`. For an isolated trial supply the two approved, distinct IPv4 endpoints there, both on UDP 8777.
 
@@ -98,6 +106,6 @@ The script uses a unique name and operation ID for each run. The [sample request
 
 ## Cluster operations and recovery
 
-Use `astroctl cluster install --source .` from a trusted cluster checkout to stage deployment files. The [installer](#initialize-the-installation-home) remains available for direct use. Review the [deployment prerequisites](../../deploy/k3s/README.md) and choose one site overlay. Use `astroctl cluster verify --context "$TEST_CONTEXT"` for read-only inspection. Check [live game progress](../../docs/live-worlds.md) and [external connections](../../deploy/k3s/base/relay/README.md#acceptance) separately.
+Review the [deployment prerequisites](../../deploy/k3s/README.md) and choose one site overlay. Use `astroctl cluster verify --context "$TEST_CONTEXT"` for read-only inspection. Check [live game progress](../../docs/verification/live-worlds.md) and [external connections](../../deploy/k3s/base/relay/README.md#acceptance) separately.
 
-Before recovery, stop the selected game, verify server and claim identity, exclude any previous writer and preserve a current backup outside the cluster. Keep the checker database separate from game data. Test the restore in isolation and follow the [world storage procedure](../../docs/kubernetes-multinode.md#world-storage).
+Before recovery, stop the selected game, verify server and claim identity, exclude any previous writer and preserve a current backup outside the cluster. Keep the checker database separate from game data. Test the restore in isolation and follow the [world storage procedure](../../docs/design/kubernetes-multinode.md#world-storage).

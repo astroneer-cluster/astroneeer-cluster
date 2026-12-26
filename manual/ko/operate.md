@@ -1,0 +1,179 @@
+# 운영
+
+[English](../en/operate.md) · 한국어 · [日本語](../ja/operate.md)
+
+[설치](install.md)가 끝난 서버를 관리하는 방법입니다. 새 터미널을 열고 실행하세요. 예시의 `factory`는 설치할 때 정한 관리용 ID로 바꿉니다.
+
+`--context`가 필요한 명령에는 클러스터 이름을 넣습니다. 설치 스크립트가 만든 이름은 다음과 같습니다.
+
+```sh
+export ASTROCTL_LANG=ko
+ctx=astro-wsl      # 직접 설치한 Ubuntu에서는 astroneer
+```
+
+## 기본 명령
+
+```sh
+astroctl list                                     # 서버 목록
+astroctl status factory                           # 상태
+astroctl players factory                          # 접속자
+astroctl save factory --wait                      # 저장
+astroctl stop factory --wait                      # 중지
+astroctl start factory --wait --timeout 1500      # 시작
+```
+
+- 중지하기 전에 접속자가 없는지 확인하세요. 중지할 때 월드를 한 번 더 저장합니다.
+- 시작할 때는 게임 파일을 다시 내려받으므로 몇 분이 걸립니다.
+- 접속자가 있을 때 `average_fps`는 약 30, 없을 때는 약 3입니다. 접속자가 없을 때 낮은 값은 장애가 아닙니다.
+- `save`가 `unknown · save_could_be_automatic`과 종료 코드 1을 반환할 수 있습니다. 새 저장 파일은 생겼지만 자동 저장과 구분할 수 없다는 뜻입니다. `astroctl saves factory`의 `date`가 명령을 실행한 시각 이후인지 확인하세요. 이 시각은 UTC입니다.
+
+접속자 내보내기, 화이트리스트, 월드 전환은 [astroctl 명령어](astroctl.md#게임-명령)에 있습니다.
+
+## 월드 백업과 복원
+
+```sh
+astroctl backup factory --context $ctx
+ls ~/.astroneer/backup
+astroctl restore factory --context $ctx --file ~/.astroneer/backup/<파일 이름>            # 복원할 내용 확인
+astroctl restore factory --context $ctx --file ~/.astroneer/backup/<파일 이름> --apply    # 복원
+```
+
+`backup`은 월드를 `factory-20261225-150405.tar.gz` 같은 파일 하나로 저장합니다. 게임을 멈추지 않으며 접속자가 있어도 됩니다. 실행 중인 서버는 먼저 저장하고, 저장을 확인하지 못하면 백업을 만들지 않습니다. 마지막 저장을 그대로 백업하려면 `--no-save`, 다른 곳에 저장하려면 `--file`을 지정하세요.
+
+> 백업 파일에는 서버 비밀번호가 들어 있으니 공유하지 마세요. PC 고장에 대비해 다른 컴퓨터에도 복사해 두세요.
+
+`restore`는 `--apply`가 없으면 백업에 든 저장 목록과 진행 순서만 보여 줍니다. `--apply`를 추가하면 다음 순서로 복원합니다.
+
+1. 접속자가 있거나 접속자를 확인할 수 없으면 멈춥니다. 게임이 응답하지 않으면 먼저 `astroctl stop factory --wait`로 중지하세요.
+2. 실행 중인 서버를 중지합니다.
+3. 현재 월드를 `factory-before-restore-<날짜>-<시각>.tar.gz`로 백업합니다.
+4. 저장된 게임을 백업의 것으로 교체합니다. 서버 이름과 비밀번호 같은 설정은 현재 값을 유지합니다.
+5. 실행 중이던 서버를 다시 시작하고, 복원한 저장이 활성 상태인지 확인합니다. 중지된 서버는 중지된 상태로 둡니다.
+
+교체하기 전에 실패하거나 Ctrl+C를 누르면 월드는 그대로입니다. 오류 메시지에는 월드가 바뀌었는지와 서버의 현재 상태가 나옵니다. 잘못 복원했다면 3번에서 만든 파일로 다시 복원하세요.
+
+삭제 스크립트가 만든 `worlds-*.tar.gz`도 사용할 수 있습니다. 다른 서버의 월드를 가져오려면 `--from`에 백업에 든 서버 ID를 지정합니다.
+
+## 관리자 등록
+
+Steam 프로필의 URL이나 17자리 번호로 게임의 관리자를 등록합니다. 표시 이름은 다른 사람과 겹칠 수 있어 받지 않습니다.
+
+```sh
+astroctl admin factory https://steamcommunity.com/profiles/<번호> --context $ctx            # 진행 순서 확인
+astroctl admin factory https://steamcommunity.com/profiles/<번호> --context $ctx --apply    # 등록
+```
+
+서버를 중지했다가 다시 시작하므로 몇 분 동안 접속할 수 없습니다. 접속자가 있으면 실행하지 않습니다. 등록한 사람이 접속한 뒤 게임 메뉴에 **Server Admin**이 보이는지 확인하세요. 명령은 성공했는데 메뉴가 보이지 않으면 [이슈](https://github.com/astroneer-cluster/astroneeer-cluster/issues)로 알려 주세요.
+
+해제하려면 `--remove --apply`를 추가합니다. 화이트리스트를 켠 서버에서는 해제된 사람이 접속도 할 수 없게 됩니다. 소유자와 차단된 사람은 바꾸지 않습니다.
+
+## 게임 설정 바꾸기
+
+설치 스크립트는 새 월드를 만들 때만 게임 설정을 기록합니다. 이후에는 게임의 **Server Admin** 메뉴나 설정 파일에서 바꿉니다. [서버 설정](settings.md)에 방법과 항목이 있습니다.
+
+## 게임 이미지 교체
+
+새로 만드는 서버는 `ghcr.io/astroneer-cluster/astroneer-game-server` 이미지를 씁니다. 0.9.0 이하의 스크립트로 만든 서버는 이전 이미지(`ghcr.io/birdhimself/astroneer-server`)를 계속 쓰며, 설치 스크립트를 다시 실행하면 교체 명령을 알려 줍니다. 월드와 서버 설정은 이미지 밖에 있어서 교체해도 유지됩니다.
+
+**astroctl 0.10.0 이상이 필요합니다.** `astroctl --version`으로 먼저 확인하세요. 이전 버전은 이미지만 바꾸고 시작 명령을 고치지 않아서 게임이 켜지지 않습니다.
+
+```sh
+astroctl players factory
+astroctl backup factory --context $ctx
+astroctl stop factory --wait
+astroctl cluster upgrade factory --context $ctx --image ghcr.io/astroneer-cluster/astroneer-game-server@sha256:6b148b5ba838d0c57c3ab7271c7a13bf2c32765582de23b67582b4abec56ed1e
+```
+
+마지막 명령은 미리보기입니다. 다음 순서로 마무리합니다.
+
+1. `previous`에 나온 이미지를 적어 둡니다. 되돌릴 때 필요합니다.
+2. 같은 명령에 `--apply`를 붙여 실행합니다.
+3. `astroctl start factory --wait --timeout 1500`으로 시작합니다.
+
+게임 파일을 다시 내려받으므로 회선에 따라 20분 넘게 걸릴 수 있습니다. 15분이 지나 `startup_timeout`이 나와도 다운로드는 계속됩니다. 게임이 켜진 뒤 시작 명령을 한 번 더 실행하면 됩니다.
+
+되돌리려면 서버를 중지하고 `--image`에 적어 둔 이전 이미지를 넣어 같은 방법으로 실행하세요. 0.9.0 이하의 설치 스크립트를 다시 쓰려면 먼저 이전 이미지로 되돌려야 합니다.
+
+## 랙 진단
+
+게임이 실행되는 컴퓨터에서 실행합니다. 약 10초 동안 상태만 읽고 아무것도 바꾸지 않습니다.
+
+```sh
+astroctl doctor --context $ctx --performance factory --profile-fps
+```
+
+| 항목 | 경고하는 경우 |
+| --- | --- |
+| 서버 틱 | 접속 중 FPS 25 미만, 가장 바쁜 게임 스레드 80% 이상, CPU 제한이나 메모리 부족 종료 발생, 자원 요청량 없음 |
+| 서버 내부 경로 | 게임, 릴레이, Playit 에이전트에서 UDP 오류 증가 |
+| 외부 지연 | ping 응답 유실, 게이트웨이까지 20ms 초과, 1.1.1.1까지 100ms 초과 |
+| 호스트 발열 | CPU가 열 때문에 느려지거나 온도가 임계값의 90%에 도달 |
+
+- 기본 설치에는 자원 요청량이 없어서 접속자가 없어도 서버 틱이 `주의`로 나옵니다. 랙을 찾을 때는 `thread_percent`, `throttled`, `oom_kill`을 보세요. 요청량은 [아래](#게임의-자원-요청량)에서 정할 수 있습니다.
+- `--tunnel <IPv4>`를 추가하면 Playit 터널 주소까지의 지연도 측정합니다. ping과 실제 게임 UDP의 경로는 다를 수 있습니다.
+- 로그인, 권한, 센서가 없으면 일부 항목이 `일부만 측정`이나 `측정 불가`로 나옵니다.
+- 아무것도 측정하지 못했을 때만 종료 코드가 1입니다.
+
+`astroctl --json status factory`의 `fps_history`에는 접속자가 있던 최근 한 시간의 최저 FPS와 평균이 있습니다. `last_saved_at`은 저장 로그를 따로 연결했을 때만 나오며 기본 설치에서는 비어 있습니다.
+
+## 게임의 자원 요청량
+
+컴퓨터의 메모리나 CPU가 부족할 때 게임을 우선하도록 요청량을 정할 수 있습니다. 서버를 중지한 뒤 실행하세요. `--image`에는 지금 쓰는 이미지를 넣습니다.
+
+```sh
+astroctl cluster upgrade factory --context $ctx --image <현재 이미지@sha256:...> --game-cpu 500m --game-memory 1Gi
+```
+
+미리보기를 확인하고 `--apply`를 붙입니다. 이 옵션은 한도를 추가하지 않습니다. 요청량이 컴퓨터의 남은 용량보다 크면 게임이 시작되지 않습니다.
+
+## Playit 키 바꾸기
+
+Playit에서 터널을 새 키의 에이전트로 먼저 옮깁니다. 공개 주소가 바뀌는 서버는 `astroctl stop <ID> --wait`로 중지합니다. 그다음 기존 키를 지우고 스크립트를 다시 실행합니다.
+
+```sh
+curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh &&
+  kubectl --context $ctx -n astro-router delete secret playit-agent &&
+  ASTROCTL_LANG=ko bash ubuntu-setup.sh &&
+  kubectl --context $ctx -n astro-router rollout restart deploy/playit-agent
+```
+
+노드 2의 키를 바꿀 때는 두 `kubectl` 명령에 `playit-agent-2`를 씁니다. 스크립트가 실패하면 실행 중인 에이전트는 다시 시작하기 전까지만 기존 키를 씁니다. 스크립트가 성공할 때까지 WSL이나 컴퓨터를 다시 시작하지 마세요.
+
+## WSL을 계속 켜 두기
+
+WSL은 열린 창이 없으면 배포판을 끄고, 그러면 게임 서버도 꺼집니다. 설치할 때 자동 시작에 `yes`로 답하면 배포판을 계속 켜 두는 작업이 Windows에 등록됩니다. `no`로 답했다면 설치 스크립트를 다시 실행하고 `yes`로 답하세요.
+
+이 작업은 Windows에 로그인할 때 시작됩니다. `wsl.exe --shutdown`을 실행한 뒤에는 PowerShell에서 직접 시작하세요.
+
+```powershell
+Get-ScheduledTask -TaskName 'Astroneer WSL *' | Start-ScheduledTask
+```
+
+`wsl.exe --shutdown`은 모든 배포판을 끕니다. 실행하기 전에 접속자가 없는지 확인하고 월드를 백업하세요.
+
+## 코딩 에이전트로 관리
+
+Claude Code, Codex, Antigravity(`agy`)로 서버를 모니터링하고 관리할 수 있습니다. 설치 스크립트와 `astroctl init`이 `~/.astroneer`에 에이전트용 파일을 준비합니다. 에이전트는 서버가 있는 컴퓨터에 따로 설치하세요. WSL에서는 Windows가 아니라 Ubuntu 안에 설치합니다.
+
+```sh
+cd ~/.astroneer
+claude        # 또는 codex, agy
+```
+
+> 서버 상태와 접속자를 알려줘 · 월드를 백업해줘 · 접속이 안 되는 원인을 찾아줘
+
+| 파일 | 내용 |
+| --- | --- |
+| `AGENTS.md`, `CLAUDE.md` | 에이전트가 지킬 규칙. 서버를 중지하거나 월드를 바꾸기 전에 물어보도록 안내합니다. |
+| `.agents/skills`, `.claude/skills` | 조회만 하는 `astroneer-monitor`와 변경을 맡는 `astroneer-manage` 스킬 |
+| `.agents/askpass` | `sudo -A`에 암호를 전달하는 프로그램 |
+
+승인하기 전에 에이전트가 실행하려는 명령을 확인하세요. astroctl을 업데이트한 뒤 `astroctl init`을 다시 실행하면 이 파일도 새 버전으로 바뀝니다. 직접 고친 파일은 그대로 둡니다. `agy`는 공식 문서의 경로에 맞췄지만 아직 직접 시험하지 않았습니다.
+
+서버 조회와 관리에는 보통 `sudo`가 필요 없습니다. K3s 재시작처럼 `sudo`가 필요한 작업까지 맡길 때만 암호를 `~/.astroneer/.env`에 저장하세요. 다음 명령은 암호를 화면이나 셸 기록에 남기지 않습니다.
+
+```sh
+bash -c 'umask 077; IFS= read -rsp "sudo 암호: " p; echo; printf "\nSUDO_PASSWORD=%s\n" "$p" >> ~/.astroneer/.env; chmod 600 ~/.astroneer/.env'
+```
+
+> 암호가 그대로 저장되며, 에이전트가 관리자 권한으로 명령을 실행할 수 있게 됩니다. 필요 없으면 `rm ~/.astroneer/.env`로 지우세요.

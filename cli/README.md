@@ -1,6 +1,8 @@
 # astroctl
 
-Manage Astroneer game servers over HTTPS and inspect K3s with a separate Kubernetes identity. The CLI reports the actual context, namespace, protocol, Service target and storage settings. [한국어 운영 안내](docs/guide.ko.md)
+Manage Astroneer game servers over HTTPS and inspect K3s with a separate Kubernetes identity. The CLI reports the actual context, namespace, protocol, Service target and storage settings.
+
+This page is a short overview for developers. The user manual explains every command: [English](../manual/en/astroctl.md) · [한국어](../manual/ko/astroctl.md) · [日本語](../manual/ja/astroctl.md)
 
 ## Get started
 
@@ -12,7 +14,7 @@ astroctl cluster explain
 astroctl --help
 ```
 
-Help, results and error messages follow your language in English, Korean or Japanese and default to English. To choose one, set `ASTROCTL_LANG` to `en`, `ko` or `ja`.
+`astroctl init` also writes instructions and skills for coding agents into the installation directory. Help, results and error messages follow your language in English, Korean or Japanese and default to English. To choose one, set `ASTROCTL_LANG` to `en`, `ko` or `ja`.
 
 ## Game operators
 
@@ -42,7 +44,7 @@ astroctl cluster install
 astroctl cluster deploy --context my-k3s --overlay single-node-lifecycle
 ```
 
-The last two commands stage trusted manifests and preview initial deployment. Review the [deployment guide](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/astroctl.ko.md) before applying. Avoid reapplying a fresh overlay to active workloads. Playit, reservations and certificate management are built in. Issuance needs OpenSSL 3+. 
+The last two commands stage trusted manifests and preview initial deployment. Review the [deployment templates](../deploy/k3s/README.md) before applying. Avoid reapplying a fresh overlay to active workloads. Playit, reservations and certificate management are built in. Issuance needs OpenSSL 3+.
 
 ```sh
 astroctl admin factory https://steamcommunity.com/profiles/NUMBER --context my-k3s
@@ -54,10 +56,12 @@ astroctl restore factory --context my-k3s --file ~/.astroneer/backup/factory-202
 
 `backup` saves a running server first and writes its world to a private `tar.gz` file in `~/.astroneer/backup`. `restore` shows its plan. With `--apply` it stops the server, backs up the current world, replaces the saved games and starts the server again. With `--snapshot` both commands use CSI snapshots, which require a compatible driver and a maintenance window, and the restore targets a new recovery claim.
 
+`cluster upgrade` replaces the game image of one stopped server and shows the previous image, so that you can go back. `doctor --performance SERVER` samples the game node for ten seconds and changes nothing.
+
 ## Development
 
-`npm ci`, `npm test`, `npm pack --ignore-scripts` and `npm run smoke` verify the source and an installed package. The HTTPS tests use OpenSSL. Only [GitHub Actions](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/cli/docs/release.md) publishes the package.
+`npm ci`, `npm test`, `npm pack --ignore-scripts` and `npm run smoke` verify the source and an installed package. The HTTPS tests use OpenSSL. Only [GitHub Actions](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/cli/release.md) publishes the package.
 
 ## Contributing and license
 
-See the [contribution guide](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/CONTRIBUTING.md) for issue reporting, local checks and pull requests. The original work in this repository is available under the [MIT license](LICENSE).
+See the [contribution guide](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/CONTRIBUTING.md) for issue reporting, local checks and pull requests. The original work in this repository is available under the [MIT license](../LICENSE).

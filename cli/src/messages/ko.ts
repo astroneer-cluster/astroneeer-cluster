@@ -92,7 +92,7 @@ export const ko: Messages = {
     resource: '예상하지 않은 리소스입니다. 자격 증명과 영구 볼륨은 별도로 관리하세요.',
     empty: '비어 있는 오버레이입니다.',
     overlay: '잘못된 오버레이 이름',
-    provisioning: '프로비저닝은 docs/provisioning.md의 단계별 승인 절차가 필요합니다.',
+    provisioning: '프로비저닝은 docs/guides/provisioning.md의 단계별 승인 절차가 필요합니다.',
     existing: (namespace) => `${namespace}에 기존 리소스가 있습니다. 신규 설치 전용입니다.`,
     image: '다이제스트로 고정된 이미지가 필요합니다.',
     owner: '정적 게임 서버의 소유권을 확인하세요.',

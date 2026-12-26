@@ -9,7 +9,8 @@ Provide one management API to provision, monitor, start, and stop multiple Astro
 - **Operators** authenticate to the HTTPS management API, list their server grants, check readiness, start or stop a selected server, and request game actions. Creating servers also requires a cluster-level grant and an enabled provisioning deployment.
 - **Cluster administrators** select a K3s context to inspect namespaces, network exposure, workloads and storage. They manage installation separately from game access.
 - **Read-only users** can view status, connected players, and saved games for servers they are authorized to access.
-- **Players** connect to the game UDP address assigned to their server. Starting a stopped server on connection depends on verifying how real clients send their first packets.
+- **Players** connect to the game UDP address assigned to their server. A stopped server does not start on connection, because the tested Steam client sends no packets while the server is offline.
+- **Coding agents** (Claude Code, Codex, Antigravity) monitor and manage a server for its owner with the files that `astroctl init` prepares. They ask before they stop a server or change a world.
 
 ## Scope and Acceptance Criteria
 
@@ -24,5 +25,18 @@ Provide one management API to provision, monitor, start, and stop multiple Astro
 | P-7 | [Authenticated operator CLI](SPEC.md#authenticated-caller-discovery) | A viewer can log in and inspect only their grants while both games are stopped. A rejected token leaves the existing profile usable. The CLI requires no Kubernetes access for API requests. |
 | P-8 | [K3s inventory](SPEC.md#k3s-operator-inventory) | On an empty cluster and an installed site, explain namespaces and declared port mappings with the selected context. Report denied reads and distinguish local readiness from a verified external join. Inspection performs no writes or Secret queries. |
 | P-9 | [Unified distribution](SPEC.md#unified-operator-distribution) | Operators can stage approved templates offline from the npm package without Git or Python. Test labs require separate resources and explicit targets. Reinstallation preserves site settings. |
+| P-10 | [Installation and removal with one command](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md) | On a clean Ubuntu or WSL 2, one command installs K3s, the services, Playit and one or more servers. A second run keeps worlds, certificates and ports. The removal offers a verified backup first and deletes only what the installer created. |
+| P-11 | [Backup, restore and admins](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/cli/SPEC.md#world-backups) | One command copies a world to a file while players stay online. A restore saves the current world first, replaces only the saved games and reports whether the world changed. A Steam account becomes an admin without editing files. |
+| P-12 | [Replacing the game image](SPEC.md#game-image-of-installed-servers) | One command replaces the image of a stopped server and shows the previous image. The world and the settings survive the change and the way back. |
+| P-13 | [Lag diagnosis](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/operate.md#find-the-cause-of-lag) | One read-only command reports server ticks, the internal path, the external latency and the host temperature, and says which values it could not measure. |
+| P-14 | [Instructions for coding agents](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/operate.md#manage-servers-with-a-coding-agent) | `astroctl init` installs rules and skills for coding agents. An update refreshes them and keeps files that the user changed. |
 
-The first implementation covers P-1 through P-3 end to end. Verify P-4 with simulated UDP traffic and a Steam client connection. Verify P-5 with an actual node failure and a restore from an external backup. In the first release, servers start through authenticated requests or the always-on policy. Implement P-6 after the lifecycle and UDP route contracts are verified. [Dynamic server provisioning](SPEC.md#dynamic-server-provisioning)
+## Status
+
+- P-1 to P-3 are verified on single-node K3s.
+- P-4 is verified with Playit and two Steam clients. Direct public addresses are still open in [#5](https://github.com/astroneer-cluster/astroneeer-cluster/issues/5).
+- P-5 is open in [#42](https://github.com/astroneer-cluster/astroneeer-cluster/issues/42).
+- P-6 works on isolated single-node clusters and stays disabled in production ([#8](https://github.com/astroneer-cluster/astroneeer-cluster/issues/8)).
+- P-7 to P-14 are released in astroctl. The installation page lists [what is not tested yet](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md#supported-environments).
+
+Servers start through authenticated requests or the always-on policy.
