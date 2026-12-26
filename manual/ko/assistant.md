@@ -95,7 +95,7 @@ nano ~/.astroneer/.env
 2. **알아낼 수 있는 것은 직접 확인합니다.** 작업에 적힌 조회 명령을 실행하고, 명령으로 알 수 있는 것은 사용자에게 묻지 않습니다. `--context`에 쓸 컨텍스트는 `astroneer`이고 WSL에서는 `astro-wsl`입니다. 명령마다 새 셸이 열린다면 `KUBECONFIG=~/.kube/config`와 다른 변수를 매번 다시 설정합니다.
 3. **나머지는 한 번에 묻습니다.** 표에서 아직 모르는 항목을 모두 한 메시지에 담아 사용자의 언어로 묻고, 항목마다 기본값을 알려 줍니다. 이미 말한 것은 다시 묻지 않습니다. 필수 항목의 답이 모두 있을 때만 시작합니다.
 4. **비밀 값은 채팅에 넣지 않습니다.** 키, 암호, 토큰을 묻지 않습니다. 설정 파일에 `<…>` 표시를 적고 사용자에게 바꿔 달라고 합니다. 그 뒤에는 파일을 열거나 출력하거나 복사하지 않습니다.
-5. **계획을 보여 줍니다.** 무엇이 바뀌고, 어떤 서버가 중지되고, 누가 접속이 끊기고, 무엇이 삭제되는지 알린 뒤 승인을 기다립니다. 작업과 서버를 정확히 말한 요청은 그 작업만 승인한 것으로 봅니다.
+5. **계획을 보여 줍니다.** 무엇이 바뀌고, 어떤 서버가 중지되고, 누가 접속이 끊기고, 무엇이 삭제되는지 알린 뒤 승인을 기다립니다. 작업과 서버를 정확히 말한 요청은 그 작업만 승인한 것으로 봅니다. 월드 삭제는 언제나 따로 승인을 받습니다.
 6. **끝까지 실행합니다.** 설치와 게임 시작은 30분쯤 걸릴 수 있으니 제한 시간을 길게 잡거나 백그라운드로 실행합니다. 오류가 나면 메시지를 읽고 원인을 고친 뒤 같은 명령을 다시 실행합니다. [문제 해결](troubleshooting.md)을 참고합니다. 오류를 넘기려고 월드, PVC, Pod, 네임스페이스를 삭제하지 않습니다.
 7. **확인하고 알립니다.** 확인한 것, 확인하지 않은 것, Steam 접속처럼 사용자만 확인할 수 있는 것을 나누어 알립니다.
 
@@ -140,7 +140,7 @@ chmod 700 ~/.astroneer/.agents/askpass
 | 설정 | 필요한 경우 | 확인 방법 |
 | --- | --- | --- |
 | `PLAYIT_KEY_1` | 항상 | 위의 명령에서 1이 나옵니다. |
-| `SUDO_PASSWORD` | `sudo -n true`가 실패할 때. 삭제 스크립트에도 필요합니다. | `grep -c '^SUDO_PASSWORD=.' ~/.astroneer/.env`에서 1이 나옵니다. |
+| `SUDO_PASSWORD` | `sudo -n true`가 실패할 때. 삭제 스크립트에도 필요합니다. | `grep -c '^SUDO_PASSWORD=[^<]' ~/.astroneer/.env`에서 1이 나옵니다. |
 | `NODE2_DISTRO`, `PLAYIT_KEY_2` | WSL에 노드 2가 있을 때 | `kubectl -n astro-router get deployment playit-agent-2`에 나옵니다. |
 | `API_HOST` | `astro.example.test`가 아닌 이름으로 설치했을 때 | `kubectl -n astro-router get ingress astro-api -o jsonpath='{.spec.rules[0].host}'` |
 
@@ -169,18 +169,18 @@ nproc; free -h; df -h ~; ls -d ~/.astroneer ~/.kube 2>/dev/null
 | `SERVER_1_PASSWORD` | 접속 암호를 쓸까요? | 비밀. 영문, 숫자, ASCII 기호. 비우면 암호 없음 | 없음 |
 | `SERVER_1_OWNER` | 소유자의 Steam 표시 이름은 무엇인가요? | 영문, 숫자, ASCII 기호 | 없음 |
 | `SERVER_1_MAX_PLAYERS` | 최대 몇 명까지 접속하나요? | 1~8 | `8` |
-| `STORAGE_CLASS` | 컴퓨터 한 대면 충분한가요, 아니면 월드를 여러 컴퓨터로 옮길 수 있어야 하나요? 여러 대라면 먼저 기본값으로 설치합니다. 그다음 [노드와 저장소](cluster.md#저장소-고르기)에 따라 노드와 저장소를 추가하고 월드를 옮깁니다. | 스토리지 클래스 이름 | `local-path` |
+| `STORAGE_CLASS` | WSL에서는 다른 컴퓨터를 추가할 수 없으니 묻지 않습니다. 컴퓨터 한 대면 충분한가요, 아니면 월드를 여러 컴퓨터로 옮길 수 있어야 하나요? 여러 대라면 먼저 기본값으로 설치합니다. 그다음 [노드와 저장소](cluster.md#저장소-고르기)에 따라 노드와 저장소를 추가하고 월드를 옮깁니다. | 스토리지 클래스 이름 | `local-path` |
 | `AUTOSTART` | WSL에서만: Windows에 로그인할 때 서버를 자동으로 켤까요? | `yes` 또는 `no` | `no`. `yes`를 권합니다. |
 | `NODE2_DISTRO`, `PLAYIT_KEY_2` | WSL에서 사용자가 노드 2대를 원할 때만: 노드 2로 쓸 배포판은 무엇인가요? | `wsl.exe --list`에 나오는 이름. 키는 비밀입니다. | 없음 |
 | `SUDO_PASSWORD` | `sudo` 암호를 파일에 저장할까요, 아니면 설치 스크립트를 직접 실행할까요? `sudo -n true`가 성공하면 묻지 않습니다. | 비밀 | |
 
-다른 서버는 `SERVER_2_`, `SERVER_3_`처럼 번호로 구분합니다. ID, 이름, 암호, 소유자, 인원은 서버마다 묻습니다. 호스트 이름 `API_HOST`는 바꿀 일이 거의 없으니 묻지 말고 기본값을 씁니다.
+다른 서버는 `SERVER_2_`, `SERVER_3_`처럼 번호로 구분합니다. ID, 이름, 접속 암호를 쓸지, 소유자, 인원은 서버마다 묻습니다. 호스트 이름 `API_HOST`는 바꿀 일이 거의 없으니 묻지 말고 기본값을 씁니다.
 
 승인을 받은 뒤 실행합니다.
 
 ```sh
 curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh
-bash ubuntu-setup.sh --help | grep SUDO_PASSWORD      # 결과가 없으면 설정 파일을 읽지 못하는 버전입니다
+bash ubuntu-setup.sh --help | grep SUDO_PASSWORD      # 결과가 없으면 멈춥니다. 설정 파일을 읽지 못하는 버전입니다
 ASTROCTL_LANG=ko bash ubuntu-setup.sh --yes
 ```
 

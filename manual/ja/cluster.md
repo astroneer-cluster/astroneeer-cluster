@@ -28,7 +28,7 @@ export KUBECONFIG=~/.kube/config ctx=astroneer
 | ストレージ | `STORAGE_CLASS` | ワールドの場所 | 選ぶ場合 |
 | --- | --- | --- | --- |
 | ローカルフォルダー | `local-path` | 1 台のノードの `~/.astroneer/storage`。ゲームもそのノードだけで動きます。 | コンピューターが 1 台の場合や、単純な構成にしたい場合。初期値です。 |
-| Longhorn | `longhorn` | 複数のノードにコピーを置きます。ゲームはどのノードでも動かせます。 | ノードが 2 台以上あり、サーバーをノードの間で移したい場合。メモリー、CPU、ネットワークを多く使います。 |
+| Longhorn | `longhorn` | 複数のノードにコピーを置きます。ゲームはどのノードでも動かせます。 | ノードが 2 台以上あり、サーバーをノードの間で移したい場合。メモリー、CPU、ネットワークを多く使います。コンピューターが 1 台の場合は利点がなく、試してもいません。 |
 | OpenEBS Local PV Hostpath | `openebs-hostpath` | 1 台のノードの `/var/openebs/local`。ゲームもそのノードだけで動きます。 | すでに OpenEBS を使っている場合。ゲームにとって、ローカルフォルダーより良い点はありません。 |
 | ほかのストレージ | `kubectl get storageclass` に表示される名前 | ストレージによって異なる | すでに使っている場合。ファイルシステムを持つ `ReadWriteOnce` ボリュームに対応している必要があります。確認していません。 |
 
@@ -210,7 +210,8 @@ kubectl get pv -o custom-columns='WORLD:.spec.claimRef.name,STORAGE:.spec.storag
 | サーバー | どのサーバーを移しますか? | `astroctl list` |
 | 移す先 | どのストレージまたはノードに移しますか? | `kubectl get storageclass`、`kubectl get nodes` |
 | サーバーの番号 | 質問しません。 | `cat ~/.astroneer/setup/servers.env` |
-| 設定ファイル | 足りない値だけを質問します。元のワールドを削除した後、手順 3 でインストールスクリプトを実行するので、手順 1 の前に確認します。 | [実行のたびに必要な設定](assistant.md#作業ごとに必要な情報) |
+| 設定ファイル | 足りない値だけを質問します。キーとパスワードは、利用者がチャットではなくファイルに入力します。元のワールドを削除した後、手順 3 でインストールスクリプトを実行するので、手順 1 の前に確認します。 | [実行のたびに必要な設定](assistant.md#作業ごとに必要な情報) |
+| ゲームイメージ、CPU、メモリー | 質問しません。新しいサーバーは初期値で作られるので、手順 2 の前に書き留めます。 | `kubectl -n astro-servers get statefulset <ID> -o jsonpath='{.spec.template.spec.containers[?(@.name=="game")].image}{" "}{.spec.template.spec.containers[?(@.name=="game")].resources}{"\n"}'` |
 | 時間 | サーバーを最大 30 分間停止してもかまいませんか? | `astroctl players <ID>` |
 | 承認 | バックアップした後、元のワールドを削除します。かまいませんか? | 必須 |
 
@@ -233,7 +234,7 @@ kubectl -n astro-servers delete statefulset factory
 kubectl -n astro-servers delete pvc saved-factory-0
 ```
 
-**3. 新しい場所に作ります。** `~/.astroneer/.env` に `STORAGE_CLASS` を書きます。ノードを変えるには `SERVER_1_NODE` を書きます。次に、インストール済みのバージョンのインストールスクリプトを、ゲームを起動せずに実行します。`factory` の空のワールドを作り、ほかのサーバーはそのまま残します。
+**3. 新しい場所に作ります。** `~/.astroneer/.env` に `STORAGE_CLASS` を書きます。ノードを変えるには `SERVER_1_NODE` を書きます。次に、インストール済みのバージョンのインストールスクリプトを、ゲームを起動せずに実行します。`factory` の空のワールドを作り、ほかのサーバーはそのまま残します。[ゲームイメージ](operate.md#ゲームイメージの交換)や [CPU とメモリーの要求量](operate.md#ゲームのリソース要求量)を変えていた場合は、手順 4 の前に設定し直してください。
 
 ```sh
 curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/download/astroctl-v$(astroctl --version)/ubuntu-setup.sh

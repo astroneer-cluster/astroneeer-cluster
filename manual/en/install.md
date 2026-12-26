@@ -192,7 +192,7 @@ The games start one after the other, so many servers take a long time. A setup w
 | 4 | Install astroctl 0.11.0 | `/usr/local/bin/astroctl` |
 | 5 | Create deployment files, certificates and tokens | `~/.astroneer/site`, `~/.astroneer/pki` |
 | 6 | Connect node 2 if you use two nodes | Bridge `astro-br0`, namespace `astro-node2` |
-| 7 | Deploy the services and the Playit agent, sign in to the management API, prepare the files for coding assistants | Namespaces `astro-router` and `astro-servers` |
+| 7 | Deploy the services and the Playit agent, sign in to the management API, prepare the files for coding assistants | Namespaces `astro-router` and `astro-servers`, the host name in `/etc/hosts`. In WSL also `generateHosts=false` in `/etc/wsl.conf` |
 | 8 | Write the game settings and start the games | PVC `saved-<ID>-0` |
 | 9 | Add the automatic start to Windows if you answered `yes` in WSL | Task `Astroneer WSL <distribution>` |
 | 10 | Check for UDP replies at the public address | |

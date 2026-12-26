@@ -192,7 +192,7 @@ astroctl 0.11.0 以降には、[ノードとストレージ](cluster.md)を決�
 | 4 | astroctl 0.11.0 のインストール | `/usr/local/bin/astroctl` |
 | 5 | 配置ファイル、証明書、トークンの作成 | `~/.astroneer/site`、`~/.astroneer/pki` |
 | 6 | ノードが 2 台ならノード 2 の接続 | ブリッジ `astro-br0`、ネームスペース `astro-node2` |
-| 7 | サービスと Playit エージェントの配置、管理 API へのログイン、コーディングアシスタント用ファイルの準備 | ネームスペース `astro-router`、`astro-servers` |
+| 7 | サービスと Playit エージェントの配置、管理 API へのログイン、コーディングアシスタント用ファイルの準備 | ネームスペース `astro-router`、`astro-servers`、`/etc/hosts` のホスト名。WSL では `/etc/wsl.conf` の `generateHosts=false` も追加 |
 | 8 | ゲーム設定の書き込みとゲームの起動 | PVC `saved-<ID>-0` |
 | 9 | WSL で `yes` と答えた場合、Windows の自動起動を登録 | タスク `Astroneer WSL <ディストリビューション>` |
 | 10 | 公開アドレスで UDP の応答を確認 | |
