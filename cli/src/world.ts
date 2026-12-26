@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { serverId } from './contract.js'
 import { context } from './deploy.js'
 import { messages } from './messages/index.js'
-import { activeSave, pickWorld, readWorlds, type Save } from './world-archive.js'
+import { activeSave, pickWorld, readWorlds, sameSettings, type Save } from './world-archive.js'
 import { check, cluster, kubectl } from './world-pod.js'
 import {
   ended,
@@ -87,7 +87,13 @@ export async function backupWorld(home: string, server: string, options: BackupO
 const same = (a: Save[], b: Save[]) =>
   a.length === b.length && a.every((x) => b.some((y) => x.file === y.file && x.sha256 === y.sha256))
 
-export type RestoreOptions = { context: string; file: string; from?: string; apply?: boolean }
+export type RestoreOptions = {
+  context: string
+  file: string
+  from?: string
+  withSettings?: boolean
+  apply?: boolean
+}
 export async function restoreWorld(home: string, server: string, options: RestoreOptions, ports: Ports) {
   const { note, run = kubectl, now = () => new Date(), pause = delay } = ports
   serverId(server)
@@ -95,6 +101,8 @@ export async function restoreWorld(home: string, server: string, options: Restor
   const kube = cluster(context(options.context), run)
   const world = pickWorld(await readWorlds(file, options.from ?? server), server, options.from)
   const active = activeSave(world)
+  const settings = options.withSettings ? world.settings : undefined
+  if (options.withSettings && !settings?.length) throw Error(messages.world.noSettings(world.server))
   const target = await kube.target(server)
   const running = usable(target, server)
   if (target.others.length) throw Error(messages.world.mounted(target.others.join(', ')))
@@ -109,6 +117,7 @@ export async function restoreWorld(home: string, server: string, options: Restor
     source: world.folder,
     saves: list(world.saves),
     active: active.name,
+    withSettings: Boolean(settings),
     running,
     players,
   }
@@ -119,6 +128,7 @@ export async function restoreWorld(home: string, server: string, options: Restor
         messages.world.contains(file, world.server),
         ...lines(world.saves),
         messages.world.loads(active.name, active.date),
+        ...(settings ? [messages.world.withSettings] : []),
         running ? messages.world.planRunning(server) : messages.world.planStopped(server),
         ...(online ? [online] : []),
         messages.world.preview,
@@ -146,12 +156,15 @@ export async function restoreWorld(home: string, server: string, options: Restor
         kept = previous.file
         note(messages.world.kept(kept))
         // After an earlier run got this far, the world before the restore is in the file of that run.
-        if (same(previous.saves, world.saves)) note(messages.world.already)
-        else if (previous.saves.length)
+        const sameSaves = same(previous.saves, world.saves)
+        if (sameSaves) note(messages.world.already)
+        const old = previous.settings
+        const replaced = settings && old?.length && !sameSettings(old, settings)
+        if (previous.saves.length && (replaced || !sameSaves))
           back = messages.world.back(
-            `astroctl restore ${server} --context ${quoted(options.context)} --file ${quoted(kept)} --apply`,
+            `astroctl restore ${server} --context ${quoted(options.context)} --file ${quoted(kept)}${replaced ? ' --with-settings' : ''} --apply`,
           )
-        await pod.stage(await pod.upload(world.saves, active.name))
+        await pod.stage(await pod.upload(world.saves, active.name, settings))
         // Nothing can lock the server, so look again right before and after the replacement.
         const latest = await kube.target(server, life.signal)
         if (latest.state !== 'stopped' || latest.others.length) throw Error(messages.world.started(server))

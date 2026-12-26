@@ -183,6 +183,9 @@ export const ja: Messages = {
     keep: 'サーバーのパスワードが含まれています。共有せず、別のコンピューターにもコピーしてください。',
     contains: (file, server) => `${file} に含まれる ${server} のワールド (UTC):`,
     loads: (name, date) => `ゲームが読み込むセーブ: ${name} ${date}`,
+    withSettings: 'パスワードや管理者などのサーバー設定もバックアップのものに置き換わります。',
+    noSettings: (server) =>
+      `バックアップに ${server} の設定がありません。--with-settings なしで復元してください。`,
     planRunning: (server) =>
       `${server} は実行中です。サーバーを停止し、現在のワールドをバックアップしてから復元し、再び起動します。`,
     planStopped: (server) =>
@@ -216,7 +219,7 @@ export const ja: Messages = {
     reports: (name, date) => `サーバーは実行中で、有効なセーブは ${name} ${date} です。`,
     startNext: (server) => `サーバーを起動するには astroctl start ${server} --wait`,
     back: (command) => `復元前のワールドに戻すには ${command}`,
-    snapshotOnly: '--snapshot は --file、--from、--no-save と併用できません。',
+    snapshotOnly: '--snapshot は --file、--from、--with-settings、--no-save と併用できません。',
     choose: '復元するバックアップを --file で指定してください。',
   },
   admin: {

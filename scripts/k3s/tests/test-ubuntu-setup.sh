@@ -133,7 +133,7 @@ run_as() (  # what the steps do
   export HOME=$tmp/user TMPDIR=$tmp/runs
   # shellcheck source=scripts/k3s/ubuntu-setup.sh
   source "$script"
-  for step in preflight collect install_node find_tunnels ask_game check_values install_k3s check_deployed install_astroctl persist_host stage_site make_pki \
+  for step in preflight collect install_node find_tunnels ask_game check_values install_k3s check_deployed check_placement install_astroctl persist_host stage_site make_pki \
     server_certificates renew_certificates create_secrets restart_services join_node2 deploy restart_checkers login write_agent_files configure_game start_games autostart summary; do eval "$step() { :; }"; done
   id() { echo 1000; }
   stage_site() { echo site > "$RUN/site.yaml"; [ "$(stat -c %a "$RUN")" = 700 ] || fail 'other users can read the working files'; }
@@ -332,6 +332,48 @@ printf 'SERVER_100_PASSWORD="join me"\n' > "$tmp/quoted"
 load_config "$tmp/quoted"
 [ "$SERVER_100_PASSWORD" = 'join me' ] || fail 'quotes became part of the password'
 unset SERVER_100_PASSWORD
+
+# A coding assistant has no terminal, so everything comes from ~/.astroneer/.env. Only sudo gets the password in it.
+(
+  HOME=$tmp/assistant RUN=$tmp/assistant/run CONFIG='' SERVER_COUNT='' settings=$tmp/assistant/.astroneer/.env secret="a 'b' \$c=\\d"
+  mkdir -p "$HOME/.astroneer" "$HOME/bin" "$RUN"
+  # shellcheck disable=SC2016
+  printf '#!/bin/bash\necho "$*" >> "$HOME/asked"\n[ "$1" = -A ] && "$SUDO_ASKPASS" prompt > "$HOME/given" && [ "$(cat "$HOME/given")" = "$(cat "$HOME/right")" ]\n' > "$HOME/bin/sudo"
+  chmod +x "$HOME/bin/sudo"
+  PATH=$HOME/bin:$PATH
+  printf %s "$secret" > "$HOME/right"
+  read_settings > /dev/null
+  [ -z "$CONFIG" ] && [ ! -e "$HOME/given" ] || fail 'a password was used without a settings file'
+  (umask 077; printf 'SERVER_COUNT=2\nSUDO_PASSWORD=%s\r\n' "$secret" > "$settings")
+  read_settings > "$tmp/said"
+  [ "$SERVER_COUNT" = 2 ] && grep -qF "$settings" "$tmp/said" || fail 'the settings of the assistant were not used'
+  [ "$(cat "$HOME/given")" = "$secret" ] || fail 'sudo did not get the password'
+  [ "$(cat "$HOME/asked")" = '-A -k -v' ] || fail "a password that sudo remembers hides a wrong one: $(cat "$HOME/asked")"
+  sudo true || fail 'a later call of sudo asks again'
+  [ -z "${SUDO_PASSWORD:-}" ] && ! grep -qF "$secret" "$tmp/said" "$RUN/askpass" || fail 'the password is in a second place'
+  ! "$RUN/askpass" prompt > "$tmp/said" && [ ! -s "$tmp/said" ] || fail 'another program than sudo got the password'
+  chmod 644 "$settings"; rejects read_settings
+  chmod 600 "$settings"; echo other > "$HOME/right"; rejects read_settings
+  printf %s "$secret" > "$HOME/right"
+  for line in 'PLAYIT_KEY_1=<key>' 'SERVER_1_PASSWORD="<password to join>"' 'SUDO_PASSWORD=<password>'; do
+    echo "$line" > "$settings"; printf '<password>' > "$HOME/right"
+    out=$( (read_settings) 2>&1) && fail "a placeholder was accepted: $line"
+    [[ $out == *"${line%%=*} still has the placeholder"* ]] || fail "the placeholder is not explained: $out"
+  done
+  # Spaces around the equals sign are fine for the other settings, so say that this line is different.
+  printf x > "$HOME/right"
+  for line in 'SUDO_PASSWORD = x' 'SUDO_PASSWORD= x' ' SUDO_PASSWORD=x'; do
+    echo "$line" > "$settings"
+    out=$( (read_settings) 2>&1) && fail "accepted: '$line'"
+    [[ $out == *'without spaces'* ]] || fail "'$line' is not explained: $out"
+  done
+  rm "$HOME/given"; printf 'SUDO_PASSWORD=\r\n' > "$settings"; read_settings > /dev/null
+  [ ! -e "$HOME/given" ] || fail 'an empty password was used'
+  mv "$settings" "$HOME/linked"; ln -s "$HOME/linked" "$settings"; echo SUDO_PASSWORD=x > "$settings"
+  (read_settings) > /dev/null || fail 'a link to a private file was refused'
+  echo SERVER_COUNT=3 > "$tmp/own"; CONFIG=$tmp/own; read_settings > /dev/null
+  [ "$SERVER_COUNT" = 3 ] || fail '--config was ignored'
+)
 
 # Settings files of earlier installers name the first two servers.
 (
@@ -609,7 +651,7 @@ rejects two 'pvc running' '["--public-ip","192.0.2.56","--public-port","8777"]'
   choose "$one" "$two"
   WORK=$tmp/deploy RUN=$tmp/deploy/run NODE2_NAME=''
   mkdir -p "$RUN"
-  set_of() { printf '{"kind":"StatefulSet","metadata":{"name":"%s"},"spec":{"template":{"spec":{"containers":[{"name":"game","image":"new"}]}}}}' "$1"; }
+  set_of() { printf '{"kind":"StatefulSet","metadata":{"name":"%s"},"spec":{"volumeClaimTemplates":[{"spec":{}}],"template":{"spec":{"containers":[{"name":"game","image":"new"}]}}}}' "$1"; }
   printf '{"items":[%s,%s]}' "$(set_of factory)" "$(set_of second)" > "$RUN/site.json"
   k() {
     case "$*" in
@@ -621,7 +663,11 @@ rejects two 'pvc running' '["--public-ip","192.0.2.56","--public-port","8777"]'
     esac
   }
   old=ghcr.io/birdhimself/astroneer-server@sha256:1 other=upgraded
+  # A world that somebody moved by hand is in another class than the StatefulSet says.
+  CLASS_OF[factory]=longhorn SET_CLASS[factory]=local-path
   deploy > "$WORK/log"
+  [ "$(node -p 'JSON.parse(fs.readFileSync(process.argv[1])).items[0].spec.volumeClaimTemplates[0].spec.storageClassName' "$WORK/applied.json")" = local-path ] ||
+    fail 'the class of an existing StatefulSet changes, which Kubernetes refuses'
   [ "$(node -p 'JSON.parse(fs.readFileSync(process.argv[1])).items.map((o) => o.metadata.name + "=" + o.spec.template.spec.containers[0].image).join()' "$WORK/applied.json")" = "factory=$old" ] ||
     fail 'a running game is applied again or an upgraded image is lost'
   grep -q 'servers (second).*disconnected' "$WORK/log" || fail 'the players of a running game are not mentioned'
@@ -633,6 +679,78 @@ rejects two 'pvc running' '["--public-ip","192.0.2.56","--public-port","8777"]'
   grep -q "upgrade second --context $CTX --image $GAME_IMAGE@$GAME_DIGEST --apply" "$WORK/log" || fail 'the image of a running game is not mentioned'
   [ "$(ls "$WORK" | paste -sd' ')" = 'applied.json apply.log log run' ] || fail "other files are left next to the settings: $(ls "$WORK")"
 )
+
+# New worlds go to the chosen storage and node. A claim cannot change its class, so a server that exists keeps its own.
+placed() (  # settings
+  choose "$one" "$two"
+  # shellcheck disable=SC2034
+  NODE1_NAME=node-1 NODE2_NAME='' STORAGE_CLASS=local-path SERVER_1_NODE='' SERVER_2_NODE=''
+  live_sets='' live_claims=''
+  k() {
+    case "$*" in
+      *'get statefulsets'*) echo "$live_sets" ;;
+      *'get pvc'*) echo "$live_claims" ;;
+      *'get storageclass -o'*) echo 'local-path longhorn ' ;;
+      *'get storageclass longhorn'* | *'get storageclass local-path'*) echo found ;;
+      *'get nodes -o'*) echo 'node-1 node-3 ' ;;
+      *'get nodes -l kubernetes.io/hostname=node-3 '*) echo node/node-3 ;;
+    esac
+  }
+  eval "$1"
+  check_placement
+  echo "factory=${CLASS_OF[factory]} second=${CLASS_OF[second]}"
+  [ -z "${show_sets:-}" ] || echo "sets factory=${SET_CLASS[factory]} second=${SET_CLASS[second]}"
+)
+[ "$(placed '')" = 'factory=local-path second=local-path' ] || fail "the default storage changed: $(placed '')"
+out=$(placed 'STORAGE_CLASS=longhorn SERVER_2_NODE=node-3 live_claims="other-data=Bound=x saved-factory-0=Bound=local-path "')
+[[ $out == *second*longhorn*node-3*'factory=local-path second=longhorn' && $out != *'world of factory'* ]] || fail "the storage of an existing world changed: $out"
+[ "$(placed 'live_sets="factory=local-path " live_claims="saved-factory-0=Bound=longhorn "; show_sets=yes')" = $'factory=longhorn second=local-path\nsets factory=local-path second=local-path' ] ||
+  fail 'a world moved by hand changes the StatefulSet, which Kubernetes refuses'
+# Nothing is in a claim without a volume. It keeps its class, so somebody has to delete it before the world can go elsewhere.
+for left in 'live_sets="factory=longhorn "' 'live_claims="saved-factory-0=Pending=longhorn "'; do
+  out=$( (placed "$left") 2>&1) && fail "the class of an unfinished server was ignored: $left"
+  [[ $out == *'factory'*'longhorn'*'STORAGE_CLASS=longhorn'*'--kubeconfig ~/.kube/config --context'*'delete statefulset/factory pod/factory-initial-settings pvc/saved-factory-0'* ]] || fail "an unfinished server is not explained: $out"
+  [[ $(placed "$left STORAGE_CLASS=longhorn") == *'factory=longhorn second=longhorn' ]] || fail "an unfinished server cannot go on: $left"
+done
+(placed 'SERVER_1_NODE=node-9 live_claims="saved-factory-0=Pending=local-path "') > /dev/null 2>&1 && fail 'a missing node was accepted for a world without a volume'
+out=$( (placed 'STORAGE_CLASS=lost') 2>&1) && fail 'a missing storage class was accepted'
+[[ $out == *'storage class lost'*'Nothing was deployed.'*'local-path longhorn'* ]] || fail "the missing storage class is not explained: $out"
+out=$( (placed 'SERVER_2_NODE=node-9') 2>&1) && fail 'a missing node was accepted'
+[[ $out == *'node node-9'*'Nothing was deployed.'*'node-1 node-3'* ]] || fail "the missing node is not explained: $out"
+[[ $(placed 'SERVER_1_NODE=node-9 live_claims="saved-factory-0=Bound=local-path "') == *'factory=local-path '* ]] || fail 'the node of an existing world matters'
+(placed 'k() { return 1; }') >/dev/null 2>&1 && fail 'an unreachable cluster has no worlds'
+valued() ( choose "$one"; PLAYIT_KEY_1=$key PLAYIT_KEY_2='' API_HOST=a.test WSL=no; eval "$1"; check_values )
+valued SERVER_1_NODE=node-3 || fail 'another node was refused'
+# The uninstaller saves and deletes only the worlds of the first distribution.
+for bad in 'STORAGE_CLASS="a b"' 'STORAGE_CLASS=A' 'SERVER_1_NODE="x: y"' 'SERVER_1_NODE=Node-1' 'WSL=yes SERVER_1_NODE=node-2'; do
+  out=$( (valued "$bad") 2>&1) && fail "accepted: $bad"
+done
+[[ $out == *'SERVER_1_NODE'*'WSL'* ]] || fail "the node on WSL is not explained: $out"
+render classes "$one" "$two"
+classes() { place_worlds "$tmp/classes.json" "$@" | jq -r '.items[] | select(.kind == "StatefulSet") | .spec.volumeClaimTemplates[0].spec.storageClassName' | xargs; }
+[ "$(classes second=longhorn factory=local-path)" = 'local-path longhorn' ] || fail "wrong storage classes: $(classes second=longhorn factory=local-path)"
+
+# The first Pod of a world decides about the node of a local volume.
+settings_pod() (  # claim node
+  WORK=$tmp/deploy RUN=$tmp/deploy/run RUNNING='' NODE1_NAME=node-1
+  declare -A CLASS_OF=([factory]=openebs-hostpath)
+  # shellcheck disable=SC2034
+  SERVER_1_NAME=a SERVER_1_NODE=$2 claim=$1
+  k() {
+    case "$*" in
+      *'get pvc saved-factory-0'*) echo "$claim" ;;
+      *'get secret'*) [ -z "$claim" ] || echo secret/factory-initial-settings ;;
+      *'create secret'*) ;;
+      'apply -f -') cat >> "$WORK/pod.yaml" ;;
+    esac
+  }
+  mkdir -p "$RUN"; : > "$WORK/pod.yaml"
+  configure_game factory 1 >/dev/null
+  grep -E 'storageClassName|nodeSelector' "$WORK/pod.yaml" | xargs
+)
+[ "$(settings_pod '' '')" = 'storageClassName: openebs-hostpath nodeSelector: {node-role.kubernetes.io/control-plane: true}' ] || fail "wrong place of a world: $(settings_pod '' '')"
+[ "$(settings_pod '' node-3)" = 'storageClassName: openebs-hostpath nodeSelector: {kubernetes.io/hostname: node-3}' ] || fail "wrong node of a world: $(settings_pod '' node-3)"
+[ "$(settings_pod 'saved-factory-0 Bound' '')" = 'storageClassName: openebs-hostpath nodeSelector: {}' ] || fail 'a world that exists on another node cannot be finished'
 
 # An unreachable API must not look like an empty cluster.
 unreachable() { k() { return 1; }; check_deployed; }

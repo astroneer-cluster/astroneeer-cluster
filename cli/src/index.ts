@@ -270,11 +270,12 @@ apply(cli.command('restore <server>'))
   .description(text.restore)
   .option('--file <path>', text.restoreFile)
   .option('--from <server>', text.from)
+  .option('--with-settings', text.withSettings)
   .option('--snapshot <name>', text.snapshot)
   .option('--claim <name>', text.claim)
   .action(async (server, o) => {
     if (o.snapshot || o.claim) {
-      if (o.file || o.from) throw Error(messages.world.snapshotOnly)
+      if (o.file || o.from || o.withSettings) throw Error(messages.world.snapshotOnly)
       return print(await storage('restore', server, o))
     }
     if (!o.file) throw Error(messages.world.choose)

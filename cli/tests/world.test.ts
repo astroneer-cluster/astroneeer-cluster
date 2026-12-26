@@ -8,6 +8,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -542,6 +543,43 @@ describe('restoring a world', () => {
     }
   })
 
+  it('takes the settings of the backup only on request, with a way back', async () => {
+    const l = lab()
+    const file = archive()
+    expect((await restore(l, file, { apply: false, withSettings: true })).text).toContain(
+      'its password and admins',
+    )
+    const result = await restore(l, file, { withSettings: true })
+    expect(readFileSync(world(settings), 'utf8')).toBe(ini('SAVE_1', 'other password'))
+    expect(result.data.next).toMatch(/ --with-settings --apply/)
+    const previous = join(dir, 'previous.tar.gz')
+    renameSync(result.data.previous!, previous)
+    await restore(l, previous, { withSettings: true })
+    expect(readFileSync(world(settings), 'utf8')).toBe(ini('SAVE_1'))
+    expect(saves()).toEqual({ [current]: 'current world' })
+  })
+
+  it('names a way back when only the settings differ', async () => {
+    const l = lab()
+    const file = archive()
+    const first = await restore(l, file)
+    renameSync(first.data.previous!, join(dir, 'first.tar.gz'))
+    const second = await restore(l, file, { withSettings: true })
+    expect(second.data).toMatchObject({ withSettings: true })
+    expect(second.data.next).toContain(second.data.previous)
+  })
+
+  it.each([undefined, ''])('needs settings in the backup when they are requested: %j', async (empty) => {
+    const root = mkdtempSync(join(dir, 'old-'))
+    write(join(root, 'saved-factory-0/world/SaveGames', old), 'older world')
+    if (empty !== undefined) write(join(root, 'saved-factory-0/world', settings), empty)
+    writeFileSync(join(root, 'w.tar.gz'), execFileSync('tar', ['-cz', 'saved-factory-0'], { cwd: root }))
+    await expect(restore(lab(), join(root, 'w.tar.gz'), { withSettings: true })).rejects.toThrow(
+      /no settings/,
+    )
+    expect(backups()).toEqual([])
+  })
+
   it('starts a line of the settings only where the game does', async () => {
     const text =
       'PlayerProperties=(PlayerFirstJoinName="\u2028ActiveSaveFileDescriptiveName=x",PlayerCategory=Blacklisted)\r\n'
@@ -721,27 +759,32 @@ describe('restoring a world', () => {
     expect(seen.size).toBe(2)
   }, 30_000)
 
-  it('keeps the server stopped when nobody knows whether the world was replaced, and can be repeated', async () => {
-    const l = lab(1)
-    l.intercept = (step, run) => {
-      if (step !== 'commit') return undefined
-      run()
-      return { code: 1, stdout: '' }
-    }
-    const file = archive()
-    await expect(restore(l, file)).rejects.toThrow(/Keep the server stopped.*before-restore/)
-    expect(l.events).not.toContain('start')
-    expect(l.replicas).toBe(0)
+  it.each([false, true])(
+    'can be repeated when nobody knows whether the world was replaced: settings %s',
+    async (withSettings) => {
+      const l = lab(1)
+      l.intercept = (step, run) => {
+        if (step !== 'commit') return undefined
+        run()
+        return { code: 1, stdout: '' }
+      }
+      const file = archive()
+      await expect(restore(l, file, { withSettings })).rejects.toThrow(
+        /Keep the server stopped.*before-restore/,
+      )
+      expect(l.events).not.toContain('start')
+      expect(l.replicas).toBe(0)
 
-    // The second run must not call the restored world the one before the restore.
-    const [first] = backups()
-    l.intercept = undefined
-    ;(l.ports as { now: () => Date }).now = () => new Date(2026, 11, 25, 16)
-    const { data } = await restore(l, file)
-    expect(data).toMatchObject({ applied: true, next: '' })
-    expect(l.notes.join()).toMatch(/already has these saved games/)
-    expect(backups()).toEqual([first, 'factory-before-restore-20261225-160000.tar.gz'])
-  })
+      // The second run must not call the restored world the one before the restore.
+      const [first] = backups()
+      l.intercept = undefined
+      ;(l.ports as { now: () => Date }).now = () => new Date(2026, 11, 25, 16)
+      const { data } = await restore(l, file, { withSettings })
+      expect(data).toMatchObject({ applied: true, next: '' })
+      expect(l.notes.join()).toMatch(/already has these saved games/)
+      expect(backups()).toEqual([first, 'factory-before-restore-20261225-160000.tar.gz'])
+    },
+  )
 
   it('reports the way back when the game loads another save', async () => {
     const l = lab(1)

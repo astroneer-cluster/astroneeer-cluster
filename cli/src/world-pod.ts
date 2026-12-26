@@ -291,11 +291,12 @@ export function cluster(context: string, run: Kubectl) {
             if (code === 0 && (await digest(part)) === sha256) break
             if (attempt === 3) throw Error(messages.world.transfer('checksum'))
           }
-          const saves = (await readWorlds(part)).find((world) => world.folder === claimName)?.saves ?? []
+          const world = (await readWorlds(part)).find((world) => world.folder === claimName)
+          const saves = world?.saves ?? []
           if (needsSave && !saves.length) throw Error(messages.world.noSave(server))
           if (existsSync(file)) throw Error(messages.world.exists(file))
           renameSync(part, file)
-          return { file, size: Number(size), sha256, saves }
+          return { file, size: Number(size), sha256, saves, settings: world?.settings }
         } catch (error) {
           throw (error as NodeJS.ErrnoException).code ? Error(messages.world.write(file)) : error
         } finally {
@@ -307,9 +308,12 @@ export function cluster(context: string, run: Kubectl) {
         if ((await exec(['node', '-e', prepareScript, root])).code !== 0) throw Error(messages.world.prepare)
       },
 
-      async upload(saves: Save[], active: string) {
+      /** Without settings the ones of the server stay. */
+      async upload(saves: Save[], active: string, settings?: Buffer) {
         const list = saves.map(({ file, size, sha256 }) => ({ file, size, sha256 }))
-        const head = Buffer.from(JSON.stringify({ active, saves: list }))
+        const head = Buffer.from(
+          JSON.stringify({ active, settings: settings?.toString('base64'), saves: list }),
+        )
         const input = [head, ...saves.map((save) => save.data!)]
         const total = input.reduce((sum, part) => sum + part.length, 0)
         const hash = createHash('sha256')

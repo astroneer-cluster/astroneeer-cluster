@@ -133,7 +133,8 @@ try {
     sync(path)
   }
   own(next, like, like.mode & 0o7777)
-  fs.writeFileSync(patched, select(fs.readFileSync(settings), list.active))
+  const chosen = list.settings ? Buffer.from(list.settings, 'base64') : fs.readFileSync(settings)
+  fs.writeFileSync(patched, select(chosen, list.active))
   own(patched, old, old.mode & 0o7777)
   sync(patched)
 } catch (error) {

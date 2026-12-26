@@ -20,7 +20,7 @@ out=$(bash $script --nope 2>&1) && fail 'an unknown option was accepted'
 [[ $out == *': --nope' ]] || fail 'the unknown option is not named'
 node scripts/k3s/tests/script-messages.mjs $script || fail 'messages differ between languages'
 # Both downloads have to work alone, so they repeat these functions.
-for helper in choose_language msg say show note stop die; do
+for helper in choose_language msg say show note stop die use_password; do
   [ "$(source scripts/k3s/ubuntu-setup.sh; declare -f $helper)" = "$(source scripts/k3s/ubuntu-uninstall.sh; declare -f $helper)" ] || fail "$helper differs from the installer"
 done
 
@@ -105,7 +105,16 @@ refuses() {  # expected-text stubs
   untouched "$1"
 }
 
+refuses "Other nodes still belong to this cluster: node-2 node-3." 'eval "$(declare -f k | sed "s/^k /own_k /")"; k() { case $* in *"get nodes"*) echo "node-2 node-3" ;; *) own_k "$@" ;; esac; }'
+
 refuses_first() { refuses "$@"; ! grep -q scale "$tmp/log" || fail "$1: a game was stopped"; }
+
+# The file with the settings and the password for sudo belongs to the user.
+new_home; echo SUDO_PASSWORD=x > "$tmp/home/.astroneer/.env"
+# shellcheck disable=SC2016
+succeeds 'use_password() { echo "password from $1" >> "$tmp/log"; }' --yes
+[ "$(head -n 1 "$tmp/log")" = "password from $tmp/home/.astroneer/.env" ] || fail 'sudo does not get the password first'
+[[ -s $tmp/home/.astroneer/.env && $out == *"stay in $tmp/home/.astroneer/.env"* ]] || fail "the settings of the user: $out"
 
 new_home
 succeeds '' --yes
