@@ -759,27 +759,32 @@ describe('restoring a world', () => {
     expect(seen.size).toBe(2)
   }, 30_000)
 
-  it('keeps the server stopped when nobody knows whether the world was replaced, and can be repeated', async () => {
-    const l = lab(1)
-    l.intercept = (step, run) => {
-      if (step !== 'commit') return undefined
-      run()
-      return { code: 1, stdout: '' }
-    }
-    const file = archive()
-    await expect(restore(l, file)).rejects.toThrow(/Keep the server stopped.*before-restore/)
-    expect(l.events).not.toContain('start')
-    expect(l.replicas).toBe(0)
+  it.each([false, true])(
+    'can be repeated when nobody knows whether the world was replaced: settings %s',
+    async (withSettings) => {
+      const l = lab(1)
+      l.intercept = (step, run) => {
+        if (step !== 'commit') return undefined
+        run()
+        return { code: 1, stdout: '' }
+      }
+      const file = archive()
+      await expect(restore(l, file, { withSettings })).rejects.toThrow(
+        /Keep the server stopped.*before-restore/,
+      )
+      expect(l.events).not.toContain('start')
+      expect(l.replicas).toBe(0)
 
-    // The second run must not call the restored world the one before the restore.
-    const [first] = backups()
-    l.intercept = undefined
-    ;(l.ports as { now: () => Date }).now = () => new Date(2026, 11, 25, 16)
-    const { data } = await restore(l, file)
-    expect(data).toMatchObject({ applied: true, next: '' })
-    expect(l.notes.join()).toMatch(/already has these saved games/)
-    expect(backups()).toEqual([first, 'factory-before-restore-20261225-160000.tar.gz'])
-  })
+      // The second run must not call the restored world the one before the restore.
+      const [first] = backups()
+      l.intercept = undefined
+      ;(l.ports as { now: () => Date }).now = () => new Date(2026, 11, 25, 16)
+      const { data } = await restore(l, file, { withSettings })
+      expect(data).toMatchObject({ applied: true, next: '' })
+      expect(l.notes.join()).toMatch(/already has these saved games/)
+      expect(backups()).toEqual([first, 'factory-before-restore-20261225-160000.tar.gz'])
+    },
+  )
 
   it('reports the way back when the game loads another save', async () => {
     const l = lab(1)

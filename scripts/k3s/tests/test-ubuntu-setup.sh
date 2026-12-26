@@ -338,7 +338,7 @@ unset SERVER_100_PASSWORD
   HOME=$tmp/assistant RUN=$tmp/assistant/run CONFIG='' SERVER_COUNT='' settings=$tmp/assistant/.astroneer/.env secret="a 'b' \$c=\\d"
   mkdir -p "$HOME/.astroneer" "$HOME/bin" "$RUN"
   # shellcheck disable=SC2016
-  printf '#!/bin/bash\n[ "$1" = -A ] && "$SUDO_ASKPASS" prompt > "$HOME/given" && [ "$(cat "$HOME/given")" = "$(cat "$HOME/right")" ]\n' > "$HOME/bin/sudo"
+  printf '#!/bin/bash\necho "$*" >> "$HOME/asked"\n[ "$1" = -A ] && "$SUDO_ASKPASS" prompt > "$HOME/given" && [ "$(cat "$HOME/given")" = "$(cat "$HOME/right")" ]\n' > "$HOME/bin/sudo"
   chmod +x "$HOME/bin/sudo"
   PATH=$HOME/bin:$PATH
   printf %s "$secret" > "$HOME/right"
@@ -348,6 +348,7 @@ unset SERVER_100_PASSWORD
   read_settings > "$tmp/said"
   [ "$SERVER_COUNT" = 2 ] && grep -qF "$settings" "$tmp/said" || fail 'the settings of the assistant were not used'
   [ "$(cat "$HOME/given")" = "$secret" ] || fail 'sudo did not get the password'
+  [ "$(cat "$HOME/asked")" = '-A -k -v' ] || fail "a password that sudo remembers hides a wrong one: $(cat "$HOME/asked")"
   sudo true || fail 'a later call of sudo asks again'
   [ -z "${SUDO_PASSWORD:-}" ] && ! grep -qF "$secret" "$tmp/said" "$RUN/askpass" || fail 'the password is in a second place'
   ! "$RUN/askpass" prompt > "$tmp/said" && [ ! -s "$tmp/said" ] || fail 'another program than sudo got the password'
@@ -650,7 +651,7 @@ rejects two 'pvc running' '["--public-ip","192.0.2.56","--public-port","8777"]'
   choose "$one" "$two"
   WORK=$tmp/deploy RUN=$tmp/deploy/run NODE2_NAME=''
   mkdir -p "$RUN"
-  set_of() { printf '{"kind":"StatefulSet","metadata":{"name":"%s"},"spec":{"template":{"spec":{"containers":[{"name":"game","image":"new"}]}}}}' "$1"; }
+  set_of() { printf '{"kind":"StatefulSet","metadata":{"name":"%s"},"spec":{"volumeClaimTemplates":[{"spec":{}}],"template":{"spec":{"containers":[{"name":"game","image":"new"}]}}}}' "$1"; }
   printf '{"items":[%s,%s]}' "$(set_of factory)" "$(set_of second)" > "$RUN/site.json"
   k() {
     case "$*" in
@@ -662,7 +663,11 @@ rejects two 'pvc running' '["--public-ip","192.0.2.56","--public-port","8777"]'
     esac
   }
   old=ghcr.io/birdhimself/astroneer-server@sha256:1 other=upgraded
+  # A world that somebody moved by hand is in another class than the StatefulSet says.
+  CLASS_OF[factory]=longhorn SET_CLASS[factory]=local-path
   deploy > "$WORK/log"
+  [ "$(node -p 'JSON.parse(fs.readFileSync(process.argv[1])).items[0].spec.volumeClaimTemplates[0].spec.storageClassName' "$WORK/applied.json")" = local-path ] ||
+    fail 'the class of an existing StatefulSet changes, which Kubernetes refuses'
   [ "$(node -p 'JSON.parse(fs.readFileSync(process.argv[1])).items.map((o) => o.metadata.name + "=" + o.spec.template.spec.containers[0].image).join()' "$WORK/applied.json")" = "factory=$old" ] ||
     fail 'a running game is applied again or an upgraded image is lost'
   grep -q 'servers (second).*disconnected' "$WORK/log" || fail 'the players of a running game are not mentioned'
@@ -704,7 +709,7 @@ out=$(placed 'STORAGE_CLASS=longhorn SERVER_2_NODE=node-3 live_claims="other-dat
 # Nothing is in a claim without a volume. It keeps its class, so somebody has to delete it before the world can go elsewhere.
 for left in 'live_sets="factory=longhorn "' 'live_claims="saved-factory-0=Pending=longhorn "'; do
   out=$( (placed "$left") 2>&1) && fail "the class of an unfinished server was ignored: $left"
-  [[ $out == *'factory'*'longhorn'*'STORAGE_CLASS=longhorn'*'delete statefulset/factory pod/factory-initial-settings pvc/saved-factory-0'* ]] || fail "an unfinished server is not explained: $out"
+  [[ $out == *'factory'*'longhorn'*'STORAGE_CLASS=longhorn'*'--kubeconfig ~/.kube/config --context'*'delete statefulset/factory pod/factory-initial-settings pvc/saved-factory-0'* ]] || fail "an unfinished server is not explained: $out"
   [[ $(placed "$left STORAGE_CLASS=longhorn") == *'factory=longhorn second=longhorn' ]] || fail "an unfinished server cannot go on: $left"
 done
 (placed 'SERVER_1_NODE=node-9 live_claims="saved-factory-0=Pending=local-path "') > /dev/null 2>&1 && fail 'a missing node was accepted for a world without a volume'

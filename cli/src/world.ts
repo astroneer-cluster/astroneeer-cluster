@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { serverId } from './contract.js'
 import { context } from './deploy.js'
 import { messages } from './messages/index.js'
-import { activeSave, pickWorld, readWorlds, type Save } from './world-archive.js'
+import { activeSave, pickWorld, readWorlds, sameSettings, type Save } from './world-archive.js'
 import { check, cluster, kubectl } from './world-pod.js'
 import {
   ended,
@@ -156,11 +156,13 @@ export async function restoreWorld(home: string, server: string, options: Restor
         kept = previous.file
         note(messages.world.kept(kept))
         // After an earlier run got this far, the world before the restore is in the file of that run.
-        const repeated = same(previous.saves, world.saves)
-        if (repeated) note(messages.world.already)
-        if (previous.saves.length && (settings || !repeated))
+        const sameSaves = same(previous.saves, world.saves)
+        if (sameSaves) note(messages.world.already)
+        const old = previous.settings
+        const replaced = settings && old?.length && !sameSettings(old, settings)
+        if (previous.saves.length && (replaced || !sameSaves))
           back = messages.world.back(
-            `astroctl restore ${server} --context ${quoted(options.context)} --file ${quoted(kept)}${settings ? ' --with-settings' : ''} --apply`,
+            `astroctl restore ${server} --context ${quoted(options.context)} --file ${quoted(kept)}${replaced ? ' --with-settings' : ''} --apply`,
           )
         await pod.stage(await pod.upload(world.saves, active.name, settings))
         // Nothing can lock the server, so look again right before and after the replacement.

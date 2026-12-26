@@ -291,11 +291,12 @@ export function cluster(context: string, run: Kubectl) {
             if (code === 0 && (await digest(part)) === sha256) break
             if (attempt === 3) throw Error(messages.world.transfer('checksum'))
           }
-          const saves = (await readWorlds(part)).find((world) => world.folder === claimName)?.saves ?? []
+          const world = (await readWorlds(part)).find((world) => world.folder === claimName)
+          const saves = world?.saves ?? []
           if (needsSave && !saves.length) throw Error(messages.world.noSave(server))
           if (existsSync(file)) throw Error(messages.world.exists(file))
           renameSync(part, file)
-          return { file, size: Number(size), sha256, saves }
+          return { file, size: Number(size), sha256, saves, settings: world?.settings }
         } catch (error) {
           throw (error as NodeJS.ErrnoException).code ? Error(messages.world.write(file)) : error
         } finally {

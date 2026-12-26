@@ -1852,7 +1852,7 @@ check_placement() {
     # Only a claim without a volume has no world yet.
     case ${phase[$s]:-Pending} in Pending) ;; *) continue ;; esac
     [ "$class" = "$STORAGE_CLASS" ] ||
-      die class_kept "$s" "$class" "kubectl --context $CTX -n astro-servers delete statefulset/$s pod/$s-initial-settings pvc/saved-$s-0 --ignore-not-found"
+      die class_kept "$s" "$class" "kubectl --kubeconfig ~/.kube/config --context $CTX -n astro-servers delete statefulset/$s pod/$s-initial-settings pvc/saved-$s-0 --ignore-not-found"
     [ -n "$(k get storageclass "$class" --ignore-not-found -o name)" ] ||
       die class_missing "$class" "$(k get storageclass -o jsonpath='{range .items[*]}{.metadata.name} {end}')"
     if [ -n "$node" ]; then

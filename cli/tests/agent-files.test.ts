@@ -9,6 +9,8 @@ import {
   rmSync,
   statSync,
   writeFileSync,
+  renameSync,
+  symlinkSync,
 } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
@@ -130,6 +132,9 @@ it('gives sudo the password only from a private file', () => {
   execFileSync('chmod', ['644', join(home, '.env')])
   expect(ask).toThrow('chmod 600')
   execFileSync('chmod', ['600', join(home, '.env')])
+  renameSync(join(home, '.env'), join(home, 'linked'))
+  symlinkSync(join(home, 'linked'), join(home, '.env'))
+  expect(ask()).toBe("a 'b' $c=\\d\n")
   for (const line of ['', 'export SUDO_PASSWORD=x', 'SUDO_PASSWORD = x', 'SUDO_PASSWORD=']) {
     writeFileSync(join(home, '.env'), line + '\n')
     expect(ask, line).toThrow('no line that starts with SUDO_PASSWORD=')

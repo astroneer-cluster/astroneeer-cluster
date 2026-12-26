@@ -125,9 +125,16 @@ function settingsText(data: Buffer) {
   return data.toString(mark === 'fffe' ? 'utf16le' : 'utf8')
 }
 
+/** Whether two settings files differ in nothing but the name of the active save, which a restore writes. */
+export function sameSettings(a: Buffer, b: Buffer) {
+  const rest = (data: Buffer) =>
+    settingsText(data).replace(/(?<![^\r\n])[ \t]*ActiveSaveFileDescriptiveName[ \t]*=[^\r\n]*(\r?\n)?/gi, '')
+  return rest(a) === rest(b)
+}
+
 /**
  * Lists the worlds in a backup of astroctl, of the uninstaller or of a tar command. All of them keep the folder
- * saved-ID-0 of the claim. Only the saves and settings of the server or folder to keep stay in memory.
+ * saved-ID-0 of the claim. Only the saves of the server or folder to keep stay in memory.
  */
 export async function readWorlds(file: string, keep?: string): Promise<World[]> {
   const worlds = new Map<string, World>()
@@ -153,7 +160,7 @@ export async function readWorlds(file: string, keep?: string): Promise<World[]> 
           settingsText(settings),
         )
         world.active = value?.[1].trim() || undefined
-        if (kept) world.settings = settings
+        world.settings = settings
       } else if (
         inside.length === 2 &&
         inside[0] === 'SaveGames' &&
