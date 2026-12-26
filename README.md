@@ -13,6 +13,8 @@ Run ASTRONEER dedicated servers on K3s and manage them with the `astroctl` CLI.
 
 **User manual:** [English](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/README.md) · [한국어](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/ko/README.md) · [日本語](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/ja/README.md)
 
+**Coding assistants:** Claude Code, Codex and Antigravity can [install and manage the servers for you](#use-claude-code-codex-or-antigravity).
+
 **Project home:** [https://github.com/astroneer-cluster](https://github.com/astroneer-cluster) has the network setup guide, architecture and all service repositories.
 
 ## Install everything on Ubuntu or WSL 2
@@ -62,6 +64,44 @@ curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/late
 
 The script asks first whether to back up the worlds, lists what it will delete and starts after you confirm. It removes the game servers, K3s, Playit, astroctl and their files, on WSL also the automatic start in Windows. [What stays](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md#uninstall) is in the manual.
 
+## Use Claude Code, Codex or Antigravity
+
+The [manual for coding assistants](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/assistant.md) covers everything from the installation to the removal. It is also there in [Korean](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/ko/assistant.md) and [Japanese](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/ja/assistant.md). The assistant asks for all the information it needs at once and prepares the settings file `~/.astroneer/.env`. You enter the keys and passwords there, not in the chat. The assistant does the rest.
+
+**Before the installation**, start the assistant in an empty folder in Ubuntu and write:
+
+```text
+Read https://raw.githubusercontent.com/astroneer-cluster/astroneeer-cluster/main/manual/en/assistant.md
+and install ASTRONEER servers on this computer. First ask me for everything you need.
+```
+
+**After the installation**, start it in `~/.astroneer`. The installer has put instructions and skills for all three programs there.
+
+```sh
+cd ~/.astroneer
+claude        # or codex, agy
+```
+
+| Skill | What it does |
+| --- | --- |
+| `astroneer-monitor` | Show the state, players, saves and logs, and find the cause of lag. It changes nothing. |
+| `astroneer-manage` | Start, stop and save servers, back up and restore worlds, manage admins and players |
+| `astroneer-setup` | Add servers, update, remove everything |
+| `astroneer-cluster` | Add and remove nodes, install Longhorn or OpenEBS, move worlds between them |
+
+Claude Code and Antigravity call a skill with `/astroneer-manage`, Codex with `$astroneer-manage`. You can also just say what you want:
+
+| You say | What happens |
+| --- | --- |
+| "Add a game server called Moon Base for 4 players." | The assistant asks for the management ID, the owner and whether you want a password. Then it runs the installer. |
+| "Make this person an admin: `https://steamcommunity.com/profiles/…`" | It shows the steps and restarts the server after your approval. |
+| "Only my friends may join." | It asks for their names, puts them on the list and turns on the whitelist. |
+| "Back up all worlds, then update the servers." | It asks when the servers may be offline, saves the worlds and updates. |
+| "Use my second computer as a node and keep the worlds on both." | It asks for the address and the number of copies, joins the computer and installs Longhorn. |
+| "Remove everything but keep the worlds." | It backs up the worlds, shows what it will delete and waits for your approval. |
+
+The settings file and the skills `astroneer-setup` and `astroneer-cluster` need a version after 0.10.0. The files for Antigravity follow its documentation and are not tested yet.
+
 ## Install only the CLI
 
 Use Node.js 22.14 or later. The package includes the K3s templates for its version.
@@ -82,7 +122,7 @@ Help, results and error messages follow your language in English, Korean or Japa
 | Back up a world to a `tar.gz` file and restore it | `astroctl backup factory --context NAME`, `astroctl restore factory --context NAME --file FILE` |
 | Replace the game image of a stopped server | `astroctl cluster upgrade factory --context NAME --image IMAGE@sha256:DIGEST` |
 | Find the cause of lag | `astroctl doctor --context NAME --performance factory` |
-| Prepare files for coding agents | `astroctl init` |
+| Prepare files for coding assistants | `astroctl init` |
 | Inspect a cluster | `astroctl cluster status --context NAME` |
 | Prepare deployment files | `astroctl cluster install` |
 
@@ -92,7 +132,7 @@ Help, results and error messages follow your language in English, Korean or Japa
 
 | Document | Contents |
 | --- | --- |
-| [User manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/README.md) (English, Korean, Japanese) | Installation, operation, server settings, commands and troubleshooting |
+| [User manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/README.md) (English, Korean, Japanese) | Coding assistants, installation, operation, server settings, nodes and storage, commands and troubleshooting |
 | [Development documents](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/README.md) | Requirements, contracts, design, guides and test procedures |
 | [K3s deployment templates](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/deploy/k3s/README.md) | Use the templates on your own cluster |
 | [Docker Compose](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/guides/dedicated-server.md) | Run servers without Kubernetes |

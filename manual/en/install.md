@@ -13,6 +13,7 @@ One command on Ubuntu installs K3s, astroctl, Playit and your ASTRONEER servers.
 | Ubuntu 24.04 without WSL | Supported | Not supported |
 | Ubuntu 26.04 without WSL | Not tested | Not supported |
 
+- The table shows what the installer sets up itself. To add other computers with Ubuntu and no WSL as nodes, follow [Nodes and storage](cluster.md).
 - You need an x86_64 CPU and systemd. arm64 is not supported.
 - Run the installer as a regular user who can use `sudo`.
 - TCP ports 80, 443, 6443 and 10250 must be free.
@@ -128,7 +129,7 @@ WSL stops a distribution when no window is open, and your servers stop with it. 
 
 ### Install without questions
 
-Write the answers into a file and the installer does not ask. The file contains keys and passwords, so make it readable only for you and keep it out of Git. The settings of each server have a number, such as `SERVER_1_` and `SERVER_2_`.
+A [coding assistant](assistant.md) can ask you for the answers and run the installer. To do it yourself, write the answers into a file and the installer does not ask. The file contains keys and passwords, so make it readable only for you and keep it out of Git. The settings of each server have a number, such as `SERVER_1_` and `SERVER_2_`.
 
 Create the file and open it. Do not type keys or passwords into a command, because the shell keeps its history.
 
@@ -162,12 +163,14 @@ For two nodes, add `PLAYIT_KEY_2=<second key>` and `NODE2_DISTRO=Astroneer-2`. I
 
 | Option | Effect |
 | --- | --- |
-| `--config FILE` | Read the answers from a file. The installer asks for missing ones. |
+| `--config FILE` | Read the answers from a file. The installer asks for missing ones. Without this option, versions after 0.10.0 use `~/.astroneer/.env` if it exists. |
 | `--yes` | Skip the confirmation and use defaults for missing answers. The default for the server password is **no password**. |
 | `--no-start` | Set everything up but do not start the games. |
 | `--help` | Show all settings. |
 
 With `curl` and a pipe, write the options after `bash -s --`.
+
+Versions after 0.10.0 have two more settings for [nodes and storage](cluster.md), `STORAGE_CLASS` and `SERVER_1_NODE`, and `SUDO_PASSWORD` for [runs without a terminal](assistant.md#the-settings-file).
 
 ### How many servers are possible
 
@@ -175,7 +178,7 @@ With `curl` and a pipe, write the options after `bash -s --`.
 | --- | --- |
 | Installer | 128 servers. The router does not support more. The installer stops before it changes anything. |
 | Playit | One UDP port for each server |
-| Memory, CPU and disk of the PC | The installer does not check them. All games run on node 1, also with two nodes. |
+| Memory, CPU and disk of the PC | The installer does not check them. All games run on node 1, also with two nodes. Versions after 0.10.0 can [put a new server on another node](cluster.md#put-a-new-server-on-another-node-or-storage). |
 
 The games start one after the other, so many servers take a long time. A setup with 100 servers was tested up to the deployment. 100 running games were not tested.
 
@@ -189,7 +192,7 @@ The games start one after the other, so many servers take a long time. A setup w
 | 4 | Install astroctl 0.10.0 | `/usr/local/bin/astroctl` |
 | 5 | Create deployment files, certificates and tokens | `~/.astroneer/site`, `~/.astroneer/pki` |
 | 6 | Connect node 2 if you use two nodes | Bridge `astro-br0`, namespace `astro-node2` |
-| 7 | Deploy the services and the Playit agent, sign in to the management API, prepare the files for coding agents | Namespaces `astro-router` and `astro-servers` |
+| 7 | Deploy the services and the Playit agent, sign in to the management API, prepare the files for coding assistants | Namespaces `astro-router` and `astro-servers` |
 | 8 | Write the game settings and start the games | PVC `saved-<ID>-0` |
 | 9 | Add the automatic start to Windows if you answered `yes` in WSL | Task `Astroneer WSL <distribution>` |
 | 10 | Check for UDP replies at the public address | |
@@ -207,7 +210,7 @@ All files for installation and operation are in `~/.astroneer`.
 | `pki` | Certificates and management tokens. Back them up separately and do not share them. |
 | `site` | Deployment files of the installer |
 | `setup` | `servers.env` with the IDs and ports of your servers, which the next run needs, and `apply.log` of the last deployment. Versions up to 0.10.0 also leave working files such as `site.json` and downloads here. Later versions keep only those of a failed run, in `failed-run`, until you run the installer again. You can delete everything except `servers.env`. |
-| `.agents`, `.claude` | Optional files for [coding agents](operate.md#manage-servers-with-a-coding-agent), written by `astroctl init`. Keep `.agents/astroctl.sha256`. It shows which of these files you changed. |
+| `.agents`, `.claude` | Optional files for [coding assistants](operate.md#manage-servers-with-a-coding-assistant), written by `astroctl init`. Keep `.agents/astroctl.sha256`. It shows which of these files you changed. |
 
 Do not move or change files in `storage` while a server runs. Worlds from installers up to 0.6.0 can be in `/var/lib/rancher/k3s/storage`.
 

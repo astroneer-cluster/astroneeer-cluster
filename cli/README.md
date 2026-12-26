@@ -14,7 +14,9 @@ astroctl cluster explain
 astroctl --help
 ```
 
-`astroctl init` also writes instructions and skills for coding agents into the installation directory. Help, results and error messages follow your language in English, Korean or Japanese and default to English. To choose one, set `ASTROCTL_LANG` to `en`, `ko` or `ja`.
+`astroctl init` also writes instructions and four skills for coding assistants into the installation directory. Start Claude Code, Codex or Antigravity there and ask for what you need, for example "add a game server" or "make this person an admin". The [manual for coding assistants](../manual/en/assistant.md) has the skills, examples and questions for each task. Their sources are in [cli/agent](agent).
+
+Help, results and error messages follow your language in English, Korean or Japanese and default to English. To choose one, set `ASTROCTL_LANG` to `en`, `ko` or `ja`.
 
 ## Game operators
 

@@ -2,6 +2,8 @@
 
 The Git remote is `git@github.com:astroneer-cluster/astroneeer-cluster.git`. Manage issues, commits, and pushes for integrated documentation and deployment in this repository.
 
+If your user wants to install, use or remove game servers instead of changing this repository, follow [Coding assistants](manual/en/assistant.md) and skip the rest of this file.
+
 ## Trunk-Based Development
 
 Trunk-Based Development is the default workflow for this repository.

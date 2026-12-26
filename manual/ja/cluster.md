@@ -1,0 +1,315 @@
+# ノードとストレージ
+
+[English](../en/cluster.md) · [한국어](../ko/cluster.md) · 日本語
+
+サーバーを複数のコンピューターで動かすときや、ワールドを 1 台目のコンピューター以外に置くときに読むページです。コンピューターが 1 台なら必要ありません。[コーディングアシスタント](assistant.md)に任せることもできます。作業ごとに、必要な情報を先にまとめています。
+
+[できること](#できること) · [ストレージを選ぶ](#ストレージを選ぶ) · [ノードを追加する](#ノードを追加する) · [Longhorn をインストールする](#longhorn-をインストールする) · [OpenEBS をインストールする](#openebs-をインストールする) · [新しいサーバーを別のノードやストレージに作る](#新しいサーバーを別のノードやストレージに作る) · [ワールドを移す](#ワールドを移す) · [ノードを削除する](#ノードを削除する) · [ストレージを削除する](#ストレージを削除する)
+
+> 設定 `STORAGE_CLASS` と `SERVER_1_NODE`、オプション `--with-settings` は、0.10.0 より新しいバージョンで使えます。
+
+コマンドでは、WSL を使わない Ubuntu のコンテキストを使います。
+
+```sh
+export KUBECONFIG=~/.kube/config ctx=astroneer
+```
+
+## できること
+
+- **ノード**は、K3s クラスターに属するコンピューターです。1 台目のノードはインストールスクリプトを実行したコンピューターで、クラスターを制御します。このコンピューターが止まると、サーバーの管理も参加もできません。
+- ノードを増やすと、より多くのゲームを動かせます。故障に備える機能ではありません。ノードが故障しても、そのサーバーが別のノードで起動し直すことは**ありません**。
+- どのノードにも、x86_64 で WSL を使わない Ubuntu 24.04 が必要です。すべてのノードが同じプライベートネットワークにある必要があります。WSL では[同じ PC の 2 つ目のディストリビューション](install.md#wsl)だけをノードにでき、インストールスクリプトが追加します。
+- K3s v1.35.5、Longhorn 1.13.1、OpenEBS 4.6.2 を、2026-12-26 に Ubuntu 24.04 の仮想マシン 2 台で試しました。ノードを追加して削除し、それぞれのストレージでワールドの作成、バックアップ、復元、移動を確認しました。2 台目のノードでの実際のプレイ、3 台以上のノード、ノードの故障、実際の PC は確認していません。
+
+## ストレージを選ぶ
+
+| ストレージ | `STORAGE_CLASS` | ワールドの場所 | 選ぶ場合 |
+| --- | --- | --- | --- |
+| ローカルフォルダー | `local-path` | 1 台のノードの `~/.astroneer/storage`。ゲームもそのノードだけで動きます。 | コンピューターが 1 台の場合や、単純な構成にしたい場合。初期値です。 |
+| Longhorn | `longhorn` | 複数のノードにコピーを置きます。ゲームはどのノードでも動かせます。 | ノードが 2 台以上あり、サーバーをノードの間で移したい場合。メモリー、CPU、ネットワークを多く使います。 |
+| OpenEBS Local PV Hostpath | `openebs-hostpath` | 1 台のノードの `/var/openebs/local`。ゲームもそのノードだけで動きます。 | すでに OpenEBS を使っている場合。ゲームにとって、ローカルフォルダーより良い点はありません。 |
+| ほかのストレージ | `kubectl get storageclass` に表示される名前 | ストレージによって異なる | すでに使っている場合。ファイルシステムを持つ `ReadWriteOnce` ボリュームに対応している必要があります。確認していません。 |
+
+- 新しく作るワールドだけに適用されます。今あるワールドは[ワールドを移す](#ワールドを移す)に従ってください。
+- コピーはバックアップではありません。ワールドを消したり、ワールドが壊れたりすると、すべてのコピーが同じ状態になります。[バックアップ](operate.md#ワールドのバックアップと復元)は続けてください。
+
+## ノードを追加する
+
+| 情報 | 利用者への質問 | 確認方法 |
+| --- | --- | --- |
+| 新しいコンピューターのアドレス | プライベート IP アドレスと、そのコンピューターのユーザー名は何ですか? | そのコンピューターで `ip -4 -br addr` |
+| 接続 | 1 台目のノードから SSH キーでログインできますか? できなければ手順 1 を行います。 | `ssh -o BatchMode=yes <ユーザー>@<アドレス> true` が質問なしで終わること |
+| 1 台目のノードのアドレス | 質問しません。 | `kubectl get nodes -o wide` の `INTERNAL-IP` |
+| 名前 | 質問しません。ほかのノードと違う名前が必要です。 | 新しいコンピューターで `hostname`。`sudo hostnamectl set-hostname <名前>` で変えます。 |
+| システム | 質問しません。 | `. /etc/os-release; echo $VERSION_ID; uname -m; grep -i microsoft /proc/sys/kernel/osrelease` |
+| ほかの用途 | そのコンピューターで K3s、Docker、ほかの Kubernetes を使っていますか? | `ss -lnt` にポート 10250 がないこと |
+| 権限 | そのコンピューターの `sudo` はパスワードを求めますか? コーディングアシスタントに任せる場合は、手順 1 のようにそのコンピューターに保存します。チャットには書きません。 | `sudo -n true` が成功すれば、パスワードは不要です。 |
+
+**1. 接続を準備します。** パスワードの入力が必要なので、この手順は利用者が自分で行います。1 台目のノードのターミナルで実行してください。すでにキーがあれば、そのまま使います。
+
+```sh
+[ -e ~/.ssh/id_ed25519 ] || ssh-keygen -t ed25519
+ssh-copy-id <ユーザー>@<新しいコンピューターのアドレス>
+```
+
+残りの手順をコーディングアシスタントに任せ、新しいコンピューターの `sudo` がパスワードを求める場合は、パスワードをそのコンピューターに保存します。`ssh` でログインして `mkdir -p -m 700 ~/.astroneer` を実行した後、[コーディングアシスタントで管理する](operate.md#コーディングアシスタントで管理する)にあるコマンドを実行してください。
+
+**2. ノードの間のファイアウォールを開きます。** 両方のコンピューターで `sudo ufw status` が `inactive` なら省略します。それ以外の場合は、それぞれのコンピューターで相手のアドレスを入れて実行します。これらのポートをルーターで外部に公開しないでください。
+
+```sh
+sudo ufw allow from <相手のコンピューターのアドレス>
+sudo ufw allow from 10.42.0.0/16
+sudo ufw allow from 10.43.0.0/16
+```
+
+**3. トークンを渡します。** 1 台目のノードで実行します。トークンは画面に表示されず、新しいコンピューターに直接渡ります。トークンがあれば誰でもクラスターに参加できるので、ほかの場所にコピーしないでください。
+
+```sh
+sudo cat /var/lib/rancher/k3s/server/node-token | ssh <ユーザー>@<新しいコンピューターのアドレス> 'umask 077; cat > ~/join-token'
+echo ~/.astroneer          # 次の手順で使います
+k3s --version              # 次の手順で使います
+```
+
+**4. 新しいコンピューターを接続します。** 新しいコンピューターで実行します。最初のコマンドは、ワールドを置くフォルダーを作ります。K3s はすべてのノードで同じパスを使うので、このコンピューターのユーザー名が違っていても、手順 3 で表示されたフォルダーをそのまま使います。バージョンも手順 3 で表示されたものを使います。すべてのノードで同じバージョンが必要です。
+
+```sh
+sudo install -d -m 700 -o "$(id -un)" <手順 3 のフォルダー>
+sudo install -D -m 600 ~/join-token /etc/rancher/k3s/join-token && rm ~/join-token
+curl -fsSL https://get.k3s.io -o k3s-install.sh
+sudo env INSTALL_K3S_VERSION=v1.35.5+k3s1 K3S_URL=https://<1 台目のノードのアドレス>:6443 \
+  K3S_TOKEN_FILE=/etc/rancher/k3s/join-token sh k3s-install.sh agent
+```
+
+**5. 1 台目のノードで確認します。** 1 分ほどで、新しいノードが `Ready` になります。
+
+```sh
+kubectl wait --for=condition=Ready node/<名前> --timeout=120s
+kubectl get nodes -o wide
+```
+
+`Ready` にならない場合は、新しいコンピューターで `sudo journalctl -u k3s-agent -n 50 --no-pager` を見ます。コンピューターの間のファイアウォール、同じ名前のコンピューター、間違ったアドレスがよくある原因です。
+
+## Longhorn をインストールする
+
+| 情報 | 利用者への質問 | 初期値 |
+| --- | --- | --- |
+| コピーの数 | ワールドを何台のコンピューターに置きますか? | ノードの数、最大 3。下のファイルでは 2 です。 |
+| 容量 | 質問しません。Longhorn は、コピーを置くノードごとにサーバー 1 台あたり 5 GiB を確保し、ディスクの 30% を空けておきます。 | すべてのノードで `df -h /var/lib` |
+
+**1. すべてのノードを準備します。** 1 台目のノードも含みます。`/var/lib` のファイルシステムは ext4 か XFS である必要があります。
+
+```sh
+sudo apt-get install -y open-iscsi
+sudo systemctl enable --now iscsid
+df -T /var/lib
+```
+
+**2. 1 台目のノードでインストールします。** K3s には、このようなプログラムをインストールする機能があります。次の内容を 1 台目のノードの好きなフォルダーに `longhorn.yaml` として保存し、2 つの数字をコピーの数に変えます。
+
+```yaml
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: longhorn
+  namespace: kube-system
+spec:
+  repo: https://charts.longhorn.io
+  chart: longhorn
+  version: 1.13.1
+  targetNamespace: longhorn-system
+  createNamespace: true
+  valuesContent: |-
+    persistence:
+      defaultClass: false
+      defaultClassReplicaCount: 2
+    defaultSettings:
+      defaultReplicaCount: 2
+```
+
+```sh
+kubectl apply -f longhorn.yaml
+```
+
+**3. 確認します。** 10 分ほどかかることがあります。すべての Pod が `Running`、すべてのノードの `READY` と `SCHEDULABLE` が `True` になり、`longhorn` クラスがあることを確認します。
+
+```sh
+kubectl get pods -n longhorn-system
+kubectl get nodes.longhorn.io -n longhorn-system
+kubectl get storageclass longhorn
+```
+
+## OpenEBS をインストールする
+
+Local PV Hostpath だけをインストールします。利用者には、本当に必要かどうかだけを確認します。[ストレージを選ぶ](#ストレージを選ぶ)を見てください。
+
+1 台目のノードで、次の内容を `openebs.yaml` として保存します。
+
+```yaml
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: openebs
+  namespace: kube-system
+spec:
+  repo: https://openebs.github.io/openebs
+  chart: openebs
+  version: 4.6.2
+  targetNamespace: openebs
+  createNamespace: true
+  valuesContent: |-
+    engines:
+      local:
+        lvm:
+          enabled: false
+        zfs:
+          enabled: false
+      replicated:
+        mayastor:
+          enabled: false
+    loki:
+      enabled: false
+    alloy:
+      enabled: false
+```
+
+```sh
+kubectl apply -f openebs.yaml
+kubectl get pods -n openebs                  # 数分後に Running
+kubectl get storageclass openebs-hostpath
+```
+
+## 新しいサーバーを別のノードやストレージに作る
+
+`~/.astroneer/.env` に[新しいサーバーのほかの設定](assistant.md#サーバーの追加)と一緒に次の行を追加し、その説明のとおりにインストールスクリプトをもう一度実行します。
+
+```ini
+SERVER_2_NODE=astro-2
+STORAGE_CLASS=longhorn
+```
+
+- `SERVER_2_NODE` には、`kubectl get nodes` に表示される名前を書きます。ワールドが 1 台のノードに結び付くストレージで意味があります。Longhorn では、ゲームを動かすノードを Kubernetes が選びます。WSL ではこの設定を使えません。
+- `STORAGE_CLASS` は、この行がファイルにある間、今回と次回以降の実行で新しく作るすべてのワールドに適用されます。今あるワールドはそのままです。
+- ストレージやノードがない場合、インストールスクリプトはサーバーを変える前に停止し、使える名前を表示します。
+
+```sh
+kubectl get pv -o custom-columns='WORLD:.spec.claimRef.name,STORAGE:.spec.storageClassName,NODE:.spec.nodeAffinity.required.nodeSelectorTerms[0].matchExpressions[0].values[0]'
+```
+
+ワールドごとのストレージとノードを表示するコマンドです。`<none>` は、ワールドがノードに結び付いていないという意味です。サーバーの設定ファイルはワールドと同じ場所にあります。1 台目のノードの `~/.astroneer/storage` にない場合、[ゲーム設定](settings.md)はゲームの **Server Admin** メニューで変えてください。
+
+## ワールドを移す
+
+バックアップを使って、ワールドを別のストレージやノードに移します。`--with-settings` を付けると、設定、パスワード、管理者も一緒に移ります。移している間、サーバーは停止します。複数のサーバーを移すときは、1 台のすべての手順を終えてから次のサーバーを始めてください。
+
+| 情報 | 利用者への質問 | 確認方法 |
+| --- | --- | --- |
+| サーバー | どのサーバーを移しますか? | `astroctl list` |
+| 移す先 | どのストレージまたはノードに移しますか? | `kubectl get storageclass`、`kubectl get nodes` |
+| サーバーの番号 | 質問しません。 | `cat ~/.astroneer/setup/servers.env` |
+| 時間 | サーバーを最大 30 分間停止してもかまいませんか? | `astroctl players <ID>` |
+| 承認 | バックアップした後、元のワールドを削除します。かまいませんか? | 必須 |
+
+例では、番号が 1 の `factory` サーバーを移します。
+
+**1. 停止してバックアップします。** サーバーがすでに停止していれば、最初のコマンドは省略します。最後のコマンドは、バックアップの内容を表示するだけです。予想したセーブが一覧にある場合だけ続けてください。
+
+```sh
+astroctl stop factory --wait
+astroctl backup factory --context $ctx --file ~/.astroneer/backup/factory-move.tar.gz
+astroctl restore factory --context $ctx --file ~/.astroneer/backup/factory-move.tar.gz --with-settings
+```
+
+**2. 元のワールドを削除します。** バックアップがなければ元に戻せません。
+
+```sh
+kubectl -n astro-servers delete statefulset factory
+kubectl -n astro-servers delete pvc saved-factory-0
+```
+
+**3. 新しい場所に作ります。** `~/.astroneer/.env` に `STORAGE_CLASS` を書きます。ノードを変えるには `SERVER_1_NODE` を書きます。次に、インストール済みのバージョンのインストールスクリプトを、ゲームを起動せずに実行します。`factory` の空のワールドを作り、ほかのサーバーはそのまま残します。
+
+```sh
+curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/download/astroctl-v$(astroctl --version)/ubuntu-setup.sh
+ASTROCTL_LANG=ja bash ubuntu-setup.sh --yes --no-start
+```
+
+**4. ワールドを戻してサーバーを起動します。** 手順 3 で決めた名前とパスワードも、バックアップのものに変わります。
+
+```sh
+astroctl restore factory --context $ctx --file ~/.astroneer/backup/factory-move.tar.gz --with-settings --apply
+astroctl start factory --wait --timeout 1500
+astroctl saves factory
+```
+
+途中で失敗しても、バックアップにすべて残っています。原因を直して手順 3 から続けてください。サーバーに参加してワールドを確認するまで、バックアップを消さないでください。新しい場所は[ワールドごとのストレージを表示するコマンド](#新しいサーバーを別のノードやストレージに作る)で確認します。
+
+## ノードを削除する
+
+| 情報 | 利用者への質問 | 確認方法 |
+| --- | --- | --- |
+| ノード | どのコンピューターを外しますか? 1 台目のノードは外せません。 | `kubectl get nodes` |
+| そのノードのワールド | それぞれのワールドをどこに移しますか? それとも削除してもかまいませんか? | [ワールドごとのストレージを表示するコマンド](#新しいサーバーを別のノードやストレージに作る) |
+| 時間 | そのノードのサーバーを停止してもかまいませんか? | `kubectl get pods -n astro-servers -o wide` |
+
+**1. ワールドを移します。** そのノードに結び付いたワールドを[ワールドを移す](#ワールドを移す)の手順で移します。そのノードで動いているほかのサーバーは `astroctl stop <ID> --wait` で停止します。
+
+**2. Longhorn を使っている場合だけ: コピーを移します。** ノードが 2 台なら、先にすべてのボリュームのコピーを 1 つに減らします。最後のコマンドに、そのノードのコピーが表示されなくなるまで待ちます。
+
+```sh
+for volume in $(kubectl -n longhorn-system get volumes.longhorn.io -o name); do
+  kubectl -n longhorn-system patch "$volume" --type=merge -p '{"spec":{"numberOfReplicas":1}}'
+done
+kubectl -n longhorn-system patch nodes.longhorn.io <名前> --type=merge \
+  -p '{"spec":{"allowScheduling":false,"evictionRequested":true}}'
+kubectl -n longhorn-system get replicas.longhorn.io -o wide
+```
+
+**3. クラスターからノードを外します。**
+
+```sh
+kubectl drain <名前> --ignore-daemonsets --delete-emptydir-data --timeout=300s
+kubectl delete node <名前>
+```
+
+**4. そのコンピューターで K3s を削除します。**
+
+```sh
+sudo /usr/local/bin/k3s-agent-uninstall.sh
+```
+
+[ノードを追加する](#ノードを追加する)の手順 4 で作ったフォルダーは、そのコンピューターに残ります。Longhorn や OpenEBS を使った場合は、`/var/lib/longhorn` や `/var/openebs` も残ります。必要なワールドがないことを確認してから削除してください。`ufw` を使っている場合は、追加したルールも削除します。
+
+## ストレージを削除する
+
+Longhorn や OpenEBS がインストールされていると削除スクリプトが動かないので、先に削除します。
+
+| 情報 | 利用者への質問 | 確認方法 |
+| --- | --- | --- |
+| ストレージのワールド | ローカルフォルダーに移しますか? それともバックアップして削除しますか? | [ワールドごとのストレージを表示するコマンド](#新しいサーバーを別のノードやストレージに作る) |
+| ほかの用途 | ほかのプログラムもこのストレージを使っていますか? | `kubectl get pvc -A` |
+
+**1.** [すべてのワールドを移します](#ワールドを移す)。`STORAGE_CLASS` には `local-path` を書きます。`kubectl get pvc -A` に、削除するストレージクラスが表示されなくなるまで続けます。
+
+**2.** Longhorn を削除します。2 つ目のコマンドは数分かかることがあります。
+
+```sh
+kubectl -n longhorn-system patch settings.longhorn.io deleting-confirmation-flag --type=merge -p '{"value":"true"}'
+kubectl -n kube-system delete helmchart longhorn
+kubectl delete namespace longhorn-system
+```
+
+OpenEBS は次のように削除します。
+
+```sh
+kubectl -n kube-system delete helmchart openebs
+kubectl delete namespace openebs
+```
+
+**3.** 何も残っていないことを確認します。データのフォルダー `/var/lib/longhorn` と `/var/openebs` は、ノードに残ることがあります。
+
+```sh
+kubectl get namespaces
+kubectl get storageclass
+```
+
+[すべて削除](install.md#削除)する前に、ワールドを `astroctl backup` でバックアップするか、`local-path` に移してください。削除スクリプトがバックアップするのはローカルフォルダーのワールドだけで、ワールドが別の場所にあると停止します。

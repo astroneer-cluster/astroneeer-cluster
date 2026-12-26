@@ -13,6 +13,7 @@ Ubuntu에서 명령 한 줄로 K3s, astroctl, Playit, ASTRONEER 서버를 설치
 | 직접 설치한 Ubuntu 24.04 | 지원 | 미지원 |
 | 직접 설치한 Ubuntu 26.04 | 미검증 | 미지원 |
 
+- 표는 설치 스크립트가 직접 준비하는 구성입니다. 직접 설치한 Ubuntu 컴퓨터를 노드로 더 추가하려면 [노드와 저장소](cluster.md)를 따르세요.
 - x86_64 CPU와 systemd가 필요합니다. arm64는 지원하지 않습니다.
 - `sudo`를 쓸 수 있는 일반 사용자로 실행하세요.
 - 80, 443, 6443, 10250번 TCP 포트가 비어 있어야 합니다.
@@ -128,7 +129,7 @@ WSL은 열린 창이 없으면 배포판을 끄고, 그러면 게임 서버도 �
 
 ### 질문 없이 설치하기
 
-값을 파일에 적어 두면 묻지 않습니다. 키와 암호가 들어 있으니 본인만 읽을 수 있게 하고 Git에 넣지 마세요. 서버별 설정은 `SERVER_1_`, `SERVER_2_`처럼 번호로 구분합니다.
+[코딩 어시스턴트](assistant.md)가 필요한 값을 묻고 설치 스크립트를 실행할 수 있습니다. 직접 하려면 값을 파일에 적어 두세요. 그러면 묻지 않습니다. 키와 암호가 들어 있으니 본인만 읽을 수 있게 하고 Git에 넣지 마세요. 서버별 설정은 `SERVER_1_`, `SERVER_2_`처럼 번호로 구분합니다.
 
 파일을 만들고 엽니다. 명령에 넣은 키와 암호는 셸 기록에 남으므로 편집기에서 입력하세요.
 
@@ -162,10 +163,12 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 
 | 옵션 | 동작 |
 | --- | --- |
-| `--config FILE` | 파일에서 값을 읽습니다. 없는 값은 물어봅니다. |
+| `--config FILE` | 파일에서 값을 읽습니다. 없는 값은 물어봅니다. 0.10.0보다 새 버전은 이 옵션이 없을 때 `~/.astroneer/.env`가 있으면 그 파일을 씁니다. |
 | `--yes` | 확인 질문을 건너뛰고 비어 있는 값에 기본값을 씁니다. 서버 암호의 기본값은 **암호 없음**입니다. |
 | `--no-start` | 배포까지만 하고 게임은 켜지 않습니다. |
 | `--help` | 전체 설정 키를 보여 줍니다. |
+
+0.10.0보다 새 버전에는 [노드와 저장소](cluster.md)를 정하는 `STORAGE_CLASS`와 `SERVER_1_NODE`, [터미널 없이 실행](assistant.md#설정-파일)할 때 쓰는 `SUDO_PASSWORD` 설정도 있습니다.
 
 `curl`과 파이프로 실행할 때는 `ASTROCTL_LANG=ko bash -s --` 뒤에 옵션을 적습니다.
 
@@ -175,7 +178,7 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 | --- | --- |
 | 스크립트 | 128대. 라우터가 더 많은 서버를 지원하지 않습니다. 넘으면 설치 전에 멈춥니다. |
 | Playit | 서버마다 UDP 포트 1개 |
-| PC의 메모리, CPU, 디스크 | 스크립트가 확인하지 않습니다. 노드가 2대여도 게임은 모두 노드 1에서 실행됩니다. |
+| PC의 메모리, CPU, 디스크 | 스크립트가 확인하지 않습니다. 노드가 2대여도 게임은 모두 노드 1에서 실행됩니다. 0.10.0보다 새 버전에서는 [새 서버를 다른 노드에 만들](cluster.md#새-서버를-다른-노드나-저장소에-만들기) 수 있습니다. |
 
 게임은 한 대씩 차례로 시작하므로 서버가 많으면 오래 걸립니다. 서버 100대는 배포 단계까지만 확인했고, 실제로 함께 실행해 보지는 않았습니다.
 
@@ -189,7 +192,7 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 | 4 | astroctl 0.10.0 설치 | `/usr/local/bin/astroctl` |
 | 5 | 배포 파일, 인증서, 토큰 생성 | `~/.astroneer/site`, `~/.astroneer/pki` |
 | 6 | 노드가 2대면 노드 2 연결 | 브리지 `astro-br0`, 네임스페이스 `astro-node2` |
-| 7 | 서비스와 Playit 에이전트 배포, 관리 API 로그인, 코딩 에이전트용 파일 준비 | 네임스페이스 `astro-router`, `astro-servers` |
+| 7 | 서비스와 Playit 에이전트 배포, 관리 API 로그인, 코딩 어시스턴트용 파일 준비 | 네임스페이스 `astro-router`, `astro-servers` |
 | 8 | 게임 설정 기록 후 게임 시작 | PVC `saved-<ID>-0` |
 | 9 | WSL에서 `yes`로 답했으면 Windows 자동 시작 등록 | 작업 `Astroneer WSL <배포판>` |
 | 10 | 공인 주소로 UDP 응답 확인 | |
@@ -207,7 +210,7 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 | `pki` | 인증서와 관리 토큰. 따로 백업하고 공유하지 마세요. |
 | `site` | 설치 스크립트의 배포 파일 |
 | `setup` | 다음 실행에 필요한 서버 ID와 포트를 담은 `servers.env`, 마지막 배포 기록인 `apply.log`. 0.10.0 이하 버전은 `site.json` 같은 작업 파일과 내려받은 파일도 이곳에 남깁니다. 그 뒤 버전은 실패한 실행의 작업 파일만 `failed-run`에 두고, 설치 스크립트를 다시 실행할 때까지 남깁니다. `servers.env`를 뺀 나머지는 지워도 됩니다. |
-| `.agents`, `.claude` | `astroctl init`이 만드는 [코딩 에이전트](operate.md#코딩-에이전트로-관리)용 선택 파일. `.agents/astroctl.sha256`은 직접 고친 파일을 구분하는 데 쓰이니 지우지 마세요. |
+| `.agents`, `.claude` | `astroctl init`이 만드는 [코딩 어시스턴트](operate.md#코딩-어시스턴트로-관리)용 선택 파일. `.agents/astroctl.sha256`은 직접 고친 파일을 구분하는 데 쓰이니 지우지 마세요. |
 
 서버를 실행하는 동안에는 `storage`의 파일을 옮기거나 고치지 마세요. 0.6.0 이하의 스크립트로 만든 월드는 `/var/lib/rancher/k3s/storage`에 있을 수 있습니다.
 
