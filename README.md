@@ -100,7 +100,7 @@ Claude Code and Antigravity call a skill with `/astroneer-manage`, Codex with `$
 | "Use my second computer as a node and keep the worlds on both." | It asks for the address and the number of copies, joins the computer and installs Longhorn. |
 | "Remove everything but keep the worlds." | It backs up the worlds, shows what it will delete and waits for your approval. |
 
-The settings file and the skills `astroneer-setup` and `astroneer-cluster` need a version after 0.10.0. The files for Antigravity follow its documentation and are not tested yet.
+The settings file and the skills `astroneer-setup` and `astroneer-cluster` need astroctl 0.11.0 or later. The files for Antigravity follow its documentation and are not tested yet.
 
 ## Install only the CLI
 

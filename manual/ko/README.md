@@ -2,7 +2,7 @@
 
 [English](../en/README.md) · 한국어 · [日本語](../ja/README.md)
 
-ASTRONEER 전용 서버를 설치하고 운영하는 사람을 위한 문서입니다. astroctl 0.10.0 기준입니다.
+ASTRONEER 전용 서버를 설치하고 운영하는 사람을 위한 문서입니다. astroctl 0.11.0 기준입니다.
 
 | 하려는 일 | 문서 |
 | --- | --- |

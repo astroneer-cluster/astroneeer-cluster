@@ -6,7 +6,7 @@ Claude Code, Codex and Antigravity can install the servers, manage them and remo
 
 [Start](#start) · [Example requests](#example-requests) · [The settings file](#the-settings-file) · [Rules for the assistant](#rules-for-the-assistant) · [Information for each task](#information-for-each-task)
 
-> The settings file `~/.astroneer/.env` and the skills `astroneer-setup` and `astroneer-cluster` need a version after 0.10.0. With 0.10.0 the assistant can explain the steps, and you run the installer in your own terminal. The files for Antigravity follow its documentation and are not tested yet.
+> The settings file `~/.astroneer/.env` and the skills `astroneer-setup` and `astroneer-cluster` need astroctl 0.11.0 or later. Check with `astroctl --version`. The files for Antigravity follow its documentation and are not tested yet.
 
 ## Start
 

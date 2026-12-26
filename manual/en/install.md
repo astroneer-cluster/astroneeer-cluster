@@ -18,10 +18,10 @@ One command on Ubuntu installs K3s, astroctl, Playit and your ASTRONEER servers.
 - Run the installer as a regular user who can use `sudo`.
 - TCP ports 80, 443, 6443 and 10250 must be free.
 
-As of 2026-12-26 with astroctl 0.10.0, some things are not tested yet.
+As of 2026-12-26, installation, a second node, storage and removal were tested in virtual machines with Ubuntu 24.04. Some things are not tested yet.
 
-- For Ubuntu 24.04 without WSL, only installation and removal are tested, automatically and in a virtual machine. A real computer and joining the game are not tested. For later versions see also [what was tested with two nodes](cluster.md#what-is-possible).
-- Two nodes were tested with service images v0.1.0. The step in which the installer connects node 2 is not tested.
+- On Ubuntu 24.04 without WSL, installation and removal were tested in virtual machines. The second node was joined by hand as described in [Nodes and storage](cluster.md). Real computers and joining a game are not tested.
+- In WSL, two nodes were tested with service images v0.1.0. The step in which the installer connects node 2 is not tested. With two computers, a real game on the second node and node failure are not tested.
 - The new game image was tested by one player for about 3 minutes, on one node in WSL 2. Several players at once and long sessions are not tested.
 
 ### Warnings before the installation
@@ -163,14 +163,14 @@ For two nodes, add `PLAYIT_KEY_2=<second key>` and `NODE2_DISTRO=Astroneer-2`. I
 
 | Option | Effect |
 | --- | --- |
-| `--config FILE` | Read the answers from a file. The installer asks for missing ones. Without this option, versions after 0.10.0 use `~/.astroneer/.env` if it exists. |
+| `--config FILE` | Read the answers from a file. The installer asks for missing ones. Without this option, astroctl 0.11.0 or later uses `~/.astroneer/.env` if it exists. |
 | `--yes` | Skip the confirmation and use defaults for missing answers. The default for the server password is **no password**. |
 | `--no-start` | Set everything up but do not start the games. |
 | `--help` | Show all settings. |
 
 With `curl` and a pipe, write the options after `bash -s --`.
 
-Versions after 0.10.0 have two more settings for [nodes and storage](cluster.md), `STORAGE_CLASS` and `SERVER_1_NODE`, and `SUDO_PASSWORD` for [runs without a terminal](assistant.md#the-settings-file).
+astroctl 0.11.0 or later has two more settings for [nodes and storage](cluster.md), `STORAGE_CLASS` and `SERVER_1_NODE`, and `SUDO_PASSWORD` for [runs without a terminal](assistant.md#the-settings-file).
 
 ### How many servers are possible
 
@@ -178,7 +178,7 @@ Versions after 0.10.0 have two more settings for [nodes and storage](cluster.md)
 | --- | --- |
 | Installer | 128 servers. The router does not support more. The installer stops before it changes anything. |
 | Playit | One UDP port for each server |
-| Memory, CPU and disk of the PC | The installer does not check them. All games run on node 1, also with two nodes. Versions after 0.10.0 can [put a new server on another node](cluster.md#put-a-new-server-on-another-node-or-storage). |
+| Memory, CPU and disk of the PC | The installer does not check them. By default all games run on node 1, also with two nodes. Version 0.11.0 and later can [put a new server on another node](cluster.md#put-a-new-server-on-another-node-or-storage). |
 
 The games start one after the other, so many servers take a long time. A setup with 100 servers was tested up to the deployment. 100 running games were not tested.
 
@@ -189,7 +189,7 @@ The games start one after the other, so many servers take a long time. A setup w
 | 1 | Check the computer, install the needed Ubuntu packages and Node.js 24 | |
 | 2 | Look up the Playit tunnels, show a summary and ask for confirmation | |
 | 3 | Install K3s v1.35.5 | `~/.kube/config`, `~/.astroneer/storage` |
-| 4 | Install astroctl 0.10.0 | `/usr/local/bin/astroctl` |
+| 4 | Install astroctl 0.11.0 | `/usr/local/bin/astroctl` |
 | 5 | Create deployment files, certificates and tokens | `~/.astroneer/site`, `~/.astroneer/pki` |
 | 6 | Connect node 2 if you use two nodes | Bridge `astro-br0`, namespace `astro-node2` |
 | 7 | Deploy the services and the Playit agent, sign in to the management API, prepare the files for coding assistants | Namespaces `astro-router` and `astro-servers` |
@@ -209,7 +209,7 @@ All files for installation and operation are in `~/.astroneer`.
 | `backup` | Backups of the worlds |
 | `pki` | Certificates and management tokens. Back them up separately and do not share them. |
 | `site` | Deployment files of the installer |
-| `setup` | `servers.env` with the IDs and ports of your servers, which the next run needs, and `apply.log` of the last deployment. Versions up to 0.10.0 also leave working files such as `site.json` and downloads here. Later versions keep only those of a failed run, in `failed-run`, until you run the installer again. You can delete everything except `servers.env`. |
+| `setup` | `servers.env` with the IDs and ports of your servers, which the next run needs, and `apply.log` of the last deployment. Versions up to 0.10.0 also leave working files such as `site.json` and downloads here. Version 0.11.0 and later keep only the working files of a failed run, in `failed-run`, until the installer runs again. You can delete everything except `servers.env`. |
 | `.agents`, `.claude` | Optional files for [coding assistants](operate.md#manage-servers-with-a-coding-assistant), written by `astroctl init`. Keep `.agents/astroctl.sha256`. It shows which of these files you changed. |
 
 Do not move or change files in `storage` while a server runs. Worlds from installers up to 0.6.0 can be in `/var/lib/rancher/k3s/storage`.
@@ -218,7 +218,7 @@ Do not move or change files in `storage` while a server runs. Worlds from instal
 
 Run the same command again to add a server or to update to a new version. Existing worlds, management tokens and ports do not change. Players can lose the connection for a moment when the relay or the Playit agent restarts, so do this while nobody is online.
 
-The certificates of the management API are valid for 397 days. Versions after 0.10.0 renew them when you run the installer in the last 120 days or after they have ended. Games keep running meanwhile. At the end of each run they show the day until which everything is valid. This includes the access to K3s, which K3s issues for 365 days. Version 0.10.0 and earlier do not renew them.
+The certificates of the management API are valid for 397 days. Version 0.11.0 and later renew them when you run the installer in the last 120 days or after they have ended. Games keep running meanwhile. At the end of each run they show the day until which everything is valid. This includes the access to K3s, which K3s issues for 365 days. Version 0.10.0 and earlier do not renew them.
 
 To update the servers too, follow these steps.
 
@@ -237,7 +237,7 @@ A running server keeps its current settings. The installer does not change the g
 
 Earlier installers created `~/astro-setup`, `~/astro-pki`, `~/astro-site` and `~/astro-backup`. Another run moves them to `~/.astroneer`, so do not move or delete them yourself. Do not use an older copy of the script after that.
 
-To use a specific version, replace `latest/download` in the address with, for example, `download/astroctl-v0.10.0`.
+To use a specific version, replace `latest/download` in the address with, for example, `download/astroctl-v0.11.0`.
 
 ## 4. Join the game
 

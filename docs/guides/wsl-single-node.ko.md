@@ -23,7 +23,7 @@ Steam 클라이언트
 | Node.js, astroctl | 24.24.0, 0.2.0 |
 | 서비스 이미지 | astro-api, astro-router, astro-checker v0.1.0 |
 
-표는 2026-12-24에 검증한 버전입니다. 아래 명령은 지금 설치 스크립트와 같은 astroctl 0.10.0과 서비스 이미지 v0.2.0을 설치합니다. 이 조합으로 문서 전체를 다시 따라 해 보지는 않았습니다.
+표는 2026-12-24에 검증한 버전입니다. 아래 명령은 지금 설치 스크립트와 같은 astroctl 0.11.0과 서비스 이미지 v0.2.0을 설치합니다. 이 조합으로 문서 전체를 다시 따라 해 보지는 않았습니다.
 
 | 확인 항목 | 상태 |
 | --- | --- |
@@ -117,7 +117,7 @@ f=$(awk '/linux-x64\.tar\.xz$/{print $2}' SHASUMS256.txt)
 curl -fsS "$base/$f" -o "$f"
 grep " $f\$" SHASUMS256.txt | sha256sum -c -
 sudo tar -xJf "$f" -C /usr/local --strip-components=1 --no-same-owner
-sudo npm install -g @mirolab/astroctl@0.10.0
+sudo npm install -g @mirolab/astroctl@0.11.0
 echo "export ASTROCTL_LANG=ko" >> ~/.bashrc   # 한국어로 표시
 export ASTROCTL_LANG=ko
 astroctl --version

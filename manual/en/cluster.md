@@ -6,7 +6,7 @@ Read this page when you want to run servers on more than one computer or keep th
 
 [What is possible](#what-is-possible) · [Choose a storage](#choose-a-storage) · [Add a node](#add-a-node) · [Install Longhorn](#install-longhorn) · [Install OpenEBS](#install-openebs) · [Put a new server on another node or storage](#put-a-new-server-on-another-node-or-storage) · [Move a world](#move-a-world) · [Remove a node](#remove-a-node) · [Remove a storage](#remove-a-storage)
 
-> The settings `STORAGE_CLASS` and `SERVER_1_NODE` and the option `--with-settings` need a version after 0.10.0.
+> `STORAGE_CLASS`, `SERVER_1_NODE` and `--with-settings` need astroctl 0.11.0 or later.
 
 The commands use the context of an installation on Ubuntu without WSL:
 

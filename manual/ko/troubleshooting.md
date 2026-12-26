@@ -67,6 +67,6 @@ kubectl --context $ctx -n astro-servers logs factory-0 -c game --tail=50
 | `HTTP 404` | 서버 ID나 작업 ID가 틀렸습니다. |
 | `HTTP 409` | 다른 작업이 진행 중이거나 서버가 아직 준비되지 않았습니다. 잠시 뒤 다시 시도합니다. |
 | `HTTP 503` | 서버가 중지되어 있거나 시작 중입니다. 중지된 서버의 `status`는 항상 이 오류를 반환합니다. |
-| 인증서 또는 HTTPS 연결 오류 | 주소, `--ca` 파일, 컴퓨터의 시각을 확인합니다. 인증서 만료일은 `openssl x509 -enddate -noout -in ~/.astroneer/pki/ingress.crt`로 확인합니다. 만료됐다면 설치 명령을 다시 실행하세요. 0.10.0보다 새 버전이 인증서를 갱신합니다. 다른 컴퓨터에서 `ingress-ca.crt` 사본을 쓰고 있다면 그 뒤에 다시 복사하세요. |
+| 인증서 또는 HTTPS 연결 오류 | 주소, `--ca` 파일, 컴퓨터의 시각을 확인합니다. 인증서 만료일은 `openssl x509 -enddate -noout -in ~/.astroneer/pki/ingress.crt`로 확인합니다. 만료됐다면 설치 명령을 다시 실행하세요. astroctl 0.11.0 이상이 인증서를 갱신합니다. 다른 컴퓨터에서 `ingress-ca.crt` 사본을 쓰고 있다면 그 뒤에 다시 복사하세요. |
 
 해결되지 않으면 [이슈](https://github.com/astroneer-cluster/astroneeer-cluster/issues)에 astroctl 버전, 실행한 명령, 오류 메시지를 적어 주세요. 키, 암호, 토큰은 지우고 올리세요.
