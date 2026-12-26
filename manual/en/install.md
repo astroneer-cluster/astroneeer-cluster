@@ -213,7 +213,9 @@ Do not move or change files in `storage` while a server runs. Worlds from instal
 
 ### Run it again and update
 
-Run the same command again to add a server or to update to a new version. Existing worlds, certificates and ports do not change. The certificates are valid for 397 days, and the installer does not renew them. Players can lose the connection for a moment when the relay or the Playit agent restarts, so do this while nobody is online.
+Run the same command again to add a server or to update to a new version. Existing worlds, management tokens and ports do not change. Players can lose the connection for a moment when the relay or the Playit agent restarts, so do this while nobody is online.
+
+The certificates of the management API are valid for 397 days. Versions after 0.10.0 renew them when you run the installer in the last 120 days or after they have ended. Games keep running meanwhile. At the end of each run they show the day until which everything is valid. This includes the access to K3s, which K3s issues for 365 days. Version 0.10.0 and earlier do not renew them.
 
 To update the servers too, follow these steps.
 

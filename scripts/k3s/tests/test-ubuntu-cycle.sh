@@ -98,8 +98,90 @@ install "$again"
 only_answers 'apply.log notes servers.env'
 state | diff "$tmp/state" - || fail 'another run changes the worlds, certificates, IDs or ports'
 
-echo '== A running game that saves when it stops'
+echo '== Renew certificates that have ended while a game runs'
 image=$(sed -n 's/^NODE_IMAGE=//p' scripts/k3s/ubuntu-setup.sh)
+# A small program takes the place of the game, because nothing downloads it here. The checker beside it is the real one.
+# It answers every datagram with the address that it sees, so a player who gets a new connection is noticed.
+program='const s = require("dgram").createSocket("udp4"); s.on("message", (m, r) => s.send(`${process.pid} ${r.address}:${r.port}`, r.port, r.address)); s.bind(35769); process.on("SIGTERM", () => process.exit())'
+k -n astro-servers patch statefulset base --type=strategic -p "$(jq -n --arg image "$image" --arg program "$program" \
+  '{spec: {replicas: 1, template: {spec: {containers: [{name: "game", image: $image, command: ["node", "-e", $program], args: [], lifecycle: null}]}}}}')"
+k -n astro-servers rollout status statefulset/base --timeout=180s
+containers() { k -n astro-servers get pod base-0 -o jsonpath="{.metadata.uid} {.status.containerStatuses[?(@.name==\"$1\")].containerID} {.status.containerStatuses[?(@.name==\"$1\")].restartCount}"; }
+game=$(containers game) checker=$(containers checker)
+restarted_at() { k -n astro-router get deployment "$1" -o jsonpath='{.spec.template.metadata.annotations.kubectl\.kubernetes\.io/restartedAt}'; }
+# The checker wants a certificate from its caller, so s_client reports an error after it got the one of the checker.
+serves() {  # address file dns-name
+  local got; got=$({ openssl s_client -connect "$1" -servername "$3" </dev/null 2>/dev/null || true; } | openssl x509 -noout -fingerprint -sha256)
+  echo "$1 serves $got"
+  [ "$got" = "$(openssl x509 -noout -fingerprint -sha256 -in "$HOME/.astroneer/pki/$2.crt")" ]
+}
+checker_address=$(k -n astro-servers get service base-checker -o jsonpath='{.spec.clusterIP}:8443')
+kubectl_works() { kubectl --kubeconfig "$HOME/.kube/config" --context "$(kubectl config --kubeconfig "$HOME/.kube/config" current-context)" get nodes; }
+# Everything ends now, in the files, in the cluster and in the kubeconfig. The functions of the installer keep the keys, as time would.
+(
+  # shellcheck source=scripts/k3s/ubuntu-setup.sh
+  source scripts/k3s/ubuntu-setup.sh
+  export KUBECONFIG=$HOME/.kube/config
+  # shellcheck disable=SC2034
+  API_HOST=astro.cycle.test SERVERS=(base moon) PLAYIT_KEY_2='' LEAF_DAYS=0 CA_DAYS=1 RUNNING='base '
+  openssl() { [ "$1" = verify ] || command openssl "$@"; }
+  cd "$PKI"
+  for name in "${AUTHORITIES[@]}"; do authority "$name"; done
+  while read -r name ca usage dns; do leaf "$name" "$ca" "$usage" "$dns"; done < <(leaves "$API_HOST" "${SERVERS[@]}")
+  ended() {  # key subject file extensions...
+    local key=$1 subject=$2 file=$3; shift 3
+    openssl req -new -key "$key" -subj "$subject" | openssl x509 -req -signkey "$key" -days 0 -out "$file" -extfile <(printf '%s\n' "$@") 2>/dev/null
+  }
+  for name in "${AUTHORITIES[@]}"; do ended "$name.key" "/CN=astro-$name" "$name.crt" basicConstraints=critical,CA:TRUE,pathlen:0 keyUsage=critical,keyCertSign,cRLSign; done
+  sleep 1
+  create_secrets; restart_services; restart_checkers
+  k -n astro-router rollout status deployment/astro-api --timeout=120s
+  k -n astro-router rollout status deployment/astro-router-control --timeout=120s
+  user=$(context_user)
+  ended ingress.key /O=system:masters/CN=system:admin "$tmp/admin.crt" basicConstraints=CA:FALSE
+  kubectl config set-credentials "$user" --embed-certs=true --client-certificate="$tmp/admin.crt" --client-key=ingress.key
+)
+serves "$checker_address" base-checker base-checker.astro-servers.svc || fail 'the checker does not serve the certificate that has ended'
+serves 127.0.0.1:443 ingress astro.cycle.test || fail 'the API is not served with the certificate that has ended'
+if astroctl list; then fail 'astroctl accepts a certificate that has ended'; fi
+if kubectl_works; then fail 'the copy of the kubeconfig still works'; fi
+[ "$(containers game)" = "$game" ] && [ "$(containers checker)" != "$checker" ] || fail 'the preparation of the test is wrong'
+tokens=$(cat "$HOME"/.astroneer/pki/*.{key,token} | sha256sum)
+checker=$(containers checker) control=$(restarted_at astro-router-control) api=$(restarted_at astro-api)
+# Like a player, this sends through the relay from one port during the whole run.
+node -e 'const s = require("dgram").createSocket("udp4"); s.on("message", (m) => console.log(Date.now() + " " + m)); setInterval(() => s.send("x", 35769, "10.43.0.77"), 200)' > "$tmp/flow" &
+player=$!
+until [ -s "$tmp/flow" ]; do sleep 0.5; [ $((waited = ${waited:-0} + 1)) -lt 60 ] || fail 'the relay does not reach the game'; done
+# K3s restarts too, as it does when its own certificates end soon.
+k3s_start() { systemctl show k3s -p ActiveEnterTimestampMonotonic; }
+k3s=$(k3s_start)
+install "$again; k3s_ends() { true; }" | tee "$tmp/log"
+[ "$(k3s_start)" != "$k3s" ] || fail 'K3s was not restarted'
+sleep 2; kill "$player"
+awk '{ if (last && $1 - last > gap) gap = $1 - last; last = $1; seen[$2 " " $3] } END { for (who in seen) n++; printf "%d replies, longest gap %d ms, %d connection\n", NR, gap, n; exit !(n == 1 && gap < 5000) }' "$tmp/flow" ||
+  fail 'the renewal interrupts the connection of a player'
+grep -q 'Renewing certificates' "$tmp/log" || fail 'the renewal is not reported'
+grep -q "valid until $(date -u -d '365 days' +%Y)" "$tmp/log" || fail 'the end of the certificates is not named'
+serves "$checker_address" base-checker base-checker.astro-servers.svc || fail 'the checker serves the old certificate'
+serves 127.0.0.1:443 ingress astro.cycle.test || fail 'the API is served with the old certificate'
+for name in ingress base-checker checker-server-ca; do openssl x509 -noout -checkend $((390 * 86400)) -in "$HOME/.astroneer/pki/$name.crt" || fail "$name was not renewed"; done
+[ "$(containers game)" = "$game" ] || fail 'the renewal restarted the game'
+[ "$(containers checker)" != "$checker" ] || fail 'the checker was not restarted'
+[ "$(restarted_at astro-router-control)" != "$control" ] && [ "$(restarted_at astro-api)" != "$api" ] || fail 'the services were not restarted'
+[ "$(cat "$HOME"/.astroneer/pki/*.{key,token} | sha256sum)" = "$tokens" ] || fail 'the renewal changed keys or tokens'
+kubectl_works || fail 'the copy of the kubeconfig was not renewed'
+astroctl list
+astroctl status base
+checker=$(containers checker)
+state > "$tmp/state"
+install "$again" > "$tmp/log"
+state | diff "$tmp/state" - || fail 'a run with new certificates changes something'
+[ "$(containers game) $(containers checker)" = "$game $checker" ] || fail 'a run without a renewal restarts the server'
+# The API reaches the controller with the new certificates.
+astroctl stop base --wait --timeout 240
+[ "$(k -n astro-servers get statefulset base -o jsonpath='{.spec.replicas}')" = 0 ] || fail 'the controller did not stop the server'
+
+echo '== A running game that saves when it stops'
 k apply -f - <<YAML
 apiVersion: apps/v1
 kind: StatefulSet
