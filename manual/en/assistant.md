@@ -140,7 +140,8 @@ Every run of the installer needs these values in the settings file, also when yo
 | Setting | When | How to check it |
 | --- | --- | --- |
 | `PLAYIT_KEY_1` | Always | The command above shows 1. |
-| `SUDO_PASSWORD` | When `sudo -n true` does not work. The uninstaller needs it too. | `grep -c '^SUDO_PASSWORD=[^<]' ~/.astroneer/.env` shows 1. |
+| `SUDO_PASSWORD` | When `sudo -n true` does not work. The uninstaller needs it too. | `grep -c -e '^SUDO_PASSWORD=[^<]' -e '^SUDO_PASSWORD=<.*[^>]$' ~/.astroneer/.env` shows 1. |
+ ~/.astroneer/.env` shows 1. |
 | `NODE2_DISTRO`, `PLAYIT_KEY_2` | With node 2 in WSL | `kubectl -n astro-router get deployment playit-agent-2` finds it. |
 | `API_HOST` | When the installation uses another name than `astro.example.test` | `kubectl -n astro-router get ingress astro-api -o jsonpath='{.spec.rules[0].host}'` |
 

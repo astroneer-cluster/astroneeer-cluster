@@ -140,7 +140,8 @@ chmod 700 ~/.astroneer/.agents/askpass
 | 설정 | 필요한 경우 | 확인 방법 |
 | --- | --- | --- |
 | `PLAYIT_KEY_1` | 항상 | 위의 명령에서 1이 나옵니다. |
-| `SUDO_PASSWORD` | `sudo -n true`가 실패할 때. 삭제 스크립트에도 필요합니다. | `grep -c '^SUDO_PASSWORD=[^<]' ~/.astroneer/.env`에서 1이 나옵니다. |
+| `SUDO_PASSWORD` | `sudo -n true`가 실패할 때. 삭제 스크립트에도 필요합니다. | `grep -c -e '^SUDO_PASSWORD=[^<]' -e '^SUDO_PASSWORD=<.*[^>]$' ~/.astroneer/.env`에서 1이 나옵니다. |
+ ~/.astroneer/.env`에서 1이 나옵니다. |
 | `NODE2_DISTRO`, `PLAYIT_KEY_2` | WSL에 노드 2가 있을 때 | `kubectl -n astro-router get deployment playit-agent-2`에 나옵니다. |
 | `API_HOST` | `astro.example.test`가 아닌 이름으로 설치했을 때 | `kubectl -n astro-router get ingress astro-api -o jsonpath='{.spec.rules[0].host}'` |
 

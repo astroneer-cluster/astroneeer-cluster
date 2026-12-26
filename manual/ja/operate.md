@@ -177,7 +177,7 @@ claude        # または codex、agy
 サーバーの確認と管理には、通常 `sudo` は必要ありません。サーバーの追加や K3s の再起動のように `sudo` が必要な作業も任せる場合だけ、パスワードを `~/.astroneer/.env` に保存してください。次のコマンドは、パスワードを画面にもシェルの履歴にも残しません。
 
 ```sh
-bash -c 'umask 077; IFS= read -rsp "sudo password: " p; echo; touch ~/.astroneer/.env; sed -i "/^SUDO_PASSWORD=/d" ~/.astroneer/.env; printf "\nSUDO_PASSWORD=%s\n" "$p" >> ~/.astroneer/.env; chmod 600 ~/.astroneer/.env'
+bash -c 'umask 077; f=~/.astroneer/.env; IFS= read -rsp "sudo password: " p; echo; [ -n "$p" ] || exit 1; touch "$f"; chmod 600 "$f"; sed -i --follow-symlinks "/^SUDO_PASSWORD=/d" "$f"; printf "\nSUDO_PASSWORD=%s\n" "$p" >> "$f"'
 ```
 
 > パスワードはそのまま保存され、アシスタントが管理者権限でコマンドを実行できるようになります。不要になったら `sed -i '/^SUDO_PASSWORD=/d' ~/.astroneer/.env` で削除してください。

@@ -89,8 +89,7 @@ it('works around a folder or file of the user with the same name', () => {
 it('uses only commands and options that astroctl has', () => {
   agentFiles(home)
   const text = all.map((file) => (file.startsWith('.claude') ? '' : read(file))).join('\n')
-  // A sentence such as "with astroctl and kubectl" names no command.
-  expect(expectKnownCalls(text, ['and', 'monitors', 'has', 'It'])).toBeGreaterThan(30)
+  expect(expectKnownCalls(text)).toBeGreaterThan(30)
 }, 60_000)
 it('gives sudo the password only from a private file', () => {
   if (process.platform === 'win32') return
