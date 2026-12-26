@@ -189,7 +189,7 @@ astroctl 0.11.0 이상에는 [노드와 저장소](cluster.md)를 정하는 `STO
 | 1 | 환경 점검, 필요한 Ubuntu 패키지와 Node.js 24 설치 | |
 | 2 | Playit 터널 조회, 요약 표시와 확인 | |
 | 3 | K3s v1.35.5 설치 | `~/.kube/config`, `~/.astroneer/storage` |
-| 4 | astroctl 0.11.0 설치 | `/usr/local/bin/astroctl` |
+| 4 | astroctl 0.11.0 설치 | `/usr/local/bin/astroctl`, `/etc/hosts`의 관리 API 호스트 이름. WSL에서는 `/etc/wsl.conf`의 `generateHosts=false`도 추가 |
 | 5 | 배포 파일, 인증서, 토큰 생성 | `~/.astroneer/site`, `~/.astroneer/pki` |
 | 6 | 노드가 2대면 노드 2 연결 | 브리지 `astro-br0`, 네임스페이스 `astro-node2` |
 | 7 | 서비스와 Playit 에이전트 배포, 관리 API 로그인, 코딩 어시스턴트용 파일 준비 | 네임스페이스 `astro-router`, `astro-servers` |

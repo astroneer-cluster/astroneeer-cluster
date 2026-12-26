@@ -28,7 +28,7 @@ export KUBECONFIG=~/.kube/config ctx=astroneer
 | 저장소 | `STORAGE_CLASS` | 월드가 있는 곳 | 이럴 때 고르세요 |
 | --- | --- | --- | --- |
 | 로컬 폴더 | `local-path` | 노드 한 대의 `~/.astroneer/storage`. 게임도 그 노드에서만 실행됩니다. | 컴퓨터가 한 대이거나 단순한 구성을 원할 때. 기본값입니다. |
-| Longhorn | `longhorn` | 여러 노드에 복사본을 둡니다. 게임은 어느 노드에서나 실행할 수 있습니다. | 노드가 2대 이상이고 서버를 노드 사이에서 옮기고 싶을 때. 메모리, CPU, 네트워크를 더 씁니다. |
+| Longhorn | `longhorn` | 여러 노드에 복사본을 둡니다. 게임은 어느 노드에서나 실행할 수 있습니다. | 노드가 2대 이상이고 서버를 노드 사이에서 옮기고 싶을 때. 메모리, CPU, 네트워크를 더 씁니다. 컴퓨터가 한 대면 나은 점이 없고, 시험하지도 않았습니다. |
 | OpenEBS Local PV Hostpath | `openebs-hostpath` | 노드 한 대의 `/var/openebs/local`. 게임도 그 노드에서만 실행됩니다. | 이미 OpenEBS를 쓰고 있을 때. 게임에는 로컬 폴더보다 나은 점이 없습니다. |
 | 다른 저장소 | `kubectl get storageclass`에 나오는 이름 | 저장소에 따라 다름 | 이미 쓰고 있을 때. 파일 시스템이 있는 `ReadWriteOnce` 볼륨을 지원해야 합니다. 확인하지 않았습니다. |
 
@@ -210,7 +210,8 @@ kubectl get pv -o custom-columns='WORLD:.spec.claimRef.name,STORAGE:.spec.storag
 | 서버 | 어느 서버를 옮길까요? | `astroctl list` |
 | 옮길 곳 | 어느 저장소나 노드로 옮길까요? | `kubectl get storageclass`, `kubectl get nodes` |
 | 서버 번호 | 묻지 않습니다. | `cat ~/.astroneer/setup/servers.env` |
-| 설정 파일 | 빠진 값만 묻습니다. 원래 월드를 삭제한 뒤 3단계에서 설치 스크립트를 실행하므로 1단계 전에 확인합니다. | [실행할 때마다 필요한 설정](assistant.md#작업별로-필요한-정보) |
+| 설정 파일 | 빠진 값만 묻습니다. 키와 암호는 사용자가 채팅이 아니라 파일에 입력합니다. 원래 월드를 삭제한 뒤 3단계에서 설치 스크립트를 실행하므로 1단계 전에 확인합니다. | [실행할 때마다 필요한 설정](assistant.md#작업별로-필요한-정보) |
+| 게임 이미지, CPU, 메모리 | 묻지 않습니다. 새 서버는 기본값으로 만들어지므로 2단계 전에 적어 둡니다. | `kubectl -n astro-servers get statefulset <ID> -o jsonpath='{.spec.template.spec.containers[?(@.name=="game")].image}{" "}{.spec.template.spec.containers[?(@.name=="game")].resources}{"\n"}'` |
 | 시간 | 서버를 최대 30분 동안 꺼도 되나요? | `astroctl players <ID>` |
 | 승인 | 백업한 뒤 원래 월드를 삭제합니다. 괜찮나요? | 필수 |
 
@@ -233,7 +234,7 @@ kubectl -n astro-servers delete statefulset factory
 kubectl -n astro-servers delete pvc saved-factory-0
 ```
 
-**3. 새 위치에 만듭니다.** `~/.astroneer/.env`에 `STORAGE_CLASS`를 적습니다. 노드를 바꾸려면 `SERVER_1_NODE`를 적습니다. 그다음 설치된 버전의 설치 스크립트를 게임을 켜지 않고 실행합니다. `factory`의 빈 월드를 만들고 다른 서버는 그대로 둡니다.
+**3. 새 위치에 만듭니다.** `~/.astroneer/.env`에 `STORAGE_CLASS`를 적습니다. 노드를 바꾸려면 `SERVER_1_NODE`를 적습니다. 그다음 설치된 버전의 설치 스크립트를 게임을 켜지 않고 실행합니다. `factory`의 빈 월드를 만들고 다른 서버는 그대로 둡니다. [게임 이미지](operate.md#게임-이미지-교체)나 [CPU와 메모리 요청량](operate.md#게임의-자원-요청량)을 바꿔 쓰고 있었다면 4단계 전에 다시 설정하세요.
 
 ```sh
 curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/download/astroctl-v$(astroctl --version)/ubuntu-setup.sh

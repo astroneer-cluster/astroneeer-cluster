@@ -176,7 +176,7 @@ Read the command that the assistant wants to run before you approve it. After an
 Managing servers normally needs no `sudo`. Save the password in `~/.astroneer/.env` only if the assistant should also do work that needs `sudo`, such as adding a server or restarting K3s. This command does not show the password or keep it in the shell history.
 
 ```sh
-bash -c 'umask 077; IFS= read -rsp "sudo password: " p; echo; printf "\nSUDO_PASSWORD=%s\n" "$p" >> ~/.astroneer/.env; chmod 600 ~/.astroneer/.env'
+bash -c 'umask 077; f=~/.astroneer/.env; IFS= read -rsp "sudo password: " p; echo; [ -n "$p" ] || exit 1; touch "$f"; chmod 600 "$f"; sed -i --follow-symlinks "/^SUDO_PASSWORD=/d" "$f"; printf "\nSUDO_PASSWORD=%s\n" "$p" >> "$f"'
 ```
 
 > The password is stored as plain text and lets the assistant run commands as administrator. When you no longer need it, delete it with `sed -i '/^SUDO_PASSWORD=/d' ~/.astroneer/.env`.

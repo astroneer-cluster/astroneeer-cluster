@@ -95,7 +95,7 @@ This part and the next are written for the assistant.
 2. **Find out what you can.** Run the commands of the task that only read, and do not ask the user for something a command shows. The context for `--context` is `astroneer`, or `astro-wsl` in WSL. If each of your commands starts in a new shell, set `KUBECONFIG=~/.kube/config` and other variables again each time.
 3. **Ask for the rest once.** Put every open question of the table into one message, in the language of the user, each with its default. Skip what the user has already said. Start only when all required answers are there.
 4. **Keep secrets out of the chat.** Never ask for a key, password or token. Write a `<…>` mark into the settings file and ask the user to replace it. After that never open, print or copy the file.
-5. **Show the plan.** Say what will change, which servers stop, who gets disconnected and what is deleted. Then wait for the approval. A request that names the action and the server is the approval for that action only.
+5. **Show the plan.** Say what will change, which servers stop, who gets disconnected and what is deleted. Then wait for the approval. A request that names the action and the server is the approval for that action only. Deleting a world always needs an approval of its own.
 6. **Run it to the end.** The installer and the start of a game can take 30 minutes, so set a long time limit or run them in the background. After an error read the message, fix the cause and run the same command again. Look into [Troubleshooting](troubleshooting.md). Never delete worlds, claims, Pods or namespaces to get past an error.
 7. **Check and report.** Say what you checked, what you did not check, and what only the user can check, such as joining from Steam.
 
@@ -140,7 +140,8 @@ Every run of the installer needs these values in the settings file, also when yo
 | Setting | When | How to check it |
 | --- | --- | --- |
 | `PLAYIT_KEY_1` | Always | The command above shows 1. |
-| `SUDO_PASSWORD` | When `sudo -n true` does not work. The uninstaller needs it too. | `grep -c '^SUDO_PASSWORD=.' ~/.astroneer/.env` shows 1. |
+| `SUDO_PASSWORD` | When `sudo -n true` does not work. The uninstaller needs it too. | `grep -c -e '^SUDO_PASSWORD=[^<]' -e '^SUDO_PASSWORD=<.*[^>]$' ~/.astroneer/.env` shows 1. |
+ ~/.astroneer/.env` shows 1. |
 | `NODE2_DISTRO`, `PLAYIT_KEY_2` | With node 2 in WSL | `kubectl -n astro-router get deployment playit-agent-2` finds it. |
 | `API_HOST` | When the installation uses another name than `astro.example.test` | `kubectl -n astro-router get ingress astro-api -o jsonpath='{.spec.rules[0].host}'` |
 
@@ -169,18 +170,18 @@ Stop and explain it when the environment is not in the [list of supported enviro
 | `SERVER_1_PASSWORD` | Should joining need a password? | Secret. ASCII characters, or empty for none | None |
 | `SERVER_1_OWNER` | What is the Steam display name of the owner? | ASCII characters | None |
 | `SERVER_1_MAX_PLAYERS` | How many players at most? | 1 to 8 | `8` |
-| `STORAGE_CLASS` | Is one computer enough, or should worlds move between several? For several, install with the default first. Then follow [Nodes and storage](cluster.md#choose-a-storage) to add the nodes and the storage and to move the worlds. | Name of a storage class | `local-path` |
+| `STORAGE_CLASS` | Do not ask in WSL, because other computers cannot be added there. Is one computer enough, or should worlds move between several? For several, install with the default first. Then follow [Nodes and storage](cluster.md#choose-a-storage) to add the nodes and the storage and to move the worlds. | Name of a storage class | `local-path` |
 | `AUTOSTART` | Only with WSL: should the servers start when you sign in to Windows? | `yes` or `no` | `no`. Recommend `yes`. |
 | `NODE2_DISTRO`, `PLAYIT_KEY_2` | Only with WSL, and only if the user asks for two nodes: which distribution is node 2? | Name in `wsl.exe --list`. The key is secret. | None |
 | `SUDO_PASSWORD` | Do you want to save your password for `sudo` in the file, or run the installer yourself? Do not ask if `sudo -n true` works. | Secret | |
 
-The other servers use `SERVER_2_`, `SERVER_3_` and so on. Ask about the ID, name, password, owner and players for each one. The host name `API_HOST` rarely matters, so use the default and do not ask.
+The other servers use `SERVER_2_`, `SERVER_3_` and so on. Ask about the ID, the name, whether joining needs a password, the owner and the players for each one. The host name `API_HOST` rarely matters, so use the default and do not ask.
 
 Run it after the approval:
 
 ```sh
 curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh
-bash ubuntu-setup.sh --help | grep SUDO_PASSWORD      # no result: this version cannot read the settings file
+bash ubuntu-setup.sh --help | grep SUDO_PASSWORD      # no result: stop, this version cannot read the settings file
 ASTROCTL_LANG=en bash ubuntu-setup.sh --yes
 ```
 

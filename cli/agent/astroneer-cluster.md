@@ -29,7 +29,7 @@ Follow its steps in the given order. The versions in it are the ones that were t
 2. Each task in `cluster.md` starts with a table of the information it needs. Find out what a command can tell and ask for the rest in one message.
 3. When the user does not know which storage to take, recommend one. With one computer that is `local-path`. With two or more nodes and servers that should move between them it is Longhorn. OpenEBS Local PV Hostpath has no advantage for the games unless the user already works with it.
 4. Say what the user should not expect: servers do not start on another node by themselves after a failure, copies in Longhorn are no backup, and playing on a second node was not tested.
-5. Show one plan with all steps, the computer of each step and the time without the servers. One approval of it is enough for the steps in it.
+5. Show one plan with all steps, the computer of each step and the time without the servers. One approval of it is enough for the steps in it, except for the deletion of a world. Ask for that one again when the backup is written and checked.
 
 ## Commands on another computer
 

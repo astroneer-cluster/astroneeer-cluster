@@ -28,7 +28,7 @@ If each command starts in a new shell, as with a coding assistant, set both agai
 | Storage | `STORAGE_CLASS` | Where a world is | Choose it when |
 | --- | --- | --- | --- |
 | Local folder | `local-path` | In `~/.astroneer/storage` of one node. The game runs only there. | You have one computer or want it simple. This is the default. |
-| Longhorn | `longhorn` | Copies on several nodes. The game can run on any of them. | You have two or more nodes and want to move servers between them. It needs more memory, CPU and network. |
+| Longhorn | `longhorn` | Copies on several nodes. The game can run on any of them. | You have two or more nodes and want to move servers between them. It needs more memory, CPU and network. With one computer it has no advantage and was not tested. |
 | OpenEBS Local PV Hostpath | `openebs-hostpath` | In `/var/openebs/local` of one node. The game runs only there. | You already use OpenEBS. Compared with the local folder it has no advantage for the games. |
 | Another one | A name from `kubectl get storageclass` | Depends on the storage | You already use it. It has to support `ReadWriteOnce` volumes with a file system. Not tested. |
 
@@ -210,7 +210,8 @@ A world moves to another storage or node through a backup. With `--with-settings
 | Server | Which server should move? | `astroctl list` |
 | Target | To which storage or node? | `kubectl get storageclass`, `kubectl get nodes` |
 | Number of the server | Do not ask | `cat ~/.astroneer/setup/servers.env` |
-| Settings file | Only what is missing. The installer runs in step 3, after the old world is gone, so check this before step 1. | [Settings that every run needs](assistant.md#information-for-each-task) |
+| Settings file | Only what is missing. The user enters a key or password in the file, not in the chat. The installer runs in step 3, after the old world is gone, so check this before step 1. | [Settings that every run needs](assistant.md#information-for-each-task) |
+| Game image, CPU and memory | Do not ask. Write them down before step 2, because the new server starts with the defaults. | `kubectl -n astro-servers get statefulset <ID> -o jsonpath='{.spec.template.spec.containers[?(@.name=="game")].image}{" "}{.spec.template.spec.containers[?(@.name=="game")].resources}{"\n"}'` |
 | Time | May the server be offline for up to 30 minutes? | `astroctl players <ID>` |
 | Approval | The old copy of the world is deleted after the backup. Is that all right? | Required |
 
@@ -233,7 +234,7 @@ kubectl -n astro-servers delete statefulset factory
 kubectl -n astro-servers delete pvc saved-factory-0
 ```
 
-**3. Create it in the new place.** Set `STORAGE_CLASS`, or `SERVER_1_NODE` for a node, in `~/.astroneer/.env`. Then run the installer of the installed version without starting the games. It creates an empty world for `factory` and leaves the other servers as they are.
+**3. Create it in the new place.** Set `STORAGE_CLASS`, or `SERVER_1_NODE` for a node, in `~/.astroneer/.env`. Then run the installer of the installed version without starting the games. It creates an empty world for `factory` and leaves the other servers as they are. If you had chosen another [game image](operate.md#change-the-game-image) or other [CPU and memory requests](operate.md#resource-requests-of-the-game), set them again before step 4.
 
 ```sh
 curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/download/astroctl-v$(astroctl --version)/ubuntu-setup.sh
