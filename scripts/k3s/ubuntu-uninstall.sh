@@ -77,6 +77,7 @@ messages_en() {
     [foreign_agent]='K3s on this computer belongs to a cluster of somebody else. Nothing was deleted.'
     [k3s_started]='K3s started in the meantime. Run the same command again. Nothing was deleted.'
     [other_programs]='K3s also has programs that this installation did not create, in these namespaces: {1}. Remove them first. Nothing was deleted.'
+    [other_nodes]='Other nodes still belong to this cluster: {1}. Remove them first. Nothing was deleted.'
     [k3s_stopped]='K3s is not running, so it is unknown whether it also has other programs. They would be deleted too.'
     [start_k3s]='K3s is not running. Run sudo systemctl start k3s first, or run this without --yes. Nothing was deleted.'
     [unreadable]='Cannot read {1}. Nothing was deleted.'
@@ -163,6 +164,7 @@ messages_ko() {
     [foreign_agent]='이 컴퓨터의 K3s는 다른 클러스터에 속해 있습니다. 아무것도 삭제하지 않았습니다.'
     [k3s_started]='그사이 K3s가 켜졌습니다. 같은 명령을 다시 실행하세요. 아무것도 삭제하지 않았습니다.'
     [other_programs]='K3s에 이 설치에서 만들지 않은 프로그램이 있습니다. 네임스페이스: {1}. 먼저 삭제하세요. 아무것도 삭제하지 않았습니다.'
+    [other_nodes]='이 클러스터에 다른 노드가 남아 있습니다: {1}. 먼저 제거하세요. 아무것도 삭제하지 않았습니다.'
     [k3s_stopped]='K3s가 꺼져 있어 다른 프로그램이 들어 있는지 확인할 수 없습니다. 있다면 함께 삭제됩니다.'
     [start_k3s]='K3s가 꺼져 있습니다. 먼저 sudo systemctl start k3s를 실행하거나 --yes 없이 실행하세요. 아무것도 삭제하지 않았습니다.'
     [unreadable]='{1} 폴더를 읽을 수 없습니다. 아무것도 삭제하지 않았습니다.'
@@ -249,6 +251,7 @@ messages_ja() {
     [foreign_agent]='このコンピューターの K3s は別のクラスターに属しています。何も削除していません。'
     [k3s_started]='その間に K3s が起動しました。同じコマンドをもう一度実行してください。何も削除していません。'
     [other_programs]='このインストールで作成していないプログラムが K3s にあります。ネームスペース: {1}。先に削除してください。何も削除していません。'
+    [other_nodes]='このクラスターにはほかのノードが残っています: {1}。先に削除してください。何も削除していません。'
     [k3s_stopped]='K3s が停止しているため、ほかのプログラムが入っているか確認できません。ある場合は一緒に削除されます。'
     [start_k3s]='K3s が停止しています。先に sudo systemctl start k3s を実行するか、--yes を付けずに実行してください。何も削除していません。'
     [unreadable]='{1} を読み取れません。何も削除していません。'
@@ -336,7 +339,7 @@ world_id() { local name=${1##*_saved-}; printf '%s\n' "${name%-0}"; }
 world_ids() { local dir; for dir in "${WORLDS[@]}"; do world_id "$dir"; done | sort -u | xargs; }
 
 inspect_cluster() {
-  local kinds others running dir found
+  local kinds others nodes running dir found
   if k3s_on; then
     answers || die no_answer
     CLUSTER=running
@@ -344,6 +347,11 @@ inspect_cluster() {
     others=$(k get "$kinds" -A --no-headers -o custom-columns=N:.metadata.namespace) || die no_answer
     others=$(sort -u <<< "$others" | { grep -vxE '|kube-system|kube-public|kube-node-lease|astro-router|astro-servers' || true; } | xargs)
     [ -z "$others" ] || die other_programs "$others"
+    # Node 2 on WSL is removed together with this one. Other nodes would keep running without a server, some with worlds.
+    if ! has_node2; then
+      nodes=$(k get nodes -l '!node-role.kubernetes.io/control-plane' -o jsonpath='{range .items[*]}{.metadata.name} {end}') || die no_answer
+      [ -z "$nodes" ] || die other_nodes "$(xargs <<< "$nodes")"
+    fi
     running=$(k -n astro-servers get statefulsets -o jsonpath='{range .items[?(@.spec.replicas>0)]}{.metadata.name} {end}') || die no_answer
     read -ra RUNNING <<< "$running"
     CONTROL=$(k -n astro-router get deployment astro-router-control --ignore-not-found -o jsonpath='{.spec.replicas}') || die no_answer

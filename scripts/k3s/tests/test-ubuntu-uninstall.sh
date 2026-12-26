@@ -105,6 +105,8 @@ refuses() {  # expected-text stubs
   untouched "$1"
 }
 
+refuses "Other nodes still belong to this cluster: node-2 node-3." 'eval "$(declare -f k | sed "s/^k /own_k /")"; k() { case $* in *"get nodes"*) echo "node-2 node-3" ;; *) own_k "$@" ;; esac; }'
+
 refuses_first() { refuses "$@"; ! grep -q scale "$tmp/log" || fail "$1: a game was stopped"; }
 
 new_home

@@ -133,7 +133,7 @@ run_as() (  # what the steps do
   export HOME=$tmp/user TMPDIR=$tmp/runs
   # shellcheck source=scripts/k3s/ubuntu-setup.sh
   source "$script"
-  for step in preflight collect install_node find_tunnels ask_game check_values install_k3s check_deployed install_astroctl persist_host stage_site make_pki \
+  for step in preflight collect install_node find_tunnels ask_game check_values install_k3s check_deployed check_placement install_astroctl persist_host stage_site make_pki \
     server_certificates renew_certificates create_secrets restart_services join_node2 deploy restart_checkers login write_agent_files configure_game start_games autostart summary; do eval "$step() { :; }"; done
   id() { echo 1000; }
   stage_site() { echo site > "$RUN/site.yaml"; [ "$(stat -c %a "$RUN")" = 700 ] || fail 'other users can read the working files'; }
@@ -633,6 +633,66 @@ rejects two 'pvc running' '["--public-ip","192.0.2.56","--public-port","8777"]'
   grep -q "upgrade second --context $CTX --image $GAME_IMAGE@$GAME_DIGEST --apply" "$WORK/log" || fail 'the image of a running game is not mentioned'
   [ "$(ls "$WORK" | paste -sd' ')" = 'applied.json apply.log log run' ] || fail "other files are left next to the settings: $(ls "$WORK")"
 )
+
+# New worlds go to the chosen storage and node. A claim cannot change its class, so a server that exists keeps its own.
+placed() (  # settings
+  choose "$one" "$two"
+  # shellcheck disable=SC2034
+  NODE1_NAME=node-1 NODE2_NAME='' STORAGE_CLASS=local-path SERVER_1_NODE='' SERVER_2_NODE=''
+  live_sets='' live_claims=''
+  k() {
+    case "$*" in
+      *'get statefulsets'*) echo "$live_sets" ;;
+      *'get pvc'*) echo "$live_claims" ;;
+      *'get storageclass -o'*) echo 'local-path longhorn ' ;;
+      *'get storageclass longhorn'* | *'get storageclass local-path'*) echo found ;;
+      *'get nodes -o'*) echo 'node-1 node-3 ' ;;
+      *'get nodes -l kubernetes.io/hostname=node-3 '*) echo node/node-3 ;;
+    esac
+  }
+  eval "$1"
+  check_placement
+  echo "factory=${CLASS_OF[factory]} second=${CLASS_OF[second]}"
+)
+[ "$(placed '')" = 'factory=local-path second=local-path' ] || fail "the default storage changed: $(placed '')"
+out=$(placed 'STORAGE_CLASS=longhorn SERVER_2_NODE=node-3 live_claims="other-data=x saved-factory-0=local-path "')
+[[ $out == *second*longhorn*node-3*'factory=local-path second=longhorn' && $out != *'world of factory'* ]] || fail "the storage of an existing world changed: $out"
+[[ $(placed 'live_sets="factory=longhorn second=local-path "') == *'factory=longhorn second=local-path' ]] || fail 'the storage of an existing server changed'
+out=$( (placed 'STORAGE_CLASS=lost') 2>&1) && fail 'a missing storage class was accepted'
+[[ $out == *'storage class lost'*'Nothing was deployed.'*'local-path longhorn'* ]] || fail "the missing storage class is not explained: $out"
+out=$( (placed 'SERVER_2_NODE=node-9') 2>&1) && fail 'a missing node was accepted'
+[[ $out == *'node node-9'*'Nothing was deployed.'*'node-1 node-3'* ]] || fail "the missing node is not explained: $out"
+[[ $(placed 'SERVER_2_NODE=node-2 NODE2_NAME=node-2') == *'second=local-path' ]] || fail 'the second node of this run was refused'
+[[ $(placed 'SERVER_1_NODE=node-9 live_claims="saved-factory-0=local-path "') == *'factory=local-path '* ]] || fail 'the node of an existing world matters'
+(placed 'k() { return 1; }') >/dev/null 2>&1 && fail 'an unreachable cluster has no worlds'
+for bad in 'STORAGE_CLASS="a b"' 'STORAGE_CLASS=A' 'SERVER_1_NODE="x: y"' 'SERVER_1_NODE=Node-1'; do
+  out=$( (choose "$one"; PLAYIT_KEY_1=$key PLAYIT_KEY_2='' API_HOST=a.test; eval "$bad"; check_values) 2>&1) && fail "accepted: $bad"
+done
+render classes "$one" "$two"
+classes() { place_worlds "$tmp/classes.json" "$@" | jq -r '.items[] | select(.kind == "StatefulSet") | .spec.volumeClaimTemplates[0].spec.storageClassName' | xargs; }
+[ "$(classes second=longhorn factory=local-path)" = 'local-path longhorn' ] || fail "wrong storage classes: $(classes second=longhorn factory=local-path)"
+
+# The first Pod of a world decides about the node of a local volume.
+settings_pod() (  # claim node
+  WORK=$tmp/deploy RUN=$tmp/deploy/run RUNNING='' NODE1_NAME=node-1
+  declare -A CLASS_OF=([factory]=openebs-hostpath)
+  # shellcheck disable=SC2034
+  SERVER_1_NAME=a SERVER_1_NODE=$2 claim=$1
+  k() {
+    case "$*" in
+      *'get pvc saved-factory-0'*) echo "$claim" ;;
+      *'get secret'*) [ -z "$claim" ] || echo secret/factory-initial-settings ;;
+      *'create secret'*) ;;
+      'apply -f -') cat >> "$WORK/pod.yaml" ;;
+    esac
+  }
+  mkdir -p "$RUN"; : > "$WORK/pod.yaml"
+  configure_game factory 1 >/dev/null
+  grep -E 'storageClassName|nodeSelector' "$WORK/pod.yaml" | xargs
+)
+[ "$(settings_pod '' '')" = 'storageClassName: openebs-hostpath nodeSelector: {node-role.kubernetes.io/control-plane: true}' ] || fail "wrong place of a world: $(settings_pod '' '')"
+[ "$(settings_pod '' node-3)" = 'storageClassName: openebs-hostpath nodeSelector: {kubernetes.io/hostname: node-3}' ] || fail "wrong node of a world: $(settings_pod '' node-3)"
+[ "$(settings_pod 'saved-factory-0 Bound' '')" = 'storageClassName: openebs-hostpath nodeSelector: {}' ] || fail 'a world that exists on another node cannot be finished'
 
 # An unreachable API must not look like an empty cluster.
 unreachable() { k() { return 1; }; check_deployed; }
