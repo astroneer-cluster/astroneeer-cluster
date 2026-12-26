@@ -205,7 +205,9 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 | `storage` | ワールド。サーバーごとに `pvc-<UID>_astro-servers_saved-<ID>-0` フォルダーがあり、その中の `world` にセーブデータと設定があります。 |
 | `backup` | ワールドのバックアップ |
 | `pki` | 証明書と管理トークン。別にバックアップし、共有しないでください。 |
-| `site`、`setup` | 配置ファイルとインストールの作業ファイル |
+| `site` | インストーラーの配置ファイル |
+| `setup` | 次の実行に必要なサーバー ID とポートを記録した `servers.env` と、最後の配置の記録である `apply.log`。0.10.0 以前のバージョンは、`site.json` などの作業ファイルやダウンロードしたファイルもここに残します。それより新しいバージョンは、失敗した実行の作業ファイルだけを `failed-run` に置き、インストーラーをもう一度実行するまで残します。`servers.env` 以外は削除してもかまいません。 |
+| `.agents`、`.claude` | `astroctl init` が作成する[コーディングエージェント](operate.md#コーディングエージェントで管理する)用のファイルで、なくてもかまいません。`.agents/astroctl.sha256` は、自分で変更したファイルを見分けるために使うので、削除しないでください。 |
 
 サーバーの実行中は `storage` のファイルを移動したり変更したりしないでください。0.6.0 以前のスクリプトで作ったワールドは `/var/lib/rancher/k3s/storage` にある場合があります。
 

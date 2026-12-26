@@ -32,9 +32,11 @@ snapshot() {
 snapshot | sort > "$tmp/before"
 
 echo '== Install'
-(
+PLAYIT_KEY_1=$(openssl rand -hex 32)
+mkdir "$tmp/runs"
+install() (  # changes for this run
+  export TMPDIR=$tmp/runs
   export PLAYIT_KEY_1 API_HOST=astro.cycle.test SERVER_COUNT=2
-  PLAYIT_KEY_1=$(openssl rand -hex 32)
   export SERVER_1_ID=base SERVER_1_NAME=Base SERVER_1_PASSWORD=secret SERVER_1_IP=192.0.2.55 SERVER_1_PORT=35769 SERVER_1_ORIGIN=10.43.0.77
   export SERVER_2_ID=moon SERVER_2_IP=192.0.2.55 SERVER_2_PORT=35770 SERVER_2_ORIGIN=10.43.0.77
   # shellcheck source=scripts/k3s/ubuntu-setup.sh
@@ -46,6 +48,7 @@ echo '== Install'
   # The package on npm is tested when it has the content of this checkout. Before a release the checkout takes its place.
   eval "published_$(declare -f install_astroctl)"
   install_astroctl() {
+    if [ -x /usr/local/bin/astroctl ]; then return; fi
     local package=$tmp/mirolab-astroctl-$ASTROCTL_VERSION.tgz
     export npm_config_cache="$tmp/npm"
     npm ci --ignore-scripts --no-fund --no-audit --loglevel=error
@@ -61,14 +64,39 @@ echo '== Install'
       sudo env PATH="$PATH" npm install -g "$package" --no-fund --no-audit --loglevel=error
     fi
   }
+  eval "${1:-}"
   main --yes --no-start
 )
+install
 [ -d "$HOME/.astroneer/pki" ] && [ -x /usr/local/bin/astroctl ] && grep -q 'astro.cycle.test' /etc/hosts || fail 'the installation is incomplete'
 [ "$(k -n astro-servers get pvc -o name | wc -l)" = 2 ] || fail 'the worlds are missing'
 [ "$(ls "$HOME/.astroneer/storage" | sed 's/.*_saved-//' | sort | xargs)" = 'base-0 moon-0' ] || fail 'the worlds are not in ~/.astroneer/storage'
 
 (cd "$HOME/.astroneer" && sha256sum --check --quiet .agents/astroctl.sha256 && [ -s .claude/skills/astroneer-monitor/SKILL.md ] && [ -s .agents/skills/astroneer-manage/SKILL.md ]) ||
   fail 'the files for coding agents are missing'
+
+only_answers() { [ "$(ls "$HOME/.astroneer/setup" | paste -sd' ')" = "$1" ] && [ -z "$(find "$tmp/runs" -name 'tmp.*')" ] || fail "working files are left: $(ls "$HOME/.astroneer/setup" "$tmp/runs")"; }
+only_answers 'apply.log servers.env'
+
+echo '== A run that fails, and the same command again'
+echo mine > "$HOME/.astroneer/setup/notes"
+state() {
+  (cd "$HOME/.astroneer"; sha256sum setup/servers.env setup/notes pki/*; sudo find storage -name AstroServerSettings.ini -exec sha256sum {} + | sort)
+  for namespace in astro-servers astro-router; do
+    k -n $namespace get pvc,secret -o jsonpath='{range .items[*]}{.kind} {.metadata.name} {.metadata.uid} {.data}{"\n"}{end}' | sha256sum
+    k -n $namespace get service -o jsonpath='{range .items[*]}{.metadata.name} {.spec.clusterIP} {.spec.ports[*].port}{"\n"}{end}'
+  done
+}
+state > "$tmp/state"
+# IDs and ports come from the last run now, although Playit lists the tunnels in another order.
+again='unset SERVER_COUNT SERVER_{1,2}_{ID,IP,PORT,ORIGIN}
+  list_tunnels() { printf "192.0.2.55 %s 10.43.0.77 %s\n" 35770 35770 35769 35769; }'
+# Not in a condition, where bash ignores set -e.
+set +e; install "$again; login() { false; }"; status=$?; set -e
+[ "$status" != 0 ] && [ -s "$HOME/.astroneer/setup/failed-run/apply.json" ] || fail 'a failed run does not keep its working files'
+install "$again"
+only_answers 'apply.log notes servers.env'
+state | diff "$tmp/state" - || fail 'another run changes the worlds, certificates, IDs or ports'
 
 echo '== A running game that saves when it stops'
 image=$(sed -n 's/^NODE_IMAGE=//p' scripts/k3s/ubuntu-setup.sh)
