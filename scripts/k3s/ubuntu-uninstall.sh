@@ -98,6 +98,7 @@ messages_en() {
     [plan_line]='The line "{2}" in {1}'
     [plan_task]='The automatic start in Windows: {1}'
     [plan_node]='Node.js in /usr/local and the npm files in /root/.npm'
+    [cluster_stays]='This folder stays, because this installer did not create it: {1}'
     [ask_continue]='Delete all of this?'
     [cancelled]='Cancelled. Nothing was deleted.'
 
@@ -183,6 +184,7 @@ messages_ko() {
     [plan_line]='{1}의 "{2}" 줄'
     [plan_task]='Windows 자동 시작: {1}'
     [plan_node]='/usr/local의 Node.js와 /root/.npm의 npm 파일'
+    [cluster_stays]='이 설치 스크립트가 만들지 않은 폴더라서 남겨 둡니다: {1}'
     [ask_continue]='모두 삭제할까요?'
     [cancelled]='취소했습니다. 아무것도 삭제하지 않았습니다.'
 
@@ -268,6 +270,7 @@ messages_ja() {
     [plan_line]='{1} の "{2}" の行'
     [plan_task]='Windows の自動起動: {1}'
     [plan_node]='/usr/local の Node.js と /root/.npm の npm ファイル'
+    [cluster_stays]='このインストーラーが作成していないフォルダーなので残します: {1}'
     [ask_continue]='すべて削除しますか?'
     [cancelled]='キャンセルしました。何も削除していません。'
 
@@ -388,7 +391,8 @@ inspect_files() {
   # The next run recognizes the nodes by these, so they go last.
   PATHS+=(/etc/systemd/system/astro-bridge.service /etc/systemd/system/astro-node-net.service)
   FILES=()
-  for path in "$ROOT"/{setup,pki,pki.tmp,site,cluster,auth.json,README.txt} "$HOME"/astro-{setup,pki,pki.tmp,site}; do
+  # Not $ROOT/cluster: the installer stages in site/cluster. The other folder is of astroctl or the user and may hold worlds.
+  for path in "$ROOT"/{setup,pki,pki.tmp,site,auth.json,README.txt} "$HOME"/astro-{setup,pki,pki.tmp,site}; do
     if [ -e "$path" ] || [ -L "$path" ]; then FILES+=("$path"); fi
   done
   while read -r path; do FILES+=("$path"); done < <(agent_files)
@@ -755,6 +759,7 @@ main() {
   if [ -z "$items" ]; then note nothing; return; fi
   say plan
   printf '%s\n' "$items"
+  if [ -e "$ROOT/cluster" ] || [ -L "$ROOT/cluster" ]; then note cluster_stays "$ROOT/cluster"; fi
   if [ "$CLUSTER" = stopped ]; then note k3s_stopped; fi
   confirm ask_continue || { note cancelled; return; }
 
