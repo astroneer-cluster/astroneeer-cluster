@@ -267,7 +267,8 @@ curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/late
 | `astroctl` | `curl`, `openssl` 같은 Ubuntu 패키지와 직접 추가한 `ufw` 규칙 |
 | Windows 자동 시작 작업, 노드 2와 브리지(WSL) | Playit 계정의 에이전트와 터널 |
 
-- `setup`, `pki`, `site`, `cluster`, `storage` 폴더는 직접 넣은 파일까지 모두 지웁니다.
+- `setup`, `pki`, `site`, `storage` 폴더는 직접 넣은 파일까지 모두 지웁니다.
+- `~/.astroneer/cluster`는 설치 스크립트가 만들지 않으므로 남깁니다. `astroctl cluster install`이 만들었거나 직접 만든 폴더입니다. 0.10.0 이하의 스크립트는 이 폴더도 지우니, 그 버전을 쓰기 전에 다른 곳으로 옮기세요.
 - 이 스크립트로 설치하지 않은 프로그램이 K3s에 있으면 아무것도 바꾸지 않고 멈춥니다. K3s가 실행 중일 때만 확인할 수 있으니, 꺼져 있으면 `sudo systemctl start k3s`를 먼저 실행하세요.
 - `k3s-uninstall.sh`를 이미 실행했거나 삭제가 중간에 끊겼다면 스크립트를 다시 실행하세요. 남은 항목만 정리합니다.
 - 게임 서버 하나나 노드 2만 삭제하는 기능은 없습니다. WSL 배포판은 네트워크를 함께 쓰므로 노드 2만 지워도 노드 1의 Pod 네트워크가 끊깁니다.

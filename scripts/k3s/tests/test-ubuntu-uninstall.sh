@@ -194,6 +194,30 @@ succeeds 'active=inactive' --yes
 new_home; echo mine > "$tmp/home/.astroneer/notes"
 BACKUP=no succeeds '' --yes
 [[ $out == *"$tmp/home/.astroneer has other files"* && $(ls -A "$tmp/home/.astroneer") = notes ]] || fail 'a file of the user is gone'
+# The installer stages its files in site/cluster. A cluster folder next to it comes from astroctl or the user and may hold older worlds.
+keeps_cluster() {  # what is in the folder
+  local before
+  sums() { find "$tmp/home/.astroneer/cluster/" -type f -exec sha256sum {} + 2>/dev/null || true; }
+  before=$(sums)
+  BACKUP=no succeeds '' --yes
+  [ -n "$before" ] && [ "$(sums)" = "$before" ] || fail "$1: the cluster folder was changed"
+  [[ $out == *'will be deleted'*"folder stays, because this installer did not create it: $tmp/home/.astroneer/cluster"*'==>'* && $out != *"    $tmp/home/.astroneer/cluster"$'\n'* ]] || fail "$1: the plan does not say that the cluster folder stays: $out"
+  [ "$(ls -A "$tmp/home/.astroneer")" = cluster ] || fail "$1: other files are left: $(ls -A "$tmp/home/.astroneer")"
+}
+new_home; mkdir "$tmp/home/.astroneer/cluster"; cp -r deploy scripts "$tmp/home/.astroneer/cluster/"
+keeps_cluster 'files of astroctl cluster install'
+new_home; mkdir -p "$tmp/home/.astroneer/cluster/runtime/old"; echo old > "$tmp/home/.astroneer/cluster/runtime/old/a.savegame"
+keeps_cluster 'an older world'
+new_home; mkdir "$tmp/elsewhere"; echo old > "$tmp/elsewhere/a.savegame"; ln -s "$tmp/elsewhere" "$tmp/home/.astroneer/cluster"
+keeps_cluster 'a link'
+[ -L "$tmp/home/.astroneer/cluster" ] || fail 'the link is gone'
+rm -r "$tmp/elsewhere" "$tmp/k3s"
+succeeds 'active=inactive' --yes
+[[ $out == *'Nothing of the installation was found.'* ]] && [ -L "$tmp/home/.astroneer/cluster" ] || fail "a cluster folder counts as an installation: $out"
+# It may also appear while the plan is on the screen.
+new_home
+BACKUP=no succeeds 'clean_up() { mkdir "$ROOT/cluster"; echo late > "$ROOT/cluster/a.savegame"; if [ "$1" = sudo ]; then rm -r "$ROOT/storage"; fi; }' --yes
+[ "$(cat "$tmp/home/.astroneer/cluster/a.savegame")" = late ] || fail 'a cluster folder that appears after the plan is gone'
 new_home; echo 'my rule' >> "$tmp/home/.astroneer/.claude/skills/astroneer-manage/SKILL.md"
 mkdir "$tmp/home/.astroneer/.agents/skills/mine"; echo mine | tee "$tmp/home/.astroneer/.agents/skills/mine/SKILL.md" "$tmp/home/.astroneer/.env" > "$tmp/outside"
 (cd "$tmp/home/.astroneer"; sha256sum .env .agents/skills/mine/SKILL.md ../../outside .agents/skills/../../../../outside >> .agents/astroctl.sha256)
