@@ -4,7 +4,7 @@ import { createGunzip } from 'node:zlib'
 import { messages } from './messages/index.js'
 
 export type Save = { file: string; name: string; date: string; size: number; sha256: string; data?: Buffer }
-export type World = { folder: string; server: string; active?: string; saves: Save[] }
+export type World = { folder: string; server: string; active?: string; settings?: Buffer; saves: Save[] }
 
 const block = 512
 const small = 1024 * 1024
@@ -127,8 +127,7 @@ function settingsText(data: Buffer) {
 
 /**
  * Lists the worlds in a backup of astroctl, of the uninstaller or of a tar command. All of them keep the folder
- * saved-ID-0 of the claim. Only the saves of the server or folder to keep
- * stay in memory.
+ * saved-ID-0 of the claim. Only the saves and settings of the server or folder to keep stay in memory.
  */
 export async function readWorlds(file: string, keep?: string): Promise<World[]> {
   const worlds = new Map<string, World>()
@@ -149,10 +148,12 @@ export async function readWorlds(file: string, keep?: string): Promise<World[]> 
       if (inside.join('/') === 'Config/WindowsServer/AstroServerSettings.ini' && entry.size <= small) {
         const data: Buffer[] = []
         await entry.read((part) => data.push(part))
+        const settings = Buffer.concat(data)
         const value = /(?<![^\r\n])[ \t]*ActiveSaveFileDescriptiveName[ \t]*=[ \t]*"?([^\r\n"]*)/i.exec(
-          settingsText(Buffer.concat(data)),
+          settingsText(settings),
         )
         world.active = value?.[1].trim() || undefined
+        if (kept) world.settings = settings
       } else if (
         inside.length === 2 &&
         inside[0] === 'SaveGames' &&

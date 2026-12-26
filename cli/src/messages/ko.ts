@@ -178,6 +178,8 @@ export const ko: Messages = {
     keep: '서버 비밀번호가 들어 있으니 공유하지 말고 다른 컴퓨터에도 복사해 두세요.',
     contains: (file, server) => `${file}에 든 ${server} 월드의 저장 목록 (UTC):`,
     loads: (name, date) => `게임이 불러올 저장: ${name} ${date}`,
+    withSettings: '비밀번호와 관리자 같은 서버 설정도 백업의 것으로 바뀝니다.',
+    noSettings: (server) => `백업 파일에 ${server} 서버의 설정이 없습니다. --with-settings 없이 복원하세요.`,
     planRunning: (server) =>
       `${server} 서버가 실행 중입니다. 서버를 중지하고 현재 월드를 백업한 뒤 복원하고 다시 시작합니다.`,
     planStopped: (server) =>
@@ -211,7 +213,7 @@ export const ko: Messages = {
     reports: (name, date) => `서버가 실행 중이며 활성 저장은 ${name} ${date}입니다.`,
     startNext: (server) => `서버를 시작하려면 astroctl start ${server} --wait`,
     back: (command) => `복원 전 월드로 되돌리려면 ${command}`,
-    snapshotOnly: '--snapshot은 --file, --from, --no-save와 함께 쓸 수 없습니다.',
+    snapshotOnly: '--snapshot은 --file, --from, --with-settings, --no-save와 함께 쓸 수 없습니다.',
     choose: '복원할 백업을 --file 경로로 지정하세요.',
   },
   admin: {

@@ -8,6 +8,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -540,6 +541,32 @@ describe('restoring a world', () => {
       await restore(lab(), file)
       expect(readFileSync(world(settings)).equals(Buffer.from(after as string))).toBe(true)
     }
+  })
+
+  it('takes the settings of the backup only on request, with a way back', async () => {
+    const l = lab()
+    const file = archive()
+    expect((await restore(l, file, { apply: false, withSettings: true })).text).toContain(
+      'its password and admins',
+    )
+    const result = await restore(l, file, { withSettings: true })
+    expect(readFileSync(world(settings), 'utf8')).toBe(ini('SAVE_1', 'other password'))
+    expect(result.data.next).toMatch(/ --with-settings --apply/)
+    const previous = join(dir, 'previous.tar.gz')
+    renameSync(result.data.previous!, previous)
+    await restore(l, previous, { withSettings: true })
+    expect(readFileSync(world(settings), 'utf8')).toBe(ini('SAVE_1'))
+    expect(saves()).toEqual({ [current]: 'current world' })
+  })
+
+  it('needs settings in the backup when they are requested', async () => {
+    const root = mkdtempSync(join(dir, 'old-'))
+    write(join(root, 'saved-factory-0/world/SaveGames', old), 'older world')
+    writeFileSync(join(root, 'w.tar.gz'), execFileSync('tar', ['-cz', 'saved-factory-0'], { cwd: root }))
+    await expect(restore(lab(), join(root, 'w.tar.gz'), { withSettings: true })).rejects.toThrow(
+      /no settings/,
+    )
+    expect(backups()).toEqual([])
   })
 
   it('starts a line of the settings only where the game does', async () => {

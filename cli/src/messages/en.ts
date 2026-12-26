@@ -183,6 +183,9 @@ export const en = {
     keep: 'It contains the server password. Keep it private and copy it to another computer.',
     contains: (file: string, server: string) => `${file} has this world of ${server} (UTC):`,
     loads: (name: string, date: string) => `The game will load ${name} of ${date}.`,
+    withSettings: 'The settings of the server come from the backup too, for example its password and admins.',
+    noSettings: (server: string) =>
+      `The backup has no settings of ${server}. Restore without --with-settings.`,
     planRunning: (server: string) =>
       `${server} is running. It will be stopped, its current world backed up and the server started again.`,
     planStopped: (server: string) =>
@@ -218,7 +221,7 @@ export const en = {
       `The server is running and reports ${name} of ${date} as its active save.`,
     startNext: (server: string) => `Start the server with astroctl start ${server} --wait`,
     back: (command: string) => `To go back to the world before the restore: ${command}`,
-    snapshotOnly: '--snapshot cannot be combined with --file, --from or --no-save.',
+    snapshotOnly: '--snapshot cannot be combined with --file, --from, --with-settings or --no-save.',
     choose: 'Choose the backup to restore with --file PATH.',
   },
   admin: {
