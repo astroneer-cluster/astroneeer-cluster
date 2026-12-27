@@ -318,6 +318,16 @@ Dynamic deletion requires the controller to report `skip-terminating-registratio
 
 For the address model, see [server addresses](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/design/server-addresses.md). For several nodes, see the [multi-node design](design/kubernetes-multinode.md).
 
+### Shared Steam builds on static multi-node K3s
+
+The [operator workflow](../scripts/k3s/README.md#shared-steam-builds) is opt-in for static servers using the Rust game image. The operator supplies a Longhorn RWX claim and a dedicated SSD directory on each eligible node. The build key combines the numeric game version and the pinned Windows depot 728471 manifest for Steam app 728470. Distinct manifests may report the same version.
+
+One installation Job per key writes to the shared claim. It locks, stages, validates and publishes an immutable directory. A failed download or interrupted copy must never expose a partial build. A cache init container reads the claim read-only and uses a per-key node-local lock to verify or populate the SSD copy. The game mounts only that verified directory read-only and uses the private writable Saved submount. It starts with automatic updates disabled. The checker receives only its existing mounts. No runtime container downloads a Steam build.
+
+Switch one stopped static StatefulSet at a time. Require a completed matching Job, retained world claims, no remaining Pod or claim user, and an optimistic resource version guard. Preserve endpoints, checker configuration and world storage. Keep previous builds for rollback with compatible world backups. The operator must exclude the previous writer before moving a world. Dynamic provisioning retains its own approved templates.
+
+Verify concurrent cold starts, warm reuse without Steam, rejected incomplete builds and isolated world mounts in fixtures. Record two-node Steam entry, startup durations, network bytes, saved changes after Pod replacement, relocation and rollback separately in [#144](https://github.com/astroneer-cluster/astroneeer-cluster/issues/144). Implementation is tracked in [#143](https://github.com/astroneer-cluster/astroneeer-cluster/issues/143).
+
 ### Previous-writer exclusion for replicated worlds
 
 [Cluster #42](https://github.com/astroneer-cluster/astroneeer-cluster/issues/42) owns the storage and admission controls. [Router #26](https://github.com/astroneer-cluster/astro-router/issues/26) consumes the recovery decision. The controller coordinates the operation. The storage provider or an independent machine-fencing authority enforces and reports the old writer's exclusion. The authority must keep exclusion in force through replacement attachment and handle the old node's return.
