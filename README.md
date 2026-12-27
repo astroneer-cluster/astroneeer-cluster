@@ -54,6 +54,10 @@ bash ubuntu-setup.sh
 
 New worlds are stored in `~/.astroneer/storage` and backups in `~/.astroneer/backup`. Worlds of installations made before 0.7.0 can be in `/var/lib/rancher/k3s/storage`.
 
+With the released installer, stopping and starting a server creates a new Pod. It downloads the game files again and opens the world on its own volume. [Choosing storage](manual/en/cluster.md#choose-a-storage) explains what Longhorn replicates.
+
+For static multi-node K3s deployments, the [optional shared-build procedure](scripts/k3s/README.md#shared-steam-builds) in this repository installs a Steam build once on Longhorn and verifies a local SSD copy on each node. It requires a source checkout and a separate setup by the operator. See the [two-node measurements](scripts/k3s/README.md#two-node-verification).
+
 The [installation manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md) lists the tested environments and explains how to join from Steam.
 
 ### Uninstall
@@ -87,7 +91,7 @@ claude        # or codex, agy
 | `astroneer-monitor` | Check for updates, show the state, players, saves and logs, and find the cause of lag. It changes nothing. |
 | `astroneer-manage` | Start, stop and save servers, back up and restore worlds, delete one server after backup, manage admins and players |
 | `astroneer-setup` | Add servers, update, remove everything |
-| `astroneer-cluster` | Add and remove nodes, install Longhorn or OpenEBS, move worlds between them |
+| `astroneer-cluster` | Add and remove nodes, install Longhorn or OpenEBS, move worlds and explain repeated game downloads |
 
 Claude Code and Antigravity call a skill with `/astroneer-manage`, Codex with `$astroneer-manage`. You can also just say what you want:
 
