@@ -25,6 +25,10 @@ If each command starts in a new shell, as with a coding assistant, set both agai
 
 ## Choose a storage
 
+With the astroctl 0.12.0 installer, each server keeps its world and settings in `Astro/Saved` on its own persistent volume claim (PVC). Choosing Longhorn replicates this data. It does not cache the game files downloaded from Steam.
+
+The game files live in the game container. If K3s restarts that container, it downloads the files again even within the same Pod. Stopping a server with `astroctl stop` removes its Pod. On the next start the new Pod downloads the game files and opens the same world, even on the same node.
+
 | Storage | `STORAGE_CLASS` | Where a world is | Choose it when |
 | --- | --- | --- | --- |
 | Local folder | `local-path` | In `~/.astroneer/storage` of one node. The game runs only there. | You have one computer or want it simple. This is the default. |

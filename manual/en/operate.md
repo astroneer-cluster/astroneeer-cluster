@@ -22,7 +22,7 @@ astroctl start factory --wait --timeout 1500      # start
 ```
 
 - Check that nobody is online before you stop a server. It saves the world once more when it stops.
-- A start takes a few minutes because the game files are downloaded again.
+- After a stop, the new Pod downloads the game files again. This can take a few minutes. The [world and settings stay on their own volume](cluster.md#choose-a-storage).
 - `average_fps` is about 30 with players and about 3 without. A low value without players is not a fault.
 - `save` can end with `unknown · save_could_be_automatic` and exit code 1. There is a new save, but the server cannot tell it from an automatic one. Check that the `date` in `astroctl saves factory` is later than your command. This time is in UTC.
 

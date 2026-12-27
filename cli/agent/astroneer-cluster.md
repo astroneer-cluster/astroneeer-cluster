@@ -1,6 +1,6 @@
 ---
 name: astroneer-cluster
-description: Add or remove a K3s node, install or remove Longhorn, OpenEBS or another storage for the Astroneer worlds, choose where a new server keeps its world, and move a world to another storage or node. Use for requests such as 노드 추가, 노드 삭제, 저장소 변경, PVC, 롱혼, Longhorn, OpenEBS or 월드 이동.
+description: Add or remove a K3s node, install or remove Longhorn, OpenEBS or another storage for the Astroneer worlds, choose where a new server keeps its world, and move a world to another storage or node. Explain repeated Steam downloads and game file storage. Use for requests such as 노드 추가, 노드 삭제, 저장소 변경, PVC, 롱혼, Longhorn, OpenEBS, 월드 이동 or 게임 파일 공유.
 ---
 
 # Nodes and storage of the cluster
@@ -30,6 +30,19 @@ Follow its steps in the given order. The versions in it are the ones that were t
 3. When the user does not know which storage to take, recommend one. With one computer that is `local-path`. With two or more nodes and servers that should move between them it is Longhorn. OpenEBS Local PV Hostpath has no advantage for the games unless the user already works with it.
 4. Say what the user should not expect: servers do not start on another node by themselves after a failure, copies in Longhorn are no backup, and playing on a second node was not tested.
 5. Show one plan with all steps, the computer of each step and the time without the servers. One approval of it is enough for the steps in it, except for the deletion of a world. Ask for that one again when the backup is written and checked.
+
+## Repeated game downloads
+
+For a download question, use read-only checks. Get the server ID and context first. Compare the Pod UID, restart count and mounts of the game container. A new Pod can have the same name. Use the startup logs to confirm a Steam download.
+
+```sh
+kubectl --context CONTEXT -n astro-servers get pod SERVER-0 -o jsonpath='{.metadata.uid}{"\n"}{.status.containerStatuses[?(@.name=="game")].restartCount}{"\n"}{.spec.containers[?(@.name=="game")].volumeMounts}{"\n"}'
+kubectl --context CONTEXT -n astro-servers logs SERVER-0 -c game --tail=100
+```
+
+If the game container restarted, check its preceding log with `--previous`. The last 100 lines may omit the download. Report when the available logs cannot confirm it.
+
+The released installer keeps the world and settings on a dedicated PVC. A fresh Pod downloads the game files again. Longhorn replication of the world does not change this. If a site already uses a custom build mount, check its actual configuration before explaining a download. The [shared-build procedure](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/scripts/k3s/README.md#shared-steam-builds) requires a source checkout. Explain the procedure on request and leave deployment changes to the operator.
 
 ## Commands on another computer
 

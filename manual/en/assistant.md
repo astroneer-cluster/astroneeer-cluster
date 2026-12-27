@@ -267,6 +267,8 @@ Ask for the server, the setting and the new value, and whether the server may st
 
 Page: [Nodes and storage](cluster.md). It has the questions and commands for adding and removing a node, for Longhorn and OpenEBS, and for moving a world.
 
+For repeated downloads, check the Pod UID, container restart count, volume mounts and startup logs in read-only mode. A new Pod can have the same name and a different UID. Explain [where the files are stored](cluster.md#choose-a-storage) and get approval before changing the deployment or storage.
+
 ### Delete one server
 
 Follow [Delete a single server](astroctl.md#delete-a-single-server) with the `astroneer-manage` skill. Show the exact ID, context, claim, volume and backup location from the preview. Agree on a time when all servers are empty and the API and relay can stop for everyone.

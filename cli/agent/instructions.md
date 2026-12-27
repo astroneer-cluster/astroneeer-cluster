@@ -14,7 +14,7 @@ This folder belongs to Astroneer dedicated servers that run on K3s. `astroctl` m
    | `astroneer-monitor` | Status, players, saves, logs, lag, CLI and image update checks. Reads only. |
    | `astroneer-manage` | Start, stop, save, back up, restore, admins, players, worlds, settings, delete one server |
    | `astroneer-setup` | Add servers, update, renew certificates, remove everything |
-   | `astroneer-cluster` | Add or remove a node, Longhorn, OpenEBS, move a world to another storage |
+   | `astroneer-cluster` | Add or remove a node, Longhorn, OpenEBS, move a world, investigate repeated game downloads |
 
 5. The manual of the installed version is in `$(npm root -g)/@mirolab/astroctl/manual`, in `en`, `ko` and `ja`. Read the page of the task before you change something.
 
