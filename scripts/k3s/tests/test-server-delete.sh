@@ -24,6 +24,12 @@ save_servers
 stage_site
 games() { k -n astro-servers "$@"; }
 router() { k -n astro-router "$@"; }
+# The preceding direct-profile check used 8777. Replace the list, since strategic
+# merge uses the port number as its key and would otherwise keep both entries.
+for name in factory second; do
+  ports=$(jq -c --arg name "$name-game" '.items[] | select(.kind=="Service" and .metadata.name==$name) | {spec:{ports:.spec.ports}}' "$RUN/site.json")
+  games patch "service/$name-game" --type=merge -p "$ports"
+done
 # Keep the rendered topology, identities, selectors and ports. Do not start actual services.
 jq --arg image "$NODE_IMAGE" '
   .items |= map(
