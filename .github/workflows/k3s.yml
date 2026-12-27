@@ -22,6 +22,11 @@ jobs:
           kubectl version --client
           jq --version
           bash scripts/k3s/tests/test-rust-candidate.sh
+      - name: Verify shared Steam build publication and server selection
+        run: |
+          shellcheck deploy/k3s/overlays/shared-builds/prepare.sh scripts/k3s/shared-builds.sh scripts/k3s/tests/test-{shared-builds,build-switch}.sh
+          bash scripts/k3s/tests/test-shared-builds.sh
+          bash scripts/k3s/tests/test-build-switch.sh
       - name: Verify the Ubuntu installer
         run: |
           sudo locale-gen en_US.UTF-8

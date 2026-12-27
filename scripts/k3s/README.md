@@ -5,10 +5,45 @@
 | `ubuntu-setup.sh` | Installs K3s, astroctl, Playit and the game servers on Ubuntu or WSL 2. [Manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md) |
 | `ubuntu-uninstall.sh` | Backs up the worlds and removes the installation. [Manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md#uninstall) |
 | `render-rust-candidate.sh`, `verify-workload-access.sh` | Tools for isolated test clusters, described below |
+| `shared-builds.sh` | [Install a pinned Steam build and select it for a stopped static server](#shared-steam-builds) |
 | `checker-health/`, `provisioning-game/`, `fixtures/` | Images and data for these tests |
 | `tests/` | Tests of the scripts. CI runs them. The comment at the top of each file says how to run it. |
 
 For day-to-day use, follow the [manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/operate.md). Use `astroctl cluster explain` for offline guidance, `astroctl cluster status --context "$TEST_CONTEXT"` for read-only Kubernetes inventory and `astroctl auth status` for a separate authenticated HTTPS check. Keep the isolated exercises below away from production. Several of them create resources or interrupt workloads.
+
+## Shared Steam builds
+
+This opt-in deployment uses the [static storage contract](../../docs/SPEC.md#shared-steam-builds-on-static-multi-node-k3s). Run it from a reviewed checkout with Bash, jq, sha256sum and kubectl. The helper is outside the npm package. Use the pinned Rust game image from `cli/updates.json` (0.1.0), a static server in `astro-servers`, and a working Longhorn installation with NFS clients on every eligible node. Keep your existing per-server claims. World relocation requires movable storage and exclusion of the previous writer.
+
+On each eligible node, provision a dedicated SSD directory at `/var/lib/astroneer/build-cache` owned by UID and GID 1000, mode 0755. Use an empty directory on first setup. Restrict write access to trusted build preparation workloads. The init container uses a directory-type hostPath and fails if the directory is absent. Allow room for each retained version and an in-progress copy. The game itself mounts only the chosen version, read-only.
+
+Create the shared claim once in the selected context. The example requests 20 GiB on the `longhorn` StorageClass. Check the size and class against the site before creating it. Keep it outside the workload lifecycle.
+
+```sh
+kubectl --context "$CONTEXT" create -f deploy/k3s/overlays/shared-builds/claim.yaml
+kubectl --context "$CONTEXT" -n astro-servers get pvc astro-game-builds
+```
+
+Use a verified game version and its Windows depot manifest ID. The example is the [recorded build](../../docs/guides/dedicated-server.md#prepare-a-shared-build). Verify availability before use. The helper prints the proposed resources or JSON patch unless you pass `--apply`.
+
+```sh
+version=1.47.12.0
+manifest=7449191566742934384
+bash scripts/k3s/shared-builds.sh --context "$CONTEXT" install "$version" "$manifest"
+bash scripts/k3s/shared-builds.sh --context "$CONTEXT" install "$version" "$manifest" --apply
+kubectl --context "$CONTEXT" -n astro-servers wait --for=condition=complete --timeout=1h "job/install-build-$manifest"
+```
+
+The Job validates and publishes the files under `VERSION-MANIFEST` on the claim. A repeated install reuses the completed matching Job. Keep the Job and its immutable ConfigMap for future selection. If the Job fails, inspect its logs and confirm it has terminated before removing only that failed Job and retrying. If the claim was replaced or the preparation script changed, verify the claim and drain affected workloads before recreating the installer Job. Never overwrite an active build. Quarantine a corrupt directory only after excluding all its users.
+
+Save, stop and back up the selected server. Pause other start and management requests during the switch. The helper checks ownership, replica count, world retention, Pod and claim use, and the current resource version. Review the patch before applying it.
+
+```sh
+bash scripts/k3s/shared-builds.sh --context "$CONTEXT" select "$version" "$manifest" factory
+bash scripts/k3s/shared-builds.sh --context "$CONTEXT" select "$version" "$manifest" factory --apply
+```
+
+Start the server normally. Check the `prepare-build` init log, the game version and the checker status. Repeat for each stopped server. A cold node copies from the shared claim once per build. Every restart verifies the full local checksum. Even a warm Pod still needs the shared volume to mount. The game container reads its files from the SSD and keeps the existing private Saved mount. Check the selection again after reapplying an installer-generated site. To roll back, stop the server, select the retained previous version and restore a compatible backup if needed.
 
 ## Initialize the installation home
 
