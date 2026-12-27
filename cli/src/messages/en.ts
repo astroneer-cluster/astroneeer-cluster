@@ -6,7 +6,8 @@ export const en = {
     unknown: 'Unknown installed version. Latest release',
     unavailable: 'Release information unavailable',
     empty: 'No supported workloads found.',
-    cli: 'Run npm install -g @mirolab/astroctl@latest && astroctl init',
+    cli: 'User-managed npm  npm install -g @mirolab/astroctl@latest && astroctl init',
+    installer: 'Ubuntu installer  sudo env PATH="$PATH" npm install -g @mirolab/astroctl@latest && astroctl init',
     images:
       'Review the release notes and verify the installer uses the new digest before updating. For a stopped static game server, preview the change with astroctl cluster upgrade.',
     context: 'To include container images, run astroctl updates --context NAME.',

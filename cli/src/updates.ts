@@ -99,7 +99,7 @@ export async function checkUpdates(running: string, context?: string, get = fetc
     source: context === undefined ? undefined : imageSource,
   }
   const lines = [`astroctl  ${running}  ${text[cli.state]}  ${latest ?? '-'}`, npmSource]
-  if (cli.state === 'available') lines.push(cli.release!, text.cli)
+  if (cli.state === 'available') lines.push(cli.release!, text.cli, text.installer)
   if (context !== undefined) {
     lines.push('', context, imageSource, ...errors)
     if (!inventory) lines.push(text.unavailable)

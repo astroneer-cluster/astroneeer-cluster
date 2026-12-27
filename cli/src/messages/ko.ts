@@ -8,7 +8,8 @@ export const ko: Messages = {
     unknown: '설치 버전을 알 수 없습니다. 최신 버전',
     unavailable: '릴리스 정보를 가져올 수 없습니다.',
     empty: '확인할 워크로드가 없습니다.',
-    cli: '업데이트 명령  npm install -g @mirolab/astroctl@latest && astroctl init',
+    cli: '사용자 npm 설치  npm install -g @mirolab/astroctl@latest && astroctl init',
+    installer: 'Ubuntu 설치 스크립트  sudo env PATH="$PATH" npm install -g @mirolab/astroctl@latest && astroctl init',
     images:
       '릴리스 노트와 설치 스크립트의 이미지 다이제스트를 확인한 뒤 업데이트하세요. 중지된 정적 게임 서버는 astroctl cluster upgrade 명령으로 변경 내용을 미리 볼 수 있습니다.',
     context: '컨테이너 이미지도 확인하려면 astroctl updates --context NAME 명령을 실행하세요.',

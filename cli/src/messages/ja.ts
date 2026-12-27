@@ -8,7 +8,8 @@ export const ja: Messages = {
     unknown: '導入済みのバージョンが不明です。最新版',
     unavailable: 'リリース情報を取得できません。',
     empty: '対象のワークロードがありません。',
-    cli: '更新コマンド  npm install -g @mirolab/astroctl@latest && astroctl init',
+    cli: 'ユーザーの npm でインストール  npm install -g @mirolab/astroctl@latest && astroctl init',
+    installer: 'Ubuntu インストーラー  sudo env PATH="$PATH" npm install -g @mirolab/astroctl@latest && astroctl init',
     images:
       'リリースノートを読み、インストーラーが新しいダイジェストを使うことを確認してから更新してください。停止中の静的ゲームサーバーでは astroctl cluster upgrade で変更をプレビューできます。',
     context: 'コンテナイメージも確認するには astroctl updates --context NAME を実行してください。',

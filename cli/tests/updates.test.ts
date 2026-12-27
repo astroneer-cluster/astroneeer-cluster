@@ -37,8 +37,24 @@ it('accepts the reviewed inventory and recognizes every image pinned by the Ubun
       .find((line) => line.endsWith('_IMAGE=' + registry + name))
       ?.split('_')[0]
     const pin = setup.match(new RegExp('^' + variable + '_DIGEST=(.*)$', 'm'))?.[1]
-    expect(Object.values(versions), name).toContain(pin)
+    const latest = Object.keys(versions)
+      .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+      .at(-1)!
+    expect(versions[latest], name).toBe(pin)
   }
+})
+
+it('recognizes the three service images installed by astroctl v0.8.0', async () => {
+  const { inventory } = await releases(true, async () => new Response(readFileSync('cli/updates.json')))
+  expect(inventory?.images['astro-api']['0.1.0']).toBe(
+    'sha256:8250164e8e637541d823d44c3eaae2954268bd4fa63bce5477b0c325e14a4f3f',
+  )
+  expect(inventory?.images['astro-router']['0.1.0']).toBe(
+    'sha256:4c3d9ded2c4d91861d5b213a3d3e1c4d8e498dd84238e2465665340c8cbc02e2',
+  )
+  expect(inventory?.images['astro-checker']['0.1.0']).toBe(
+    'sha256:229737fccb670c651fa014bdbcd735bb067c91574a72f5cb5d1a9961aedca4df',
+  )
 })
 
 it('checks only the public npm latest package without a context and compares numeric stable versions', async () => {
