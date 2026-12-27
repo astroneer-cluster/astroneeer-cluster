@@ -263,7 +263,7 @@ astroctl saves factory
 | --- | --- | --- |
 | ノード | どのコンピューターを外しますか? 1 台目のノードは外せません。 | `kubectl get nodes` |
 | そのノードのワールド | それぞれのワールドをどこに移しますか? それとも削除してもかまいませんか? | [ワールドごとのストレージを表示するコマンド](#新しいサーバーを別のノードやストレージに作る) |
-| 時間 | そのノードのサーバーを停止してもかまいませんか? `playit-agent` や `astro-router-relay` がそのノードにある場合は、すべてのサーバーの接続が少しの間切れます。 | `kubectl get pods -A -o wide --field-selector spec.nodeName=<名前>` |
+| 時間 | そのノードのサーバーを停止してもかまいませんか? `playit-agent` や `astro-router-relay` がそのノードにある場合は、すべてのサーバーの接続が少しの間切れます。Playit を使わない場合、リレーは常に最初のノードで動きます。 | `kubectl get pods -A -o wide --field-selector spec.nodeName=<名前>` |
 
 ワールドを移さずに削除するには、[サーバーを 1 台削除する](astroctl.md#サーバーを-1-台削除する)を参照してください。先にストレージが対応しているか確認してください。
 

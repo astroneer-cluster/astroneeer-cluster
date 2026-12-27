@@ -51,7 +51,7 @@ astroctl list
 
 - The address is only `https://hostname`, with a port if needed. Do not add `/api`.
 - The profile stores the address and the file paths. Do not write the token itself into a command.
-- The installer keeps its tokens and certificates in `~/.astroneer/pki`. The management API listens on port 443 of that computer. To use it from another computer, that port must be reachable and the host name must point to it.
+- The installer keeps its tokens and certificates in `~/.astroneer/pki`. The management API listens on port 443 of that computer. To use it from another computer, that port must be reachable and the host name must point to it. From version 0.13.0 the address of that computer works as well, see [Manage from another computer](operate.md#manage-from-another-computer).
 - `astroctl auth logout` deletes only the profile on this computer. The token stays valid.
 
 | Permission | Allows |
@@ -100,10 +100,10 @@ Commands that look at the cluster never show the content of Secrets. Commands th
 | Namespace | Purpose |
 | --- | --- |
 | `astro-servers` | One Pod per server, with the game and its health checker, and the storage of the worlds |
-| `astro-router` | Management API, the controller for start and stop, the UDP relay and the Playit agent |
+| `astro-router` | Management API, the controller for start and stop, the UDP relay and, if you use it, the Playit agent |
 | `kube-system` | DNS, Traefik and storage of K3s |
 
-Game traffic goes over UDP from the Playit agent to the relay and then to the game. Management requests use only HTTPS on TCP port 443. The management port of the game (RCON) is not reachable from outside.
+Game traffic goes over UDP from the Playit agent, or without Playit from a port of the computer, to the relay and then to the game. Management requests use only HTTPS on TCP port 443. The management port of the game (RCON) is not reachable from outside.
 
 ## Delete a single server
 
@@ -129,7 +129,7 @@ astroctl delete factory --context astroneer --maintenance --apply --confirm fact
 
 The command stops the game, compares the backup with the offline world, verifies its saves and SHA-256, then deletes the server and checks that both the claim and volume are gone. Keep the reported archive private, by default in `~/.astroneer/backup`. It includes passwords. Check the remaining servers with `astroctl cluster status --context astroneer`.
 
-The ID and port stay reserved. The Playit tunnel stays in your account. After deleting an installer server, check the new numbering in `setup/servers.env` and match `SERVER_COUNT` and the numbered settings in `.env` before using the installer again. After the last installer server, the relay stays stopped until you install a new server.
+The ID and port stay reserved. The Playit tunnel stays in your account, and port forwarding stays in your router. After deleting an installer server, check the new numbering in `setup/servers.env` and match `SERVER_COUNT` and the numbered settings in `.env` before using the installer again. After the last installer server, the relay stays stopped until you install a new server.
 
 **If interrupted**, preserve the backup and inspect cluster status. A failed backup can leave the game stopped. If the `astroctl-deletion` lock remains in `astro-router`, have the operator compare the backup digest and recorded resources with the cluster before recovery. Never remove the lock or a finalizer just to retry.
 

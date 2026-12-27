@@ -170,7 +170,7 @@ echo mine | tee "$setup/notes" > "$setup/site.yaml"
 try_run ''
 [ "$status" = 0 ] || fail "a run without a problem fails: $out"
 no_runs 'a finished run'
-[ "$(ls "$setup" | paste -sd' ')" = 'notes servers.env site.yaml' ] && [ "$(cat "$setup/notes" "$setup/site.yaml" | xargs)" = 'mine mine' ] || fail "a run changes other files: $(ls "$setup")"
+[ "$(ls "$setup" | paste -sd' ')" = 'network.env notes servers.env site.yaml' ] && [ "$(cat "$setup/notes" "$setup/site.yaml" | xargs)" = 'mine mine' ] || fail "a run changes other files: $(ls "$setup")"
 for problem in 'deploy() { die games_changed; }' 'deploy() { false; }' 'deploy() { echo "$NO_SUCH_VALUE"; }' 'deploy() { kill -'{TERM,HUP}' "$BASHPID"; sleep 1; }'; do
   mkdir -p "$setup/failed-run"; echo old > "$setup/failed-run/old.json"
   try_run "$problem"
@@ -330,6 +330,26 @@ check many '[.[] | select(.kind == "Role") | .rules[].resourceNames // empty | s
 check many '[.[] | select(.kind == "NetworkPolicy") | (.spec.ingress // [], .spec.egress // [])[] | .ports // [] | map(.port) | select(index("world-1"))] | length == 5 and all(sort == '"$all)"
 if grep -qwE 'factory|second' "$tmp/many.json"; then fail 'a default ID is left'; fi
 
+# The management API also answers under the addresses of the computer, always with TLS.
+check two '[.[] | select(.kind == "Ingress")] | length == 1 and (.[0].spec | (.rules | map([.host, .http.paths[].path, .http.paths[].backend.service.name])) == [["astro.example.test", "/api", "astro-api"], [null, "/api", "astro-api"]] and .tls[0].secretName == "astro-api-ingress-tls")'
+check two '[.[] | select(.kind == "TLSStore") | [.metadata.name, .metadata.namespace, .spec.defaultCertificate.secretName]] == [["default", "astro-router", "astro-api-ingress-tls"]]'
+# With Playit the game ports stay inside the cluster, because an open port would bypass the firewall of Playit.
+if grep -qE 'hostPort|relay-from-outside' "$tmp/two.json"; then fail 'Playit opens ports of the computer'; fi
+
+# Without Playit, the relay takes the ports of node 1, and nothing of Playit is left.
+PLAYIT=no NODE2_NAME=
+render direct 'base 192.168.0.9 8777 10.43.0.203' 'moon 192.168.0.9 8778 10.43.0.203'
+check direct '.[] | select(.kind == "Deployment" and .metadata.name == "astro-router-relay") | .spec.replicas == 1 and .spec.template.spec.nodeSelector == {"kubernetes.io/hostname": "node-1"} and
+  .spec.template.spec.containers[0].ports == [{name: "base", containerPort: 8777, hostPort: 8777, protocol: "UDP"}, {name: "moon", containerPort: 8778, hostPort: 8778, protocol: "UDP"}]'
+check direct '[.[] | select(.kind == "NetworkPolicy" and .metadata.name == "relay-from-outside") | .spec] | length == 1 and .[0].podSelector.matchLabels == {"app.kubernetes.io/name": "astro-router-relay"} and
+  .[0].ingress == [{from: [{ipBlock: {cidr: "0.0.0.0/0"}}], ports: [{protocol: "UDP", port: "base"}, {protocol: "UDP", port: "moon"}]}]'
+check direct '[.[] | .. | objects | select(has("hostPort"))] | length == 2'
+check direct "$relay_ports"' == [{name: "base-relay", ip: "10.43.0.203", ports: [[8777, "base"], [8778, "moon"]]}]'
+check direct '[.[] | select(.kind == "Service") | .spec.type // "ClusterIP"] | unique == ["ClusterIP"]'
+check direct "[${registry}[].endpoint] == [\"192.168.0.9:8777\", \"192.168.0.9:8778\"]"
+if grep -q playit-agent "$tmp/direct.json"; then fail 'an agent of Playit is left'; fi
+PLAYIT='' NODE2_NAME=node-2
+
 # A rerun must never touch the replica count of a running game.
 render nodes "$one" "$two"
 kept() { drop_objects "$tmp/nodes.json" StatefulSet "$@" | jq -r '.items[] | select(.kind == "StatefulSet") | .metadata.name' | sort | xargs; }
@@ -419,6 +439,7 @@ rejects eval 'SERVER_1_ORIGIN=192.168.0.2; check_values'
 rejects eval 'choose "$one" "${two/35770/35769}"; check_values'
 rejects eval 'choose "$one" "$two" "moon 192.0.2.57 35771 192.168.0.2"; check_values'
 rejects eval 'API_HOST="bad host"; check_values'
+rejects eval 'API_HOST=192.168.0.9; check_values'
 rejects use_tunnel SERVER_1 'example.invalid 35769 10.43.0.77 8777'
 
 for id in a my-base-2 abcdefghijklmno true n; do valid_id "$id" || fail "refused ID: $id"; done
@@ -508,6 +529,68 @@ found=$(unset KUBECONFIG; HOME=$tmp WORK=$tmp/main; preflight() { :; }; collect(
   [ "$NODE2_DISTRO" = node-2 ] && grep -q 'NODE2_DISTRO and PLAYIT_KEY_2' "$tmp/node2" || fail 'node 2 is not asked again'
 )
 (k() { return 1; }; [ -z "$(node2_problem '')" ]) || fail 'a new installation needs node 2'
+
+# Playit is a choice. Whoever has it keeps it, and a key in the settings is enough.
+answers_in() { WORK=$tmp/$1; mkdir "$WORK"; }  # a folder of its own for the last answers
+used_work=$WORK
+answers_in no-answers
+collect_test() (  # expected settings...
+  want=$1; shift
+  forget; unset PLAYIT PUBLIC_IP PLAYIT_KEY_1 PLAYIT_KEY_2 NODE2_DISTRO API_HOST
+  ASSUME_YES=yes WSL=no lookup=198.51.100.7
+  k() { return 1; }
+  curl() { [ -n "$lookup" ] && echo "$lookup"; }
+  ask_servers() { :; }
+  check_node2() { :; }
+  for setting in "$@"; do eval "$setting"; done
+  collect > "$tmp/collected"
+  [ "$PLAYIT|$PUBLIC_IP|$PLAYIT_KEY_1" = "$want" ] || fail "the answers are '$PLAYIT|$PUBLIC_IP|$PLAYIT_KEY_1', not '$want'"
+)
+collect_test 'no|198.51.100.7|'
+collect_test "yes||$key" PUBLIC_IP= "PLAYIT_KEY_1=$key"
+collect_test 'no|198.51.100.7|' PLAYIT=no "PLAYIT_KEY_1=$key"
+collect_test 'no|192.168.0.9|' PUBLIC_IP=192.168.0.9
+# Without a key these runs stop instead of leaving Playit.
+rejects collect_test '' 'k() { [[ $* == *"get deployment playit-agent"* ]]; }'
+rejects collect_test '' WSL=yes
+rejects collect_test '' lookup=
+rejects collect_test '' PLAYIT=maybe
+rejects collect_test '' PLAYIT=no NODE2_DISTRO=node-2
+for ip in 0.0.0.0 127.0.0.1 224.0.0.1 256.1.1.1 1.2.3 host; do rejects collect_test '' "PUBLIC_IP=$ip"; done
+collect_test 'no|198.51.100.7|' PLAYIT=no WSL=yes; grep -q 'cannot reach servers in WSL' "$tmp/collected" || fail 'the limit of WSL is not mentioned'
+answers_in earlier-installer
+echo SERVER_COUNT=1 > "$WORK/servers.env"; rejects collect_test ''
+# The last answers count. astroctl delete refuses unknown lines in servers.env.
+(choose "$one"; PLAYIT=no PUBLIC_IP=192.168.0.9; save_servers)
+if grep -vE '^(SERVER|PORT)_' "$WORK/servers.env"; then fail 'astroctl delete cannot read servers.env'; fi
+collect_test 'no|192.168.0.9|'
+(choose "$one"; PLAYIT=no PUBLIC_IP=203.0.113.5; save_servers)
+collect_test 'no|198.51.100.7|'
+collect_test 'no|203.0.113.5|' lookup=
+answers_in no-ports
+
+# Without Playit, servers get ports of this computer that nobody uses.
+ports_test() (  # expected ids settings...
+  want=$1; read -ra SERVERS <<< "$2"; shift 2
+  forget; SERVER_COUNT=${#SERVERS[@]} PLAYIT=no PUBLIC_IP=198.51.100.7 API_HOST=a.test WSL=no used=
+  k() { return 1; }
+  ss() { for port in $used; do echo "UNCONN 0 0 0.0.0.0:$port 0.0.0.0:*"; done; }
+  for setting in "$@"; do eval "$setting"; done
+  PLAYIT_KEY_1='' PLAYIT_KEY_2=''  # as collect leaves them
+  find_ports; check_values
+  got=$(for ((n = 1; n <= SERVER_COUNT; n++)); do setting "$n" IP; printf ' '; setting "$n" PORT; printf ' '; done)
+  [ "$got" = "$want " ] || fail "addresses are '$got', not '$want'"
+)
+ports_test '198.51.100.7 8777 198.51.100.7 8778' 'a b'
+ports_test '198.51.100.7 8778 198.51.100.7 8780' 'a b' 'used="8777 8779"'
+ports_test '198.51.100.7 8778 192.0.2.9 8777' 'a b' SERVER_2_IP=192.0.2.9 SERVER_2_PORT=8777
+rejects ports_test '' a SERVER_1_PORT=8777 used=8777
+rejects ports_test '' a SERVER_1_PORT=8472
+rejects ports_test '' 'a b' SERVER_1_PORT=8777 SERVER_2_PORT=8777
+answers_in ports
+(choose 'b 192.0.2.55 8777 10.43.0.3' 'c 192.0.2.55 35769 10.43.0.3'; save_servers); echo 'RETIRED_old=8778' >> "$WORK/servers.env"
+ports_test '198.51.100.7 8779 198.51.100.7 8777 198.51.100.7 35769' 'a b c'
+WORK=$used_work
 
 # Servers take UDP ports: from several tunnels, or from one tunnel with a range.
 tunnel() { printf '{"port_type":"%s","port_count":%s,"display_address":"%s","agent_config":{"fields":[{"name":"local_ip","value":"%s"},{"name":"local_port","value":"%s"}]}}' "$@"; }
@@ -709,6 +792,27 @@ rejects two 'pvc running' '["--public-ip","192.0.2.56","--public-port","8777"]'
   [ "$(ls "$WORK" | paste -sd' ')" = 'applied.json apply.log log run' ] || fail "other files are left next to the settings: $(ls "$WORK")"
 )
 
+# Each way to connect takes away what only the other one needs, and never a default certificate of somebody else.
+unused_test() (  # PLAYIT namespaces with a default TLSStore
+  choose "$one"
+  PLAYIT=$1 owners=$2 WORK=$tmp/deploy RUN=$tmp/deploy/run NODE2_NAME='' CLASS_OF=() SET_CLASS=()
+  printf '{"items":[{"kind":"TLSStore","metadata":{"name":"default"}},{"kind":"Service","metadata":{"name":"x"},"spec":{}}]}' > "$RUN/site.json"
+  k() {
+    case "$*" in
+      *'get namespace'*) echo namespace/astro-servers ;;
+      *'get tlsstores'*) echo "$owners" ;;
+      'apply -f '*) jq -r '"applied " + (.items | map(.kind) | join(" "))' "$3" >&2 ;;
+      *delete* | *rollout*) echo "$*" >&2 ;;
+    esac
+  }
+  { deploy > /dev/null; } 2>&1
+)
+out=$(unused_test no '')
+[[ $out == *'applied TLSStore Service'*deployment/playit-agent*secret/playit-agent*networkpolicy/playit-egress* && $out != *'status deploy/playit-agent'* && $out != *relay-from-outside* ]] || fail "wrong objects without Playit: $out"
+out=$(unused_test yes astro-router)
+[[ $out == *'applied TLSStore Service'*'delete --ignore-not-found networkpolicy/relay-from-outside'*'status deploy/playit-agent '* && $out != *secret/* ]] || fail "wrong objects with Playit: $out"
+[[ $(unused_test yes $'astro-router\nshop') == *'delete --ignore-not-found tlsstores.traefik.io/default'*'applied Service'* ]] || fail 'the default certificate of another namespace is lost'
+
 # New worlds go to the chosen storage and node. A claim cannot change its class, so a server that exists keeps its own.
 placed() (  # settings
   choose "$one" "$two"
@@ -868,6 +972,18 @@ for host in other.example.test astro.example.test; do
   renew_certificates "$tmp/pki" "$host" base >/dev/null
   is_for "$tmp/pki/ingress.crt" "$host" && [ "$(sums ./{router-control,base-checker,ingress-ca}.crt)" = "$before" ] || fail "the certificate is not for $host"
 done
+# The addresses of the computer are in the certificate too, and a new one replaces only this certificate.
+for ip in 192.168.0.9 192.168.0.10; do
+  API_IPS=(127.0.0.1 "$ip")
+  renew >/dev/null
+  is_for "$tmp/pki/ingress.crt" "astro.example.test ${API_IPS[*]}" && [ "$(sums ./{router-control,base-checker,ingress-ca}.crt)" = "$before" ] || fail "the certificate is not for ${API_IPS[*]}"
+  [ -z "$(renew)" ] || fail 'a certificate with addresses is renewed again'
+done
+if is_for "$tmp/pki/ingress.crt" 192.168.0.9; then fail 'an old address stays in the certificate'; fi
+API_IPS=()
+ips_test() ( WSL=$1 PLAYIT=$2 PUBLIC_IP=198.51.100.7; host_ip() { echo 192.168.0.9; }; choose_api_ips; echo "${API_IPS[*]}" )
+[ "$(ips_test no no)|$(ips_test no yes)|$(ips_test yes yes)" = '127.0.0.1 192.168.0.9 198.51.100.7|127.0.0.1 192.168.0.9|127.0.0.1' ] || fail "wrong addresses: $(ips_test no no)"
+
 # A run that stops halfway leaves files that work, and the next one renews the rest.
 end_in 119 825
 (eval "whole_$(declare -f leaf)"; leaf() { [ "$1" != api-management ] || exit 1; whole_leaf "$@"; }; renew) >/dev/null 2>&1 && fail 'the renewal was not interrupted'
@@ -1018,6 +1134,18 @@ out=$(agents_test 'echo "no space left" >&2; return 1' 2>&1) || fail 'missing ag
 [[ $out == *'no space left'* && $out != *Codex* ]] || fail "wrong summary without agent files: $out"
 out=$(agents_test 'echo steps; echo rules > "$2/AGENTS.md"' 2>&1)
 [[ $out == *"Start them in $tmp/agents"* && $out != *steps* ]] || fail "the agent files are not named: $out"
+
+# Without Playit, the summary asks the port of this computer and names what a router has to forward.
+direct_summary() (  # replies
+  WORK=$tmp/agents/setup PKI=$tmp/pki START=yes WSL=no PLAYIT=no silent=$1
+  choose 'base 198.51.100.7 8777 10.43.0.203' 'moon 198.51.100.7 8778 10.43.0.203'
+  host_ip() { echo 192.168.0.9; }
+  probe_public() { echo "$*" > "$tmp/probed"; printf '%s\n' $silent; }
+  summary
+)
+out=$(direct_summary '15 0')
+[ "$(cat "$tmp/probed")" = '192.168.0.9 8777 192.168.0.9 8778' ] || fail "the wrong address is asked: $(cat "$tmp/probed")"
+[[ $out == *'198.51.100.7:8777  replies on this computer 15/15'*'198.51.100.7:8778  no reply on this computer.'*'to 192.168.0.9: 8777 8778'*'--url https://192.168.0.9 --ca ingress-ca.crt'* ]] || fail "wrong summary without Playit: $out"
 
 # The final check reports every address, also when one of them is silent.
 node -e 'const s = require("dgram").createSocket("udp4"); s.on("message", (m, r) => s.send(m, r.port, r.address)); s.bind(0, "127.0.0.1", () => console.log(s.address().port)); setTimeout(() => process.exit(), 15000)' > "$tmp/echo" &

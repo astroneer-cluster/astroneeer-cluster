@@ -2,7 +2,7 @@
 
 English · [한국어](../ko/install.md) · [日本語](../ja/install.md)
 
-One command on Ubuntu installs K3s, astroctl, Playit and your ASTRONEER servers. Prepare [step 1](#1-prepare-ubuntu) and [step 2](#2-set-up-playit) first, then run the command in [step 3](#3-install). The installer asks for the Playit key, the server names and everything else it needs.
+One command on Ubuntu installs K3s, astroctl and your ASTRONEER servers, with or without Playit tunnels. Prepare [step 1](#1-prepare-ubuntu) and [step 2](#2-set-up-playit) first, then run the command in [step 3](#3-install). The installer asks for the server names and everything else it needs.
 
 ## Supported environments
 
@@ -62,7 +62,7 @@ hostname=astroneer-1
 
 ### Ubuntu without WSL
 
-If `ufw` is on, allow the internal traffic of K3s. Players join through Playit, so your router needs no port forwarding.
+If `ufw` is on, allow the internal traffic of K3s. With Playit your router needs no port forwarding.
 
 ```sh
 sudo ufw allow from 10.42.0.0/16
@@ -71,7 +71,7 @@ sudo ufw allow from 10.43.0.0/16
 
 ## 2. Set up Playit
 
-[Playit](https://playit.gg) is a tunnel service. It lets players reach your server without any change to your router.
+[Playit](https://playit.gg) is a tunnel service. It lets players reach your server without any change to your router. If players can reach this computer directly, go on with [Connect without Playit](#connect-without-playit).
 
 1. Sign up for Playit and create an agent to get its **key**. The key has 64 hexadecimal digits.
 2. Create UDP tunnels on the [tunnel page](https://playit.gg/account/tunnels). Every server needs its own UDP port. You can put several ports into one tunnel or create several tunnels.
@@ -89,6 +89,19 @@ sudo ufw allow from 10.43.0.0/16
 - Run each agent key in one place only. Two nodes need two agents.
 
 The installer looks up the public addresses and ports with the key. A server keeps its port when you run the installer again. With several tunnels, the installer assigns the servers to them in turn. With two nodes, odd servers prefer the tunnels of the first agent and even servers those of the second.
+
+### Connect without Playit
+
+From version 0.13.0 you can answer `no` to the question about Playit. Players then connect to a UDP port of this computer. Joining from Steam in this way is not tested yet.
+
+- The first server gets UDP port 8777, the next one 8778 and so on. The installer skips ports that another program uses. A server keeps its port when you run the installer again.
+- Behind a router, forward each UDP port to the same port of this computer. At the end, the installer shows the ports and the address of this computer in your network. Give the computer a fixed address in the router.
+- If your provider or a hosting company has its own firewall, open the UDP ports there too.
+- You need a public IPv4 address. If the address that your router shows differs from `curl -4 https://api.ipify.org`, your provider shares one address among several customers. Use Playit then.
+- When your public address changes, stop the servers and run the installer again. The game registers the address when it starts.
+- Everybody on the internet can reach the open ports, so set a password to join. Playit has a firewall for this, a port of your computer does not.
+- In WSL, other computers cannot reach the ports without your own changes to the network of Windows. This is not tested. Use Playit there.
+- Two nodes set up by the installer need Playit.
 
 ## 3. Install
 
@@ -110,7 +123,9 @@ bash ubuntu-setup.sh
 
 | Question | Answer |
 | --- | --- |
-| Key of the first Playit agent | The key from step 2. It is not shown on the screen. |
+| Use Playit tunnels? | `yes` or `no`. The installer suggests `yes` in WSL and if you already use Playit, otherwise `no`. |
+| Public IPv4 address that players use to reach this computer | Only asked without Playit. Press Enter if the suggestion is right. |
+| Key of the first Playit agent | Only asked with Playit. The key from step 2. It is not shown on the screen. |
 | WSL distribution to use as node 2 | A name from `wsl.exe --list`. Press Enter for one node. |
 | Key of the second Playit agent | Only asked with two nodes |
 | Host name of the management API | Press Enter to keep the suggestion. |
@@ -158,7 +173,7 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
   rm ~/astro.env
 ```
 
-For two nodes, add `PLAYIT_KEY_2=<second key>` and `NODE2_DISTRO=Astroneer-2`. If the installation fails, fix the cause and run the last commands again.
+To connect without Playit, write `PLAYIT=no` instead of the key. `PUBLIC_IP` sets the address and `SERVER_1_PORT` the UDP port of a server if you do not want the suggestions. For two nodes, add `PLAYIT_KEY_2=<second key>` and `NODE2_DISTRO=Astroneer-2`. If the installation fails, fix the cause and run the last commands again.
 
 | Option | Effect |
 | --- | --- |
@@ -176,7 +191,7 @@ astroctl 0.11.0 or later has two more settings for [nodes and storage](cluster.m
 | Part | Limit |
 | --- | --- |
 | Installer | 128 servers. The router does not support more. The installer stops before it changes anything. |
-| Playit | One UDP port for each server |
+| Playit or your router | One UDP port for each server |
 | Memory, CPU and disk of the PC | The installer does not check them. By default all games run on node 1, also with two nodes. Version 0.11.0 and later can [put a new server on another node](cluster.md#put-a-new-server-on-another-node-or-storage). |
 
 The games start one after the other, so many servers take a long time. A setup with 100 servers was tested up to the deployment. 100 running games were not tested.
@@ -186,12 +201,12 @@ The games start one after the other, so many servers take a long time. A setup w
 | Step | What happens | Result |
 | --- | --- | --- |
 | 1 | Check the computer, install the needed Ubuntu packages and Node.js 24 | |
-| 2 | Look up the Playit tunnels, show a summary and ask for confirmation | |
+| 2 | Look up the Playit tunnels or choose the UDP ports, show a summary and ask for confirmation | |
 | 3 | Install K3s v1.35.5 | `~/.kube/config`, `~/.astroneer/storage` |
 | 4 | Install astroctl 0.12.0 | `/usr/local/bin/astroctl`, the host name of the management API in `/etc/hosts`. In WSL also `generateHosts=false` in `/etc/wsl.conf` |
 | 5 | Create deployment files, certificates and tokens | `~/.astroneer/site`, `~/.astroneer/pki` |
 | 6 | Connect node 2 if you use two nodes | Bridge `astro-br0`, namespace `astro-node2` |
-| 7 | Deploy the services and the Playit agent, sign in to the management API, prepare the files for coding assistants | Namespaces `astro-router` and `astro-servers` |
+| 7 | Deploy the services and, if you use it, the Playit agent, sign in to the management API, prepare the files for coding assistants | Namespaces `astro-router` and `astro-servers` |
 | 8 | Write the game settings and start the games | PVC `saved-<ID>-0` |
 | 9 | Add the automatic start to Windows if you answered `yes` in WSL | Task `Astroneer WSL <distribution>` |
 | 10 | Check for UDP replies at the public address | |
@@ -208,7 +223,7 @@ All files for installation and operation are in `~/.astroneer`.
 | `backup` | Backups of the worlds |
 | `pki` | Certificates and management tokens. Back them up separately and do not share them. |
 | `site` | Deployment files of the installer |
-| `setup` | `servers.env` with the IDs and ports of your servers, which the next run needs, and `apply.log` of the last deployment. Versions up to 0.10.0 also leave working files such as `site.json` and downloads here. Version 0.11.0 and later keep only the working files of a failed run, in `failed-run`, until the installer runs again. You can delete everything except `servers.env`. |
+| `setup` | `servers.env` with the IDs and ports of your servers, which the next run needs, and `apply.log` of the last deployment. Versions up to 0.10.0 also leave working files such as `site.json` and downloads here. Version 0.11.0 and later keep only the working files of a failed run, in `failed-run`, until the installer runs again. From version 0.13.0 `network.env` keeps your choice about Playit. You can delete everything except `servers.env` and `network.env`. |
 | `.agents`, `.claude` | Optional files for [coding assistants](operate.md#manage-servers-with-a-coding-assistant), written by `astroctl init`. Keep `.agents/astroctl.sha256`. It shows which of these files you changed. |
 
 Do not move or change files in `storage` while a server runs. Worlds from installers up to 0.6.0 can be in `/var/lib/rancher/k3s/storage`.
@@ -229,6 +244,7 @@ A running server keeps its current settings. The installer does not change the g
 
 | Question on another run | Answer |
 | --- | --- |
+| Use Playit tunnels? | Press Enter to keep your choice. To change it, stop all servers first, because their addresses change. Without Playit, the installer removes the agent and its key from the cluster. |
 | Playit key | The key you used before. The installer does not read it from the cluster. Two nodes need the second key too. |
 | Host name of the management API | The name you used before. `grep '"url"' ~/.astroneer/auth.json` shows it. |
 | Number of servers and management IDs | The installer suggests your last answers. Enter a larger number to add servers. |
@@ -271,7 +287,7 @@ To uninstall with the defaults and without questions, use `| bash -s -- --yes`. 
 | This cluster in your kubeconfig and the `KUBECONFIG` setting for bash, zsh and fish | Other clusters in your kubeconfig and `.bak` files. With other clusters, the `KUBECONFIG` setting stays too. |
 | The host name of the management API in `/etc/hosts` | `generateHosts=false` in `/etc/wsl.conf` |
 | `astroctl` | Ubuntu packages such as `curl` and `openssl`, and `ufw` rules you added |
-| The automatic start in Windows, node 2 and the bridge (WSL) | The agent and tunnels in your Playit account |
+| The automatic start in Windows, node 2 and the bridge (WSL) | The agent and tunnels in your Playit account, port forwarding in your router |
 
 - Everything inside `setup`, `pki`, `site` and `storage` is deleted, also files that you put there.
 - Up to version 0.10.0, the script also deletes `~/.astroneer/cluster`. This installer does not create that folder. It comes from `astroctl cluster install` or from you and may hold older worlds, so move it elsewhere first. Later versions keep it.

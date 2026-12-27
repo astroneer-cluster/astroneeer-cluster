@@ -15,13 +15,13 @@ Replace `factory` in the examples with the management ID of your server and `$ct
 | `The network of K3s from a deleted or stopped WSL distribution is still active`, `HTTPS was not ready in time` | Run `wsl.exe --shutdown` in PowerShell and run the installer again. This stops every distribution. |
 | `The existing server ... is missing from your answers` | Enter the number and the management IDs of all installed servers. |
 | `This cluster has a second node` | Enter `NODE2_DISTRO` and `PLAYIT_KEY_2`. |
-| `The address of the running ... server differs from its tunnel` | Stop it with `astroctl stop <ID> --wait` and run the installer again. |
+| `The address of the running ... server differs from` its tunnel or the new one | Stop it with `astroctl stop <ID> --wait` and run the installer again. |
 | `Both distributions have the same host name` | Give them different names with `hostname` in [step 1](install.md#wsl). |
 | `... did not start` | The first download can take more than 15 minutes and continues. Wait a few minutes and run the installer again. It then starts the other servers and registers the automatic start. |
 
 ## No reply from outside
 
-If the installer shows `no reply from outside` or Steam does not show the server, check these points in order.
+If the installer shows `no reply from outside` or Steam does not show the server, check these points in order. Without Playit, skip steps 2 and 3. Check that the router forwards the UDP port of the server to this computer, and that `PublicIP` is still your public address.
 
 1. Look at `local.state` in `astroctl status factory`. If it is not `ready`, the game is still starting or has stopped.
 2. Check that the Playit firewall allows the public IP address of the PC that wants to join. `curl -4 https://api.ipify.org` on that PC shows it. This is the most common cause. The check of the installer also needs the public IP address of the server computer.

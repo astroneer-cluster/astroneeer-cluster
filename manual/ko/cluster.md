@@ -263,7 +263,7 @@ astroctl saves factory
 | --- | --- | --- |
 | 노드 | 어느 컴퓨터를 뺄까요? 첫 번째 노드는 뺄 수 없습니다. | `kubectl get nodes` |
 | 그 노드의 월드 | 월드를 각각 어디로 옮길까요? 아니면 삭제해도 되나요? | [월드마다 저장소를 보여 주는 명령](#새-서버를-다른-노드나-저장소에-만들기) |
-| 시간 | 그 노드의 서버를 꺼도 되나요? `playit-agent`나 `astro-router-relay`가 그 노드에 있으면 모든 서버의 접속이 잠시 끊깁니다. | `kubectl get pods -A -o wide --field-selector spec.nodeName=<이름>` |
+| 시간 | 그 노드의 서버를 꺼도 되나요? `playit-agent`나 `astro-router-relay`가 그 노드에 있으면 모든 서버의 접속이 잠시 끊깁니다. Playit을 쓰지 않으면 릴레이는 항상 첫 번째 노드에서 실행됩니다. | `kubectl get pods -A -o wide --field-selector spec.nodeName=<이름>` |
 
 월드를 옮기지 않고 삭제하려면 [서버 한 대 삭제](astroctl.md#서버-한-대-삭제)를 따르세요. 먼저 해당 저장소가 지원되는지 확인하세요.
 

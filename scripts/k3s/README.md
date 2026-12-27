@@ -2,7 +2,7 @@
 
 | File | Purpose |
 | --- | --- |
-| `ubuntu-setup.sh` | Installs K3s, astroctl, Playit and the game servers on Ubuntu or WSL 2. [Manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md) |
+| `ubuntu-setup.sh` | Installs K3s, astroctl and the game servers on Ubuntu or WSL 2, with or without Playit. [Manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md) |
 | `ubuntu-uninstall.sh` | Backs up the worlds and removes the installation. [Manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md#uninstall) |
 | `render-rust-candidate.sh`, `verify-workload-access.sh` | Tools for isolated test clusters, described below |
 | `shared-builds.sh` | [Install a pinned Steam build and select it for a stopped static server](#shared-steam-builds) |

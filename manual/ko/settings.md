@@ -59,7 +59,7 @@ astroctl start factory --wait --timeout 1500
 
 | 항목 | 이유 |
 | --- | --- |
-| `PublicIP`, `Engine.ini`의 `Port` | Playit 터널의 주소와 포트입니다. 서버를 시작할 때마다 다시 기록합니다. |
+| `PublicIP`, `Engine.ini`의 `Port` | 플레이어가 접속하는 주소와 포트입니다. Playit 터널 또는 이 컴퓨터의 주소입니다. 서버를 시작할 때마다 다시 기록합니다. |
 | `ConsolePort`, `ConsolePassword` | 관리 서비스가 게임에 명령을 보낼 때 씁니다. |
 | `ServerGuid` | 서버의 고유 ID입니다. |
 | `ServerAdvertisedName`, `HeartbeatInterval`, `VerbosePlayerProperties` | 서버 등록과 관리에 쓰는 값입니다. |

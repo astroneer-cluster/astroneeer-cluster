@@ -59,7 +59,7 @@ astroctl start factory --wait --timeout 1500
 
 | 項目 | 理由 |
 | --- | --- |
-| `PublicIP`、`Engine.ini` の `Port` | Playit トンネルのアドレスとポートです。起動するたびに書き直されます。 |
+| `PublicIP`、`Engine.ini` の `Port` | プレイヤーが接続するアドレスとポートです。Playit トンネルまたはこのコンピューターのアドレスです。起動するたびに書き直されます。 |
 | `ConsolePort`、`ConsolePassword` | 管理サービスがゲームにコマンドを送るときに使います。 |
 | `ServerGuid` | サーバーの固有 ID です。 |
 | `ServerAdvertisedName`、`HeartbeatInterval`、`VerbosePlayerProperties` | サーバーの登録と管理に使う値です。 |

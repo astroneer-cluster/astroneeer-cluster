@@ -66,9 +66,10 @@ K3s itself: `systemctl status k3s --no-pager` and `journalctl -u k3s -n 50 --no-
 ## A player cannot connect
 
 1. `status` must be `ready`, the world must have a free place, and `access.whitelist_only` must allow the player.
-2. `astroctl playit status --context CONTEXT` shows whether the key of the tunnel is there. `kubectl --context CONTEXT -n astro-router logs deploy/playit-agent --tail=20` should have `playit connected` and a `tunnel_count` above 0. A warning `SessionNotSetup` together with it is harmless.
-3. The firewall of the Playit account may block the public IP of the player. Only the user can look there.
-4. Only a real connection with Steam proves that the server can be reached.
+2. With `PLAYIT=no` in `~/.astroneer/setup/network.env` there is no Playit agent, and steps 3 and 4 do not apply. Instead `astroctl cluster ports --context CONTEXT --namespace astro-router` must show the port of the server as `hostPort` of the relay. The router has to forward this UDP port to the same port of this computer, and `PUBLIC_IP` in that file has to be the present public address. Only the user can look into the router.
+3. `astroctl playit status --context CONTEXT` shows whether the key of the tunnel is there. `kubectl --context CONTEXT -n astro-router logs deploy/playit-agent --tail=20` should have `playit connected` and a `tunnel_count` above 0. A warning `SessionNotSetup` together with it is harmless.
+4. The firewall of the Playit account may block the public IP of the player. Only the user can look there.
+5. Only a real connection with Steam proves that the server can be reached.
 
 ## A player reports lag
 

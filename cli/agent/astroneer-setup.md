@@ -21,9 +21,9 @@ manual=$(npm root -g)/@mirolab/astroctl/manual/en; ls "$manual"
 
 ## Fill the gaps before you start
 
-1. Find out what a command can tell: `astroctl list`, `astroctl players SERVER`, `astroctl --version` and `cat ~/.astroneer/setup/servers.env`, which has the numbers, IDs and ports of the servers and no secrets.
+1. Find out what a command can tell: `astroctl list`, `astroctl players SERVER`, `astroctl --version` and `cat ~/.astroneer/setup/servers.env`, which has the numbers, IDs and ports of the servers and no secrets. `~/.astroneer/setup/network.env` shows whether the installation uses Playit. Without this file it does.
 2. Compare the request with the table of the task in `assistant.md`. Ask for everything that is still open in one message, each with its default. Do not ask for what the user has already said.
-3. For a new server that is the ID, which cannot be changed later, the name in the game, whether joining needs a password, the owner and the maximum number of players. Also ask whether Playit has a free UDP port for it.
+3. For a new server that is the ID, which cannot be changed later, the name in the game, whether joining needs a password, the owner and the maximum number of players. With Playit, also ask whether it has a free UDP port for the server. With `PLAYIT=no` in `~/.astroneer/setup/network.env`, tell the user which UDP port the router has to forward.
 
 ## The settings file
 
@@ -37,7 +37,8 @@ sed -n 's/=<.*>$//p' ~/.astroneer/.env        # names of the values that the use
 ```
 
 - For keys and passwords write a mark such as `SERVER_2_PASSWORD=<password to join, or nothing>`. Ask the user to replace it in their own terminal with `nano ~/.astroneer/.env` and to tell you when it is done. Never ask for the value in the chat.
-- Every run needs the values in the first table of `assistant.md`, part "Information for each task": `PLAYIT_KEY_1`, `SUDO_PASSWORD` unless `sudo -n true` works, `NODE2_DISTRO` and `PLAYIT_KEY_2` with a second node in WSL, and `API_HOST` when the installation uses its own name.
+- Every run needs the values in the first table of `assistant.md`, part "Information for each task": `PLAYIT_KEY_1` unless `PLAYIT=no`, `SUDO_PASSWORD` unless `sudo -n true` works, `NODE2_DISTRO` and `PLAYIT_KEY_2` with a second node in WSL, and `API_HOST` when the installation uses its own name.
+- To change between Playit and direct connections, set `PLAYIT` and read "Connect without Playit" in `install.md`. All servers have to be stopped, because their addresses change. Never change it without the request of the user.
 - `SERVER_COUNT` is the number of all servers together. Match each number to the ID in `setup/servers.env`. After a deletion, the remaining servers may have new numbers. Have the user reconcile private settings in `.env` before rerunning the installer. Keep retired IDs and ports reserved.
 
 ## Check the scope of an update

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install K3s, astroctl, Playit and the Astroneer game servers on Ubuntu in one run.
+# Install K3s, astroctl and the Astroneer game servers on Ubuntu in one run, with or without Playit tunnels.
 # Runs inside Ubuntu, either installed directly or as a WSL 2 distribution.
 # Usage: bash ubuntu-setup.sh [--config FILE] [--yes] [--no-start] | --help
 #    or: curl -fsSL URL | bash -s -- [options]
@@ -58,11 +58,15 @@ K3S_KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 RENEWED=' '
 
 # Accepted settings. Each may come from --config, the environment or a prompt.
-KEYS=(PLAYIT_KEY_1 PLAYIT_KEY_2 API_HOST NODE2_DISTRO AUTOSTART SERVER_COUNT STORAGE_CLASS)
+KEYS=(PLAYIT PUBLIC_IP PLAYIT_KEY_1 PLAYIT_KEY_2 API_HOST NODE2_DISTRO AUTOSTART SERVER_COUNT STORAGE_CLASS)
 # Settings of each server, as SERVER_1_NAME, SERVER_2_NAME and so on.
 SERVER_KEYS='ID|NAME|PASSWORD|OWNER|MAX_PLAYERS|IP|PORT|ORIGIN|NODE'
 # The relay of ROUTER_DIGEST does not start with more servers.
 ROUTER_LIMIT=128
+# Address of the relay inside the cluster. Playit tunnels need a fixed one.
+RELAY_IP=10.43.0.203
+# Addresses for the certificate of the management API, next to its host name.
+API_IPS=()
 ASSUME_YES=no
 START=yes
 CONFIG=
@@ -89,7 +93,9 @@ Language
   curl -fsSL <address>/ubuntu-setup.sh | ASTROCTL_LANG=ja bash
 
 Setting keys
-  PLAYIT_KEY_1          key of the first Playit agent (required)
+  PLAYIT                yes uses Playit tunnels. no lets players connect to this computer directly.
+  PUBLIC_IP             address for players without Playit. Looked up when empty.
+  PLAYIT_KEY_1          key of the first Playit agent (required with Playit)
   PLAYIT_KEY_2          key of the second agent, which runs on node 2
   NODE2_DISTRO          WSL distribution to use as node 2 (WSL only)
   API_HOST              host name of the management API (default astro.example.test)
@@ -97,7 +103,7 @@ Setting keys
   SERVER_1_ID           management ID of the first server (default factory)
   SERVER_1_NAME, _PASSWORD, _OWNER, _MAX_PLAYERS   its game settings
   SERVER_1_IP, _PORT, _ORIGIN
-                        its tunnel address. Looked up from Playit when empty.
+                        its address for players. Chosen by the installer when empty.
                         The other servers use SERVER_2_, SERVER_3_ and so on.
                         FACTORY_ and SECOND_ of earlier versions still set servers 1 and 2.
   STORAGE_CLASS         storage of the worlds of new servers (default local-path)
@@ -125,6 +131,8 @@ messages_en() {
     [password_form]='Write SUDO_PASSWORD=password in {1} at the start of the line and without spaces around the equals sign.'
     [password_wrong]='sudo does not accept SUDO_PASSWORD in {1}. Quotes count as part of the password.'
 
+    [ask_playit]='Use Playit tunnels? Answer no if players can reach this computer directly, for example through UDP port forwarding. (yes/no)'
+    [ask_public_ip]='Public IPv4 address that players use to reach this computer'
     [ask_key_1]='Key of the first Playit agent'
     [ask_key_2]='Key of the second Playit agent'
     [ask_node2]='WSL distribution to use as node 2 (press Enter for none)'
@@ -139,6 +147,10 @@ messages_en() {
     [ask_continue]='Continue?'
     [cancelled]='Cancelled.'
 
+    [playit_answer]='PLAYIT must be yes or no.'
+    [public_ip_format]='{1} must be an IPv4 address that players can reach.'
+    [port_used]='Another program or K3s uses UDP port {1}. Stop that program or choose another port with {2}.'
+    [wsl_direct]='Warning. Other computers cannot reach servers in WSL unless you set up the network of Windows yourself. Playit works without that.'
     [key_1_format]='The first Playit key must be 64 hexadecimal digits.'
     [key_2_format]='The second Playit key must be 64 hexadecimal digits.'
     [keys_equal]='Both agents have the same key.'
@@ -228,7 +240,7 @@ messages_en() {
     [node_missing]='The cluster has no node {1}. Nothing was deployed. Add the node and run the same command again. Available nodes: {2}'
     [node_wsl]='{1} cannot be used on WSL. All worlds stay on the first distribution. Remove the line from the settings.'
     [new_world]='The world of {1} goes to the storage class {2} on the node {3}.'
-    [server_moved]='The address of the running {1} server differs from its tunnel ({2}). Stop it with astroctl stop {1} --wait and run this again.'
+    [server_moved]='The address of the running {1} server differs from the new one ({2}). Stop it with astroctl stop {1} --wait and run this again.'
     [deploy]='Deploying'
     [old_game]='{1} keeps the earlier game image. To replace it and keep the world, back up and stop the server, then run: {2}'
     [running_kept]='Running game servers ({1}) are left as they are. Players may be disconnected for a moment.'
@@ -251,6 +263,10 @@ messages_en() {
     [finished]='Done'
     [reply]='replies from outside {1}/15'
     [no_reply]='no reply from outside. Check that the Playit firewall allows the public IP address of this computer.'
+    [reply_direct]='replies on this computer {1}/15'
+    [no_reply_direct]='no reply on this computer. Check kubectl -n astro-router logs deploy/astro-router-relay.'
+    [forward]='If this computer is behind a router or a firewall, forward or open these UDP ports to {1}: {2}'
+    [api_direct]='To manage the servers from another computer, copy two files from {2} to it and sign in there: astroctl auth login --url https://{1} --ca ingress-ca.crt --token-file operator.token'
     [not_started]='game not started'
     [manage]='Manage: astroctl status {1} (in a new terminal)'
     [pki_note]='Certificates and tokens: {1} (back them up and never share them)'
@@ -277,7 +293,9 @@ usage_ko() {
   curl -fsSL <주소>/ubuntu-setup.sh | ASTROCTL_LANG=ko bash
 
 설정 키
-  PLAYIT_KEY_1          첫 번째 Playit 에이전트 키 (필수)
+  PLAYIT                yes이면 Playit 터널을 씁니다. no이면 플레이어가 이 컴퓨터에 직접 접속합니다.
+  PUBLIC_IP             Playit 없이 플레이어가 접속할 주소. 비워 두면 조회합니다.
+  PLAYIT_KEY_1          첫 번째 Playit 에이전트 키 (Playit을 쓸 때 필수)
   PLAYIT_KEY_2          노드 2에서 실행할 두 번째 에이전트 키
   NODE2_DISTRO          노드 2로 쓸 WSL 배포판 이름 (WSL 전용)
   API_HOST              관리 API 호스트 이름 (기본 astro.example.test)
@@ -285,7 +303,7 @@ usage_ko() {
   SERVER_1_ID           첫 번째 서버의 관리용 ID (기본 factory)
   SERVER_1_NAME, _PASSWORD, _OWNER, _MAX_PLAYERS   첫 번째 서버의 게임 설정
   SERVER_1_IP, _PORT, _ORIGIN
-                        첫 번째 서버의 터널 주소. 비워 두면 Playit에서 조회합니다.
+                        첫 번째 서버의 접속 주소. 비워 두면 설치 스크립트가 정합니다.
                         다른 서버는 SERVER_2_, SERVER_3_처럼 번호를 바꿉니다.
                         이전 버전의 FACTORY_와 SECOND_도 1번과 2번 서버의 설정으로 씁니다.
   STORAGE_CLASS         새 서버의 월드를 저장할 스토리지 클래스 (기본 local-path)
@@ -313,6 +331,8 @@ messages_ko() {
     [password_form]='{1} 에 SUDO_PASSWORD=암호 형식으로 적으세요. 줄 맨 앞에서 시작하고 등호 앞뒤에 공백을 넣지 않습니다.'
     [password_wrong]='sudo가 {1} 의 SUDO_PASSWORD를 받아들이지 않습니다. 따옴표도 암호의 일부로 봅니다.'
 
+    [ask_playit]='Playit 터널을 쓸까요? UDP 포트 포워딩 등으로 플레이어가 이 컴퓨터에 직접 접속할 수 있으면 no를 입력하세요. (yes/no)'
+    [ask_public_ip]='플레이어가 이 컴퓨터에 접속할 때 쓸 공인 IPv4 주소'
     [ask_key_1]='첫 번째 Playit 에이전트 키'
     [ask_key_2]='두 번째 Playit 에이전트 키'
     [ask_node2]='노드 2로 쓸 WSL 배포판 이름(없으면 Enter)'
@@ -327,6 +347,10 @@ messages_ko() {
     [ask_continue]='계속할까요?'
     [cancelled]='취소했습니다.'
 
+    [playit_answer]='PLAYIT에는 yes 또는 no를 입력하세요.'
+    [public_ip_format]='{1} 에는 플레이어가 접속할 수 있는 IPv4 주소를 입력하세요.'
+    [port_used]='다른 프로그램이나 K3s가 UDP 포트 {1}을 사용 중입니다. 그 프로그램을 종료하거나 {2} 값으로 다른 포트를 지정하세요.'
+    [wsl_direct]='주의. Windows 네트워크를 직접 설정하지 않으면 다른 컴퓨터에서 WSL의 서버에 접속할 수 없습니다. Playit을 쓰면 설정이 필요 없습니다.'
     [key_1_format]='첫 번째 Playit 키는 64자리 16진수여야 합니다.'
     [key_2_format]='두 번째 Playit 키는 64자리 16진수여야 합니다.'
     [keys_equal]='두 에이전트의 키가 같습니다.'
@@ -416,7 +440,7 @@ messages_ko() {
     [node_missing]='클러스터에 노드 {1} 이(가) 없습니다. 아무것도 배포하지 않았습니다. 노드를 추가한 뒤 같은 명령을 다시 실행하세요. 사용할 수 있는 노드: {2}'
     [node_wsl]='WSL에서는 {1} 을(를) 쓸 수 없습니다. 모든 월드는 첫 번째 배포판에 있어야 합니다. 설정에서 이 줄을 지우세요.'
     [new_world]='{1} 서버의 월드는 노드 {3} 에서 스토리지 클래스 {2} 에 만듭니다.'
-    [server_moved]='실행 중인 {1} 서버의 주소가 터널({2})과 다릅니다. astroctl stop {1} --wait 로 중지한 뒤 다시 실행하세요.'
+    [server_moved]='실행 중인 {1} 서버의 주소가 새 주소({2})와 다릅니다. astroctl stop {1} --wait 로 중지한 뒤 다시 실행하세요.'
     [deploy]='배포'
     [old_game]='{1}: 이전 게임 이미지를 그대로 씁니다. 월드를 유지하면서 교체하려면 백업하고 서버를 중지한 뒤 실행하세요: {2}'
     [running_kept]='실행 중인 게임 서버({1})는 그대로 둡니다. 접속이 잠시 끊길 수 있습니다.'
@@ -439,6 +463,10 @@ messages_ko() {
     [finished]='완료'
     [reply]='외부 응답 {1}/15'
     [no_reply]='외부 응답 없음. Playit 방화벽에 이 PC의 공인 IP가 허용됐는지 확인하세요.'
+    [reply_direct]='이 컴퓨터에서 확인한 응답 {1}/15'
+    [no_reply_direct]='이 컴퓨터에서 확인한 응답 없음. kubectl -n astro-router logs deploy/astro-router-relay 를 확인하세요.'
+    [forward]='이 컴퓨터가 공유기나 방화벽 뒤에 있으면 다음 UDP 포트를 {1} 로 포워딩하거나 여세요: {2}'
+    [api_direct]='다른 컴퓨터에서 서버를 관리하려면 {2} 의 파일 두 개를 그 컴퓨터에 복사하고 로그인하세요: astroctl auth login --url https://{1} --ca ingress-ca.crt --token-file operator.token'
     [not_started]='게임 시작 안 함'
     [manage]='관리: astroctl status {1} (새 터미널에서 실행)'
     [pki_note]='인증서와 토큰: {1} (백업하고 공유하지 마세요)'
@@ -465,7 +493,9 @@ usage_ja() {
   curl -fsSL <アドレス>/ubuntu-setup.sh | ASTROCTL_LANG=ja bash
 
 設定キー
-  PLAYIT_KEY_1          1 つ目の Playit エージェントのキー (必須)
+  PLAYIT                yes なら Playit トンネルを使います。no ならプレイヤーがこのコンピューターに直接接続します。
+  PUBLIC_IP             Playit なしでプレイヤーが接続するアドレス。空の場合は取得します。
+  PLAYIT_KEY_1          1 つ目の Playit エージェントのキー (Playit を使う場合は必須)
   PLAYIT_KEY_2          ノード 2 で実行する 2 つ目のエージェントのキー
   NODE2_DISTRO          ノード 2 にする WSL ディストリビューション名 (WSL 専用)
   API_HOST              管理 API のホスト名 (既定値 astro.example.test)
@@ -473,7 +503,7 @@ usage_ja() {
   SERVER_1_ID           1 台目のサーバーの管理用 ID (既定値 factory)
   SERVER_1_NAME, _PASSWORD, _OWNER, _MAX_PLAYERS   1 台目のサーバーのゲーム設定
   SERVER_1_IP, _PORT, _ORIGIN
-                        1 台目のトンネルアドレス。空の場合は Playit から取得します。
+                        1 台目の接続先アドレス。空の場合はインストーラーが決めます。
                         ほかのサーバーは SERVER_2_、SERVER_3_ のように番号を変えます。
                         以前のバージョンの FACTORY_ と SECOND_ も 1 台目と 2 台目の設定として使えます。
   STORAGE_CLASS         新しいサーバーのワールドを保存するストレージクラス (既定値 local-path)
@@ -501,6 +531,8 @@ messages_ja() {
     [password_form]='{1} に SUDO_PASSWORD=パスワード の形式で書いてください。行の先頭から始め、等号の前後に空白を入れません。'
     [password_wrong]='sudo が {1} の SUDO_PASSWORD を受け付けません。引用符もパスワードの一部とみなします。'
 
+    [ask_playit]='Playit トンネルを使いますか? UDP ポート転送などでプレイヤーがこのコンピューターに直接接続できる場合は no と入力してください。(yes/no)'
+    [ask_public_ip]='プレイヤーがこのコンピューターに接続するためのグローバル IPv4 アドレス'
     [ask_key_1]='1 つ目の Playit エージェントのキー'
     [ask_key_2]='2 つ目の Playit エージェントのキー'
     [ask_node2]='ノード 2 にする WSL ディストリビューション名 (なければ Enter)'
@@ -515,6 +547,10 @@ messages_ja() {
     [ask_continue]='続行しますか?'
     [cancelled]='キャンセルしました。'
 
+    [playit_answer]='PLAYIT には yes または no を指定してください。'
+    [public_ip_format]='{1} にはプレイヤーが接続できる IPv4 アドレスを指定してください。'
+    [port_used]='別のプログラムまたは K3s が UDP ポート {1} を使用しています。そのプログラムを停止するか、{2} で別のポートを指定してください。'
+    [wsl_direct]='注意。Windows のネットワークを自分で設定しない限り、ほかのコンピューターから WSL のサーバーに接続できません。Playit ならその設定は不要です。'
     [key_1_format]='1 つ目の Playit キーは 64 桁の 16 進数で入力してください。'
     [key_2_format]='2 つ目の Playit キーは 64 桁の 16 進数で入力してください。'
     [keys_equal]='2 つのエージェントのキーが同じです。'
@@ -604,7 +640,7 @@ messages_ja() {
     [node_missing]='クラスターにノード {1} がありません。何もデプロイしていません。ノードを追加してから、同じコマンドをもう一度実行してください。使用できるノード: {2}'
     [node_wsl]='WSL では {1} を使用できません。すべてのワールドは最初のディストリビューションに置かれます。設定からこの行を削除してください。'
     [new_world]='{1} のワールドは、ノード {3} でストレージクラス {2} に作成します。'
-    [server_moved]='実行中の {1} サーバーのアドレスがトンネル ({2}) と異なります。astroctl stop {1} --wait で停止してから、もう一度実行してください。'
+    [server_moved]='実行中の {1} サーバーのアドレスが新しいアドレス ({2}) と異なります。astroctl stop {1} --wait で停止してから、もう一度実行してください。'
     [deploy]='デプロイ'
     [old_game]='{1}: 以前のゲームイメージをそのまま使います。ワールドを残して交換するには、バックアップしてサーバーを停止してから実行してください: {2}'
     [running_kept]='実行中のゲームサーバー ({1}) はそのままにします。接続が一時的に切れることがあります。'
@@ -627,6 +663,10 @@ messages_ja() {
     [finished]='完了'
     [reply]='外部からの応答 {1}/15'
     [no_reply]='外部からの応答なし。Playit のファイアウォールで、この PC のグローバル IP が許可されているか確認してください。'
+    [reply_direct]='このコンピューターで確認した応答 {1}/15'
+    [no_reply_direct]='このコンピューターで確認した応答なし。kubectl -n astro-router logs deploy/astro-router-relay を確認してください。'
+    [forward]='このコンピューターがルーターやファイアウォールの内側にある場合は、次の UDP ポートを {1} に転送するか開放してください: {2}'
+    [api_direct]='ほかのコンピューターからサーバーを管理するには、{2} の 2 つのファイルをそのコンピューターにコピーしてログインしてください: astroctl auth login --url https://{1} --ca ingress-ca.crt --token-file operator.token'
     [not_started]='ゲームは起動していません'
     [manage]='管理: astroctl status {1} (新しいターミナルで実行)'
     [pki_note]='証明書とトークン: {1} (バックアップし、共有しないでください)'
@@ -721,7 +761,11 @@ confirm() {
 
 valid_key() { [[ $1 =~ ^[0-9a-f]{64}$ ]]; }
 valid_port() { [[ $1 =~ ^[1-9][0-9]{0,4}$ ]] && [ "$1" -le 65535 ]; }
-valid_ip() { [[ $1 =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; }
+valid_ip() { local byte='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'; [[ $1 =~ ^($byte\.){3}$byte$ ]]; }
+# Addresses inside a home, company or VPN network.
+private_ip() { [[ $1 =~ ^(10|192\.168|172\.(1[6-9]|2[0-9]|3[01])|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7]))\. ]]; }
+# Without Playit, players reach the relay at a port of this computer.
+direct() { [ "${PLAYIT:-}" = no ]; }
 
 # The ID becomes a port name, which has at most 15 characters.
 valid_id() { [[ $1 =~ ^[a-z]([a-z0-9-]*[a-z0-9])?$ ]] && [ ${#1} -le 15 ] && [[ $1 != *--* ]]; }
@@ -765,7 +809,8 @@ move_old_folders() {
 }
 
 # Answers of the last run. Earlier installers kept none and always used the default IDs.
-saved() { sed -n "s/^$1=//p" "$WORK/servers.env" 2>/dev/null || true; }
+# astroctl delete accepts no other lines in servers.env, so the network has its own file.
+saved() { sed -n "s/^$1=//p" "$WORK/servers.env" "$WORK/network.env" 2>/dev/null || true; }
 
 retired_port() {
   valid_port "$1" && [ -f "$WORK/servers.env" ] && grep -Eq "^RETIRED_[a-z0-9-]+=$1$" "$WORK/servers.env"
@@ -785,7 +830,29 @@ save_servers() {
     fi
   } > "$next"
   mv "$next" "$WORK/servers.env"
+  printf 'PLAYIT=%s\nPUBLIC_IP=%s\n' "${PLAYIT:-yes}" "${PUBLIC_IP:-}" > "$WORK/network.env"
 }
+
+# Earlier installers always used Playit, and nobody should leave it by pressing Enter.
+default_playit() {
+  local last; last=$(saved PLAYIT)
+  if [ -n "$last" ]; then echo "$last"
+  elif [ "$WSL" = yes ] || [ -e "$WORK/servers.env" ] || k -n astro-router get deployment playit-agent >/dev/null 2>&1; then echo yes
+  else echo no; fi
+}
+
+# The public address may change between two runs. A private one was entered on purpose, so it stays.
+default_public_ip() {
+  local found last; last=$(saved PUBLIC_IP)
+  if ! private_ip "$last"; then
+    found=$(curl -4fsS -m 10 https://api.ipify.org 2>/dev/null || true)
+    if valid_ip "$found"; then last=$found; fi
+  fi
+  echo "$last"
+}
+
+# The address that this computer has in its own network. Nothing is sent.
+host_ip() { ip -4 route get 192.0.2.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' || true; }
 
 default_count() {
   local count key
@@ -828,6 +895,8 @@ id_problem() {
 node2_problem() {
   if [ -z "$1" ] && k -n astro-router get deployment playit-agent-2 >/dev/null 2>&1; then msg node2_missing; fi
 }
+playit_problem() { [[ $1 =~ ^(yes|no)$ ]] || msg playit_answer; }
+public_ip_problem() { valid_ip "$1" && [[ ! $1 =~ ^(0|127|22[4-9]|2[3-5][0-9])\. ]] || msg public_ip_format "$2"; }
 text_problem() { [[ $1 =~ ^[\ -~]*$ ]] || msg ascii_only "$2"; }
 players_problem() { [[ $1 =~ ^[1-8]$ ]] || msg players_range "$2"; }
 
@@ -940,15 +1009,43 @@ find_tunnels() {
   done
 }
 
+port_used() { [ "$1" = 8472 ] || ss -lunH | awk '{print $4}' | grep -q ":$1\$"; }  # K3s connects its nodes through 8472
+
+# Without Playit, every server gets a UDP port of this computer. Known ports stay.
+find_ports() {
+  local n port next=8777
+  local -A taken=()
+  for ((n = 1; n <= SERVER_COUNT; n++)); do
+    [ -n "$(setting "$n" IP)" ] || printf -v "SERVER_${n}_IP" %s "$PUBLIC_IP"
+    [ -n "$(setting "$n" ORIGIN)" ] || printf -v "SERVER_${n}_ORIGIN" %s "$RELAY_IP"
+    port=$(setting "$n" PORT)
+    [ -z "$port" ] || taken[$port]=yes
+  done
+  for ((n = 1; n <= SERVER_COUNT; n++)); do
+    [ -z "$(setting "$n" PORT)" ] || continue
+    port=$(last_port "${SERVERS[n - 1]}")
+    [ -n "$port" ] && [ -z "${taken[$port]:-}" ] || continue
+    printf -v "SERVER_${n}_PORT" %s "$port"
+    taken[$port]=yes
+  done
+  for ((n = 1; n <= SERVER_COUNT; n++)); do
+    [ -z "$(setting "$n" PORT)" ] || continue
+    while [ -n "${taken[$next]:-}" ] || retired_port "$next" || port_used "$next"; do next=$((next + 1)); done
+    printf -v "SERVER_${n}_PORT" %s "$next"
+    taken[$next]=yes
+  done
+}
+
 check_values() {
   local n p v
   local -A ports=()
-  valid_key "$PLAYIT_KEY_1" || die key_1_format
+  direct || valid_key "$PLAYIT_KEY_1" || die key_1_format
   [ -z "${PLAYIT_KEY_2:-}" ] || valid_key "$PLAYIT_KEY_2" || die key_2_format
-  [ "${PLAYIT_KEY_2:-}" != "$PLAYIT_KEY_1" ] || die keys_equal
+  direct || [ "${PLAYIT_KEY_2:-}" != "$PLAYIT_KEY_1" ] || die keys_equal
   [ -z "${NODE2_DISTRO:-}" ] || [ -n "${PLAYIT_KEY_2:-}" ] || die node2_needs_key
   [ -z "${PLAYIT_KEY_2:-}" ] || [ -n "${NODE2_DISTRO:-}" ] || die key_needs_node2
-  [[ $API_HOST =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || die host_format
+  # An Ingress needs a name. The addresses of this computer work besides it.
+  [[ $API_HOST =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] && ! valid_ip "$API_HOST" || die host_format
   STORAGE_CLASS=${STORAGE_CLASS:-local-path}
   valid_object "$STORAGE_CLASS" || die value_invalid "STORAGE_CLASS"
   for ((n = 1; n <= SERVER_COUNT; n++)); do
@@ -961,6 +1058,7 @@ check_values() {
     if retired_port "${!v}"; then die retired_port "${!v}"; fi
     [ -z "${ports[${!v}]:-}" ] || die ports_equal "${ports[${!v}]}" "${SERVERS[n - 1]}" "${!v}"
     ports[${!v}]=${SERVERS[n - 1]}
+    if direct && port_used "${!v}"; then die port_used "${!v}" "$v"; fi
     v=${p}_ORIGIN; [[ ${!v:-} == 10.43.* ]] && valid_ip "${!v}" || die origin_range "$v"
   done
 }
@@ -971,6 +1069,15 @@ ask_game() {  # server-number
   ask_valid "${p}_PASSWORD" "$(msg ask_password "$id")" '' text_problem secret
   ask_valid "${p}_OWNER" "$(msg ask_owner "$id")" '' text_problem
   ask_valid "${p}_MAX_PLAYERS" "$(msg ask_players "$id")" 8 players_problem
+}
+
+# Windows reaches WSL at 127.0.0.1. The other address of WSL changes with every start.
+choose_api_ips() {
+  local ip
+  API_IPS=(127.0.0.1)
+  for ip in "$(if [ "$WSL" = no ]; then host_ip; fi)" "$(if direct; then echo "$PUBLIC_IP"; fi)"; do
+    if [ -n "$ip" ] && [[ " ${API_IPS[*]} " != *" $ip "* ]]; then API_IPS+=("$ip"); fi
+  done
 }
 
 # ---------------------------------------------------------------- host
@@ -1299,8 +1406,11 @@ for (const o of shared) {
   } else if (o.kind === 'NetworkPolicy') {
     for (const rule of [...(o.spec.ingress ?? []), ...(o.spec.egress ?? [])])
       if (rule.ports) rule.ports = each(rule.ports, (p) => String(p.port), (p, id) => ({ ...p, port: id }))
-  } else if (o.kind === 'Deployment' && o.metadata.name === 'astro-router-relay')
-    named(o.spec.template.spec.containers, 'relay').ports = servers.map(({ id, port }) => ({ name: id, containerPort: port, protocol: 'UDP' }))
+  } else if (o.kind === 'Deployment' && o.metadata.name === 'astro-router-relay') {
+    const relay = named(o.spec.template.spec.containers, 'relay')
+    const { hostPort } = named(relay.ports, 'factory')
+    relay.ports = servers.map(({ id, port }) => ({ name: id, containerPort: port, ...(hostPort && { hostPort: port }), protocol: 'UDP' }))
+  }
 }
 fs.writeFileSync(output, JSON.stringify({ apiVersion: 'v1', kind: 'List', items: [...shared, ...copies] }))
 console.log(shared.length + copies.length)
@@ -1401,9 +1511,36 @@ spec:
 EOF
 }
 
+# Reach the services from outside K3s. Requests that name an address instead of the host get the default certificate of Traefik.
+outside_manifest() {
+  cat <<'EOF'
+apiVersion: traefik.io/v1alpha1
+kind: TLSStore
+metadata: {name: default, namespace: astro-router}
+spec:
+  defaultCertificate: {secretName: astro-api-ingress-tls}
+EOF
+  direct || return 0
+  cat <<'EOF'
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: relay-from-outside, namespace: astro-router}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: astro-router-relay}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock: {cidr: 0.0.0.0/0}
+      ports:
+        - {protocol: UDP, port: factory}
+EOF
+}
+
 # Final overlay: server lists, image pins, the restart fix and optional second-node placement.
 final_overlay() {  # overlays-dir node1 node2-or-empty
-  local dir=$1/site-setup
+  local dir=$1/site-setup version kind name
   (umask 077; mkdir -p "$dir")
   {
     cat <<EOF
@@ -1411,6 +1548,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../site
+  - outside.yaml
 EOF
     if [ -n "$3" ]; then echo '  - agent-2.yaml'; fi
     cat <<EOF
@@ -1444,7 +1582,37 @@ patches:
             cp /config/launcher.toml /astrotux/launcher.toml
             if [ -x /usr/local/bin/astro-game-launcher ]; then exec /usr/local/bin/astro-game-launcher serve; fi
             exec /entrypoint.sh
+  - target: {kind: Ingress, name: astro-api, namespace: astro-router}
+    patch: |-
+      - op: add
+        path: /spec/rules/-
+        value: {http: {paths: [{path: /api, pathType: Prefix, backend: {service: {name: astro-api, port: {name: http}}}}]}}
 EOF
+    if direct; then
+      # A port of the computer keeps the address of the player, which the relay needs for its limits.
+      # Routers forward the port to this node, so the relay stays here.
+      cat <<EOF
+  - target: {kind: Deployment, name: astro-router-relay, namespace: astro-router}
+    patch: |-
+      - {op: test, path: /spec/template/spec/containers/0/ports/0/name, value: factory}
+      - {op: add, path: /spec/template/spec/containers/0/ports/0/hostPort, value: 8777}
+      - {op: add, path: /spec/template/spec/nodeSelector, value: {kubernetes.io/hostname: "$2"}}
+EOF
+      while read -r version kind name; do
+        cat <<EOF
+  - patch: |-
+      apiVersion: $version
+      kind: $kind
+      metadata: {name: $name, namespace: astro-router}
+      \$patch: delete
+EOF
+      done <<'EOF'
+apps/v1 Deployment playit-agent
+v1 ServiceAccount playit-agent
+networking.k8s.io/v1 NetworkPolicy relay-from-playit
+networking.k8s.io/v1 NetworkPolicy playit-egress
+EOF
+    fi
     if [ -n "$3" ]; then
       cat <<EOF
   - target: {kind: Deployment, name: playit-agent\$, namespace: astro-router}
@@ -1463,6 +1631,7 @@ EOF
 EOF
     fi
   } > "$dir/kustomization.yaml"
+  outside_manifest > "$dir/outside.yaml"
   if [ -n "$3" ]; then agent_manifest "$3" > "$dir/agent-2.yaml"; fi
 }
 
@@ -1474,6 +1643,8 @@ stage_site() {
   done
   # astroctl refuses a new address for an existing site. The site is only a template here, so repeat its own.
   address=${servers[0]#* }
+  # It also refuses private addresses, which are fine without Playit.
+  if direct; then address="203.0.113.1 ${address#* }"; fi
   if [ -f "$overlays/site/settings.json" ]; then
     address=$(node -p 'const s = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); [s.publicIp, s.publicPort, s.originIp].join(" ")' "$overlays/site/settings.json")
   fi
@@ -1499,12 +1670,12 @@ EOF
 
 AUTHORITIES=(checker-server-ca control-server-ca ingress-ca health-client-ca management-client-ca control-client-ca)
 
-# Every certificate with its authority, use and host name.
+# Every certificate with its authority, use and names.
 leaves() {  # hostname ids...
   local id
   cat <<EOF
 router-control control-server-ca serverAuth astro-router-control.astro-router.svc
-ingress ingress-ca serverAuth $1
+ingress ingress-ca serverAuth $1${API_IPS[*]:+ ${API_IPS[*]}}
 router-health health-client-ca clientAuth astro-router-control
 api-management management-client-ca clientAuth astro-api
 api-control control-client-ca clientAuth astro-api
@@ -1529,14 +1700,22 @@ authority() {  # name
   mv "$1.crt.new" "$1.crt"
 }
 
-leaf() {  # name ca usage dns-name
+alt_names() {  # names and addresses in one argument
+  local name list=
+  for name in $1; do
+    if valid_ip "$name"; then list+=,IP:$name; else list+=,DNS:$name; fi
+  done
+  echo "${list#,}"
+}
+
+leaf() {  # name ca usage names
   # An authority has to outlast what it signs.
   if own_authority "$2" && ! lasts "$LEAF_DAYS" "$2.crt"; then renew_authority "$2"; fi
   private_key "$1"
   openssl req -new -key "$1.key" -sha256 -subj "/CN=$1" -out "$1.csr" 2>/dev/null
   openssl x509 -req -in "$1.csr" -CA "$2.crt" -CAkey "$2.key" -CAcreateserial -sha256 -days "$LEAF_DAYS" \
     -out "$1.crt.new" -extfile <(printf '%s\n' 'basicConstraints=critical,CA:FALSE' \
-      'keyUsage=critical,digitalSignature' "extendedKeyUsage=$3" "subjectAltName=DNS:$4") 2>/dev/null
+      'keyUsage=critical,digitalSignature' "extendedKeyUsage=$3" "subjectAltName=$(alt_names "$4")") 2>/dev/null
   openssl verify -CAfile "$2.crt" "$1.crt.new" | sed 's/\.new: /: /'
   mv "$1.crt.new" "$1.crt"
   rm "$1.csr"
@@ -1577,7 +1756,13 @@ origin() { openssl x509 -noout -pubkey -issuer -nameopt RFC2253 2>/dev/null || t
 subject() { openssl x509 -noout -subject -nameopt RFC2253 2>/dev/null || true; }
 has_key() { [ -s "$1.key" ] && [ -s "$1.crt" ] && [ "$(public_key < "$1.crt")" = "$(openssl pkey -in "$1.key" -passin pass: -pubout 2>/dev/null)" ]; }  # name
 own_authority() { has_key "$1" && [ "$(subject < "$1.crt")" = "subject=CN=astro-$1" ]; }  # name
-is_for() { [[ $(openssl x509 -noout -checkhost "$2" -in "$1" 2>/dev/null) == *'does match'* ]]; }  # file dns-name
+is_for() {  # file names
+  local name check
+  for name in $2; do
+    if valid_ip "$name"; then check=-checkip; else check=-checkhost; fi
+    [[ $(openssl x509 -noout "$check" "$name" -in "$1" 2>/dev/null) == *'does match'* ]] || return 1
+  done
+}
 # Only our authority counts, not those that this computer trusts.
 own_certificate() {  # name ca
   own_authority "$2" && has_key "$1" &&
@@ -1592,7 +1777,7 @@ renew_certificates() {  # pki-dir hostname ids...
     due=()
     while read -r name ca usage dns; do
       [ -s "$name.crt" ] || continue
-      # The host name of the management API may be another one than in the last run.
+      # The host name or the addresses of the management API may be others than in the last run.
       if ! lasts "$RENEW_DAYS" "$name.crt" || { ! is_for "$name.crt" "$dns" && own_certificate "$name" "$ca"; }; then due+=("$name $ca $usage $dns"); fi
     done < <(leaves "$@")
     for name in "${AUTHORITIES[@]}"; do
@@ -1707,7 +1892,7 @@ create_secrets() {
   secret astro-router astro-api-tokens --from-file=operator="$PKI/operator.token" --from-file=viewer="$PKI/viewer.token"
   secret astro-router astro-api-ingress-tls --type=kubernetes.io/tls --from-file=tls.crt="$PKI/ingress.crt" --from-file=tls.key="$PKI/ingress.key"
   # The key reaches kubectl through a file descriptor, never through arguments.
-  secret astro-router playit-agent --from-file=secret-key=<(printf %s "$PLAYIT_KEY_1")
+  direct || secret astro-router playit-agent --from-file=secret-key=<(printf %s "$PLAYIT_KEY_1")
   if [ -n "${PLAYIT_KEY_2:-}" ]; then
     secret astro-router playit-agent-2 --from-file=secret-key=<(printf %s "$PLAYIT_KEY_2")
   fi
@@ -1932,8 +2117,16 @@ for (const [name, ip] of live.map((entry) => entry.split('='))) {
 EOF
 }
 
+# Take away what only the other way to connect needs, also the key of an agent that is not used any more.
+drop_unused() {
+  if direct; then
+    k -n astro-router delete --ignore-not-found deployment/playit-agent serviceaccount/playit-agent secret/playit-agent \
+      networkpolicy/relay-from-playit networkpolicy/playit-egress
+  else k -n astro-router delete --ignore-not-found networkpolicy/relay-from-outside; fi
+}
+
 deploy() {
-  local s images before live stale classes=()
+  local s images before live stale stores classes=()
   say deploy
   # A game may have been started since the first check.
   check_deployed
@@ -1945,7 +2138,13 @@ deploy() {
   for s in "${!SET_CLASS[@]}"; do classes+=("$s=${SET_CLASS[$s]}"); done
   place_worlds "$RUN/kept.json" "${classes[@]}" > "$RUN/placed.json"
   # shellcheck disable=SC2086
-  drop_objects "$RUN/placed.json" StatefulSet $RUNNING > "$RUN/apply.json"
+  drop_objects "$RUN/placed.json" StatefulSet $RUNNING > "$RUN/ready.json"
+  # Traefik uses no default certificate when two namespaces have one. The one of the user stays.
+  stores=$(k get tlsstores.traefik.io -A -o jsonpath='{range .items[?(@.metadata.name=="default")]}{.metadata.namespace}{"\n"}{end}') || die cluster_lookup
+  if grep -qvx 'astro-router' <<< "${stores:-astro-router}"; then
+    drop_objects "$RUN/ready.json" TLSStore default > "$RUN/apply.json"
+    k -n astro-router delete --ignore-not-found tlsstores.traefik.io/default
+  else mv "$RUN/ready.json" "$RUN/apply.json"; fi
   # A Service address cannot change in place, so check everything else before replacing it.
   live=$(k -n astro-router get services -o jsonpath='{range .items[*]}{.metadata.name}={.spec.clusterIP} {end}')
   # shellcheck disable=SC2086
@@ -1962,7 +2161,9 @@ deploy() {
   [ "$RUNNING" = "$before" ] || die games_changed
   k apply -f "$RUN/apply.json" > "$WORK/apply.log"
   grep -v unchanged "$WORK/apply.log" || true
+  drop_unused
   for s in astro-api astro-router-control astro-router-relay playit-agent ${NODE2_NAME:+playit-agent-2}; do
+    if direct && [ "$s" = playit-agent ]; then continue; fi
     k -n astro-router rollout status "deploy/$s" --timeout=300s
   done
   for s in $images; do
@@ -2151,17 +2352,26 @@ first_end() {
 }
 
 summary() {
-  local n end addresses=() replies=()
+  local n end host addresses=() probes=() replies=() forwarded=()
   say finished
-  for ((n = 1; n <= SERVER_COUNT; n++)); do addresses+=("$(setting "$n" IP) $(setting "$n" PORT)"); done
-  if [ "$START" = yes ]; then mapfile -t replies < <(probe_public "${addresses[@]}"); fi
+  host=$(host_ip)
+  for ((n = 1; n <= SERVER_COUNT; n++)); do
+    addresses+=("$(setting "$n" IP) $(setting "$n" PORT)") forwarded+=("$(setting "$n" PORT)")
+    # Many routers do not send a packet to their public address back inside, so ask the port of this computer.
+    if direct; then probes+=("${host:-127.0.0.1} $(setting "$n" PORT)"); else probes+=("${addresses[n - 1]}"); fi
+  done
+  if [ "$START" = yes ]; then mapfile -t replies < <(probe_public "${probes[@]}"); fi
   for ((n = 0; n < SERVER_COUNT; n++)); do
     printf '    %-15s %s' "${SERVERS[n]}" "${addresses[n]/ /:}"
     if [ "$START" != yes ]; then printf '  %s\n' "$(msg not_started)"
+    elif direct && [ "${replies[n]:-0}" -gt 0 ]; then printf '  %s\n' "$(msg reply_direct "${replies[n]}")"
+    elif direct; then printf '  %s\n' "$(msg no_reply_direct)"
     elif [ "${replies[n]:-0}" -gt 0 ]; then printf '  %s\n' "$(msg reply "${replies[n]}")"
     else printf '  %s\n' "$(msg no_reply)"; fi
   done
+  if direct && [ -n "$host" ]; then note forward "$host" "${forwarded[*]}"; fi
   note manage "${SERVERS[0]}"
+  if [ "$WSL" = no ] && [ -n "$host" ]; then note api_direct "$host" "$PKI"; fi
   note pki_note "$PKI"
   end=$(first_end)
   if [ -n "$end" ]; then note pki_end "$end" "$RENEW_DAYS"; fi
@@ -2172,12 +2382,22 @@ summary() {
 collect() {
   use_old_names
   if [ "$ASSUME_YES" = no ] && ! { : </dev/tty; } 2>/dev/null; then die no_terminal; fi
-  ask PLAYIT_KEY_1 "$(msg ask_key_1)" '' secret
-  if [ "$WSL" = yes ]; then ask_valid NODE2_DISTRO "$(msg ask_node2)" '' node2_problem; fi
-  if [ -n "${NODE2_DISTRO:-}" ]; then ask PLAYIT_KEY_2 "$(msg ask_key_2)" '' secret
-  else PLAYIT_KEY_2=; fi
+  # Settings files of earlier installers have only the key.
+  if [ -z "${PLAYIT:-}" ] && [ -n "${PLAYIT_KEY_1:-}" ]; then PLAYIT=yes; fi
+  ask_valid PLAYIT "$(msg ask_playit)" "$(default_playit)" playit_problem
+  if direct; then
+    [ -z "${NODE2_DISTRO:-}" ] || die node2_needs_key
+    PLAYIT_KEY_1='' PLAYIT_KEY_2=''
+    if [ "$WSL" = yes ]; then note wsl_direct; fi
+    ask_valid PUBLIC_IP "$(msg ask_public_ip)" "$(default_public_ip)" public_ip_problem
+  else
+    ask PLAYIT_KEY_1 "$(msg ask_key_1)" '' secret
+    if [ "$WSL" = yes ]; then ask_valid NODE2_DISTRO "$(msg ask_node2)" '' node2_problem; fi
+    if [ -n "${NODE2_DISTRO:-}" ]; then ask PLAYIT_KEY_2 "$(msg ask_key_2)" '' secret
+    else PLAYIT_KEY_2=; fi
+  fi
   ask API_HOST "$(msg ask_host)" astro.example.test
-  valid_key "$PLAYIT_KEY_1" || die key_1_format
+  direct || valid_key "$PLAYIT_KEY_1" || die key_1_format
   ask_servers
   check_node2
 }
@@ -2229,7 +2449,7 @@ main() {
   if [ -e "$KUBECONFIG" ] && sudo test -s "$K3S_KUBECONFIG" && has_context; then renew_kubeconfig; fi
   collect
   install_node
-  find_tunnels
+  if direct; then find_ports; else find_tunnels; fi
   for ((n = 1; n <= SERVER_COUNT; n++)); do ask_game "$n"; done
   if [ "$WSL" = no ]; then AUTOSTART=no; fi
   ask AUTOSTART "$(msg ask_autostart)" no
@@ -2241,6 +2461,7 @@ main() {
     show "${SERVERS[n - 1]}: $(setting "$n" IP):$(setting "$n" PORT) → $(setting "$n" ORIGIN)"
   done
   confirm ask_continue || die cancelled
+  choose_api_ips
 
   install_k3s
   check_deployed

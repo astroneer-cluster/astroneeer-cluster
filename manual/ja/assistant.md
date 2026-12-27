@@ -148,7 +148,7 @@ chmod 700 ~/.astroneer/.agents/askpass
 
 | 設定 | 必要な場合 | 確認方法 |
 | --- | --- | --- |
-| `PLAYIT_KEY_1` | 常に | 上のコマンドで 1 が表示されます。 |
+| `PLAYIT_KEY_1` | Playit を使う場合。使わない場合は、インストールスクリプトが選択を覚えているので、キーは要りません。 | 上のコマンドで 1 が表示されます。 |
 | `SUDO_PASSWORD` | `sudo -n true` が失敗する場合。削除スクリプトにも必要です。 | `grep -c -e '^SUDO_PASSWORD=[^<]' -e '^SUDO_PASSWORD=<.*[^>]$' ~/.astroneer/.env` で 1 が表示されます。 |
  ~/.astroneer/.env` で 1 が表示されます。 |
 | `NODE2_DISTRO`、`PLAYIT_KEY_2` | WSL にノード 2 がある場合 | `kubectl -n astro-router get deployment playit-agent-2` に表示されます。 |
@@ -166,13 +166,19 @@ grep -i microsoft /proc/sys/kernel/osrelease      # 結果があれば WSL
 ss -lnt | grep -E ':(80|443|6443|10250) '         # 何も出ないこと
 grep -s '^ENABLED=yes' /etc/ufw/ufw.conf          # 結果があれば ufw が有効
 nproc; free -h; df -h ~; ls -d ~/.astroneer ~/.kube 2>/dev/null
+curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh | bash -s -- --help | grep '^  PLAYIT '      # 何も出なければ Playit が必要なバージョンです
 ```
 
 [対応環境](install.md#対応環境)にないコンピューターの場合、ポートが使われている場合、`~/.kube/config` にほかのクラスターがある場合は、停止して理由を説明します。`ufw` が有効な場合は、インストールの前に[説明のとおり](install.md#wsl-を使わない-ubuntu) Pod の通信を許可します。
 
+最後のコマンドで何も表示されない場合、公開中のインストールスクリプトには必ず Playit が必要です。その場合は `PLAYIT` について質問せず、設定ファイルにも書きません。インストールスクリプトは、知らない設定があると停止します。
+
+Playit を使わない場合は `PLAYIT=no` と書き、`PLAYIT_KEY_1` の行を削除します。未入力の印が残っていると、インストールスクリプトは停止します。ゲームのポートにはインターネット上の誰でも接続できるので参加パスワードを勧めることと、この方法での Steam からの参加はまだ確認していないことを、インストールの前に利用者に伝えます。
+
 | 設定 | 利用者への質問 | 使える値 | 初期値 |
 | --- | --- | --- | --- |
-| `PLAYIT_KEY_1` | Playit のエージェントと、サーバーの台数分の UDP ポートがありますか? なければ [Playit の設定](install.md#2-playit-の設定)を一緒に行います。 | 必須、秘密。0-9 と a-f の 64 桁 | |
+| `PLAYIT`、`PUBLIC_IP` | 0.13.0 から: Playit トンネルを使いますか、それともこのコンピューターのポートに[直接接続](install.md#playit-なしで接続する)しますか? | `yes` または `no`。Playit を使わない場合はグローバル IPv4 アドレス | WSL の場合と、すでに Playit を使っている場合は `yes`、それ以外は `no`。アドレスは取得します。 |
+| `PLAYIT_KEY_1` | Playit を使う場合だけ: Playit のエージェントと、サーバーの台数分の UDP ポートがありますか? なければ [Playit の設定](install.md#2-playit-の設定)を一緒に行います。 | 必須、秘密。0-9 と a-f の 64 桁 | |
 | `SERVER_COUNT` | ゲームサーバーを何台インストールしますか? | 1~128 | `1` |
 | `SERVER_1_ID` | コマンドで使う短い ID は何にしますか? 後から変更できません。 | 英小文字で始め、英小文字、数字、ハイフンで 15 文字まで。ハイフンは続けて使うことも、末尾に使うこともできません。`servers` と `game` は使えません | `factory`、`second`、`server-3` |
 | `SERVER_1_NAME` | ゲームに表示する名前は何にしますか? | 半角英数字と記号 | `Astroneer <ID>` |
@@ -196,20 +202,20 @@ ASTROCTL_LANG=ja bash ubuntu-setup.sh --yes
 
 インストールスクリプトは `~/.astroneer/.env` を自分で読みます。`--yes` はない値に初期値を使い、パスワードの初期値は**パスワードなし**です。実行する前に、利用者と設定を確認します。
 
-確認: `astroctl list` と `astroctl status <ID>` で、すべてのサーバーが `ready` になっていることを見ます。インストールスクリプトの最後に、サーバーのアドレスと外部からの応答の有無が表示されます。利用者に Steam で使うアドレスを伝え、最後の確認として[参加](install.md#4-ゲームに参加する)してもらいます。`SUDO_PASSWORD` を次の作業のために残すかどうかも質問します。
+確認: `astroctl list` と `astroctl status <ID>` で、すべてのサーバーが `ready` になっていることを見ます。インストールスクリプトの最後に、サーバーのアドレスと外部からの応答の有無が表示されます。利用者に Steam で使うアドレスを伝え、最後の確認として[参加](install.md#4-ゲームに参加する)してもらいます。Playit を使わない場合、インストールスクリプトが確認するのはこのコンピューターのポートだけです。ルーターでどの UDP ポートをどのアドレスに転送するかを伝えます。`SUDO_PASSWORD` を次の作業のために残すかどうかも質問します。
 
 ### サーバーの追加
 
 文書: [再実行と更新](install.md#再実行と更新)
 
-先に確認します。`astroctl list` にサーバーが、`cat ~/.astroneer/setup/servers.env` に番号、ID、ポートが表示されます。
+先に確認します。`astroctl list` にサーバーが、`cat ~/.astroneer/setup/servers.env` に番号、ID、ポートが表示されます。0.13.0 からは、`cat ~/.astroneer/setup/network.env` に Playit を使うかどうかが表示されます。
 
 | 設定 | 利用者への質問 | 使える値 | 初期値 |
 | --- | --- | --- | --- |
 | `SERVER_COUNT` | 何台追加しますか? | 今のサーバーも含めた合計 | 1 台追加 |
 | `SERVER_<番号>_ID`、`_NAME`、`_PASSWORD`、`_OWNER`、`_MAX_PLAYERS` | インストールのときと同じ質問を、新しいサーバーについてだけします。 | 上の表と同じ | 上の表と同じ |
 | `SERVER_<番号>_NODE` | ノードが複数ある場合だけ: どのコンピューターで動かしますか? | `kubectl get nodes` に表示される名前 | 1 台目のノード |
-| Playit のポート | Playit に、新しいサーバーごとに空いている UDP ポートがありますか? | 必須。なければ先にトンネルを追加します。 | |
+| Playit のポート | Playit を使う場合だけ: 新しいサーバーごとに空いている UDP ポートがありますか? 使わない場合は、ルーターで転送するポートを 1 つ増やします。 | 必須。なければ先にトンネルを追加します。 | |
 | そのほかの値 | [実行のたびに必要な設定](#作業ごとに必要な情報)のうち、足りないものだけ | その表を参照 | |
 
 今あるサーバーの番号と ID は変えません。ほかのものが一緒に更新されないように、インストール済みのバージョンと同じスクリプトを使います。
@@ -295,4 +301,4 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 ASTROCTL_LANG=ja BACKUP=yes REMOVE_NODE=no bash ubuntu-uninstall.sh --yes
 ```
 
-バックアップファイルの場所、キーの入った `~/.astroneer/.env` が残っていること、Playit アカウントのエージェントとトンネルはそのままであることを利用者に伝えます。
+バックアップファイルの場所、キーの入った `~/.astroneer/.env` が残っていること、Playit アカウントのエージェントとトンネルはそのままであることを利用者に伝えます。Playit を使っていなかった場合は、ルーターのポート転送を削除するように伝えます。

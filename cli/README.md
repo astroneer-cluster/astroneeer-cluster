@@ -20,7 +20,7 @@ Help, results and error messages follow your language in English, Korean or Japa
 
 ## Game operators
 
-Use a trusted HTTPS origin running an astro-api image that supports GET /api/me. Supply a private file containing the bearer token, with permissions 0600 on POSIX. Use --ca for a private issuer. Login verifies the credential before storing only the URL and paths. Game commands require no Kubernetes access.
+Use a trusted HTTPS origin running an astro-api image that supports GET /api/me. Supply a private file containing the bearer token, with permissions 0600 on POSIX. Use --ca for a private issuer. Login verifies the credential before storing only the URL and paths. Game commands require no Kubernetes access. An installation by the Ubuntu installer from version 0.13.0 also accepts the address of its computer, such as `https://192.168.0.10`, with the `ingress-ca.crt` of that installation.
 
 ```sh
 astroctl auth login --url https://astro.example.test --token-file /secure/viewer --ca /secure/ingress-ca.crt

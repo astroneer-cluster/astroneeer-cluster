@@ -2,7 +2,7 @@
 
 [English](../en/install.md) · 한국어 · [日本語](../ja/install.md)
 
-Ubuntu에서 명령 한 줄로 K3s, astroctl, Playit, ASTRONEER 서버를 설치합니다. 먼저 [1단계](#1-ubuntu-준비)와 [2단계](#2-playit-설정)를 준비한 뒤 [3단계](#3-설치)의 명령을 실행하세요. Playit 키와 서버 이름 같은 정보는 실행 중에 물어봅니다.
+Ubuntu에서 명령 한 줄로 K3s, astroctl, ASTRONEER 서버를 설치합니다. Playit 터널은 선택 사항입니다. 먼저 [1단계](#1-ubuntu-준비)와 [2단계](#2-playit-설정)를 준비한 뒤 [3단계](#3-설치)의 명령을 실행하세요. 서버 이름 같은 정보는 실행 중에 물어봅니다.
 
 ## 지원 환경
 
@@ -62,7 +62,7 @@ hostname=astroneer-1
 
 ### 직접 설치한 Ubuntu
 
-`ufw`를 켜 두었다면 K3s 내부 통신을 허용합니다. 게임은 Playit으로 접속하므로 공유기의 포트 포워딩은 필요하지 않습니다.
+`ufw`를 켜 두었다면 K3s 내부 통신을 허용합니다. Playit을 쓰면 공유기의 포트 포워딩은 필요하지 않습니다.
 
 ```sh
 sudo ufw allow from 10.42.0.0/16
@@ -71,7 +71,7 @@ sudo ufw allow from 10.43.0.0/16
 
 ## 2. Playit 설정
 
-[Playit](https://playit.gg)은 공유기 설정 없이 외부에서 게임 서버에 접속하게 해 주는 터널 서비스입니다.
+[Playit](https://playit.gg)은 공유기 설정 없이 외부에서 게임 서버에 접속하게 해 주는 터널 서비스입니다. 플레이어가 이 컴퓨터에 직접 접속할 수 있다면 [Playit 없이 접속하기](#playit-없이-접속하기)로 넘어가세요.
 
 1. Playit에 가입하고 에이전트를 만들어 **키**를 받습니다. 키는 64자리 16진수입니다.
 2. [터널 화면](https://playit.gg/account/tunnels)에서 UDP 터널을 만듭니다. 서버마다 UDP 포트가 하나씩 필요합니다. 터널 하나에 포트를 여러 개 넣거나, 터널을 여러 개 만들 수 있습니다.
@@ -89,6 +89,19 @@ sudo ufw allow from 10.43.0.0/16
 - 에이전트 키 하나는 한 곳에서만 실행하세요. 노드가 2대면 에이전트도 2개를 만듭니다.
 
 공인 주소와 포트는 스크립트가 키로 조회합니다. 서버에 한 번 배정한 포트는 스크립트를 다시 실행해도 유지합니다. 터널이 여러 개면 서버를 터널에 번갈아 배정합니다. 노드가 2대면 홀수 번째 서버는 첫 번째 에이전트, 짝수 번째 서버는 두 번째 에이전트의 터널을 먼저 사용합니다.
+
+### Playit 없이 접속하기
+
+0.13.0부터 Playit 질문에 `no`로 답할 수 있습니다. 그러면 플레이어가 이 컴퓨터의 UDP 포트에 직접 접속합니다. 이 방식으로 Steam에서 접속하는 것은 아직 시험하지 않았습니다.
+
+- 첫 번째 서버는 UDP 8777번, 다음 서버는 8778번 순서로 포트를 받습니다. 다른 프로그램이 쓰는 포트는 건너뜁니다. 한 번 배정한 포트는 스크립트를 다시 실행해도 유지합니다.
+- 공유기를 쓴다면 각 UDP 포트를 이 컴퓨터의 같은 포트로 포워딩하세요. 설치가 끝나면 포트와 이 컴퓨터의 내부 주소가 나옵니다. 공유기에서 이 컴퓨터의 내부 주소를 고정해 두세요.
+- 통신사나 호스팅 업체에 별도 방화벽이 있으면 그곳에서도 UDP 포트를 여세요.
+- 공인 IPv4 주소가 필요합니다. 공유기에 표시된 주소가 `curl -4 https://api.ipify.org` 결과와 다르면 통신사가 주소 하나를 여러 고객에게 나눠 쓰는 것입니다. 이때는 Playit을 쓰세요.
+- 공인 주소가 바뀌면 서버를 중지하고 설치 스크립트를 다시 실행하세요. 게임은 시작할 때 주소를 등록합니다.
+- 연 포트에는 인터넷의 누구나 접속할 수 있으므로 접속 암호를 정하세요. Playit에는 방화벽이 있지만 이 컴퓨터의 포트에는 없습니다.
+- WSL에서는 Windows 네트워크를 직접 바꾸지 않으면 다른 컴퓨터가 포트에 접속할 수 없습니다. 시험하지 않은 구성이므로 Playit을 쓰세요.
+- 설치 스크립트로 노드 2대를 구성하려면 Playit이 필요합니다.
 
 ## 3. 설치
 
@@ -110,7 +123,9 @@ ASTROCTL_LANG=ko bash ubuntu-setup.sh
 
 | 질문 | 입력 |
 | --- | --- |
-| 첫 번째 Playit 에이전트 키 | 2단계에서 받은 키. 화면에 표시되지 않습니다. |
+| Playit 터널을 쓸까요? | `yes` 또는 `no`. WSL이거나 이미 Playit을 쓰고 있으면 `yes`, 그 밖에는 `no`가 기본값입니다. |
+| 플레이어가 이 컴퓨터에 접속할 때 쓸 공인 IPv4 주소 | Playit을 쓰지 않을 때만 묻습니다. 기본값이 맞으면 Enter |
+| 첫 번째 Playit 에이전트 키 | Playit을 쓸 때만 묻습니다. 2단계에서 받은 키. 화면에 표시되지 않습니다. |
 | 노드 2로 쓸 WSL 배포판 이름 | `wsl.exe --list`에 나오는 이름. 1대면 Enter |
 | 두 번째 Playit 에이전트 키 | 노드가 2대일 때만 묻습니다. |
 | 관리 API 호스트 이름 | 그대로 두려면 Enter |
@@ -158,7 +173,7 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
   rm ~/astro.env
 ```
 
-노드가 2대면 `PLAYIT_KEY_2=<두 번째 키>`와 `NODE2_DISTRO=Astroneer-2`를 추가합니다. 설치에 실패하면 원인을 고치고 마지막 명령을 다시 실행하세요.
+Playit 없이 접속하려면 키 대신 `PLAYIT=no`를 적습니다. 기본값을 쓰지 않으려면 `PUBLIC_IP`로 주소를, `SERVER_1_PORT`로 서버의 UDP 포트를 정합니다. 노드가 2대면 `PLAYIT_KEY_2=<두 번째 키>`와 `NODE2_DISTRO=Astroneer-2`를 추가합니다. 설치에 실패하면 원인을 고치고 마지막 명령을 다시 실행하세요.
 
 | 옵션 | 동작 |
 | --- | --- |
@@ -176,7 +191,7 @@ astroctl 0.11.0 이상에는 [노드와 저장소](cluster.md)를 정하는 `STO
 | 항목 | 한계 |
 | --- | --- |
 | 스크립트 | 128대. 라우터가 더 많은 서버를 지원하지 않습니다. 넘으면 설치 전에 멈춥니다. |
-| Playit | 서버마다 UDP 포트 1개 |
+| Playit 또는 공유기 | 서버마다 UDP 포트 1개 |
 | PC의 메모리, CPU, 디스크 | 스크립트가 확인하지 않습니다. 기본값은 게임을 모두 노드 1에서 실행하는 것입니다. 노드가 2대여도 같습니다. 0.11.0 이상에서는 [새 서버를 다른 노드에 만들](cluster.md#새-서버를-다른-노드나-저장소에-만들기) 수 있습니다. |
 
 게임은 한 대씩 차례로 시작하므로 서버가 많으면 오래 걸립니다. 서버 100대는 배포 단계까지만 확인했고, 실제로 함께 실행해 보지는 않았습니다.
@@ -186,12 +201,12 @@ astroctl 0.11.0 이상에는 [노드와 저장소](cluster.md)를 정하는 `STO
 | 순서 | 내용 | 만들어지는 것 |
 | --- | --- | --- |
 | 1 | 환경 점검, 필요한 Ubuntu 패키지와 Node.js 24 설치 | |
-| 2 | Playit 터널 조회, 요약 표시와 확인 | |
+| 2 | Playit 터널 조회 또는 UDP 포트 선택, 요약 표시와 확인 | |
 | 3 | K3s v1.35.5 설치 | `~/.kube/config`, `~/.astroneer/storage` |
 | 4 | astroctl 0.12.0 설치 | `/usr/local/bin/astroctl`, `/etc/hosts`의 관리 API 호스트 이름. WSL에서는 `/etc/wsl.conf`의 `generateHosts=false`도 추가 |
 | 5 | 배포 파일, 인증서, 토큰 생성 | `~/.astroneer/site`, `~/.astroneer/pki` |
 | 6 | 노드가 2대면 노드 2 연결 | 브리지 `astro-br0`, 네임스페이스 `astro-node2` |
-| 7 | 서비스와 Playit 에이전트 배포, 관리 API 로그인, 코딩 어시스턴트용 파일 준비 | 네임스페이스 `astro-router`, `astro-servers` |
+| 7 | 서비스 배포(Playit을 쓰면 에이전트도 배포), 관리 API 로그인, 코딩 어시스턴트용 파일 준비 | 네임스페이스 `astro-router`, `astro-servers` |
 | 8 | 게임 설정 기록 후 게임 시작 | PVC `saved-<ID>-0` |
 | 9 | WSL에서 `yes`로 답했으면 Windows 자동 시작 등록 | 작업 `Astroneer WSL <배포판>` |
 | 10 | 공인 주소로 UDP 응답 확인 | |
@@ -208,7 +223,7 @@ astroctl 0.11.0 이상에는 [노드와 저장소](cluster.md)를 정하는 `STO
 | `backup` | 월드 백업 |
 | `pki` | 인증서와 관리 토큰. 따로 백업하고 공유하지 마세요. |
 | `site` | 설치 스크립트의 배포 파일 |
-| `setup` | 다음 실행에 필요한 서버 ID와 포트를 담은 `servers.env`, 마지막 배포 기록인 `apply.log`. 0.10.0 이하 버전은 `site.json` 같은 작업 파일과 내려받은 파일도 이곳에 남깁니다. 0.11.0 이상은 실패한 실행의 작업 파일만 `failed-run`에 두고, 설치 스크립트를 다시 실행할 때까지 남깁니다. `servers.env`를 뺀 나머지는 지워도 됩니다. |
+| `setup` | 다음 실행에 필요한 서버 ID와 포트를 담은 `servers.env`, 마지막 배포 기록인 `apply.log`. 0.10.0 이하 버전은 `site.json` 같은 작업 파일과 내려받은 파일도 이곳에 남깁니다. 0.11.0 이상은 실패한 실행의 작업 파일만 `failed-run`에 두고, 설치 스크립트를 다시 실행할 때까지 남깁니다. 0.13.0부터는 Playit 사용 여부를 `network.env`에 저장합니다. `servers.env`와 `network.env`를 뺀 나머지는 지워도 됩니다. |
 | `.agents`, `.claude` | `astroctl init`이 만드는 [코딩 어시스턴트](operate.md#코딩-어시스턴트로-관리)용 선택 파일. `.agents/astroctl.sha256`은 직접 고친 파일을 구분하는 데 쓰이니 지우지 마세요. |
 
 서버를 실행하는 동안에는 `storage`의 파일을 옮기거나 고치지 마세요. 0.6.0 이하의 스크립트로 만든 월드는 `/var/lib/rancher/k3s/storage`에 있을 수 있습니다.
@@ -229,6 +244,7 @@ astroctl 0.11.0 이상에는 [노드와 저장소](cluster.md)를 정하는 `STO
 
 | 다시 실행할 때의 질문 | 입력 |
 | --- | --- |
+| Playit 터널을 쓸까요? | 이전 선택을 유지하려면 Enter. 바꾸면 서버 주소도 달라지므로 먼저 모든 서버를 중지하세요. Playit을 쓰지 않으면 클러스터에서 에이전트와 키를 제거합니다. |
 | Playit 키 | 처음 쓴 키. 클러스터에서 읽지 않으므로 다시 입력합니다. 노드가 2대면 두 번째 키도 필요합니다. |
 | 관리 API 호스트 이름 | 처음 설치할 때 쓴 이름. `grep '"url"' ~/.astroneer/auth.json`으로 확인합니다. |
 | 서버 수와 관리용 ID | 지난번 값이 기본값으로 나옵니다. 서버를 추가하려면 더 큰 수를 입력합니다. |
@@ -271,7 +287,7 @@ curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/late
 | kubeconfig의 이 클러스터 설정과 bash, zsh, fish의 `KUBECONFIG` 설정 | kubeconfig의 다른 클러스터 설정과 `.bak` 파일. 다른 클러스터 설정이 있으면 `KUBECONFIG` 설정도 남깁니다. |
 | `/etc/hosts`의 관리 API 호스트 이름 | `/etc/wsl.conf`의 `generateHosts=false` |
 | `astroctl` | `curl`, `openssl` 같은 Ubuntu 패키지와 직접 추가한 `ufw` 규칙 |
-| Windows 자동 시작 작업, 노드 2와 브리지(WSL) | Playit 계정의 에이전트와 터널 |
+| Windows 자동 시작 작업, 노드 2와 브리지(WSL) | Playit 계정의 에이전트와 터널, 공유기의 포트 포워딩 |
 
 - `setup`, `pki`, `site`, `storage` 폴더는 직접 넣은 파일까지 모두 지웁니다.
 - 0.10.0 이하의 스크립트는 `~/.astroneer/cluster`도 지웁니다. 설치 스크립트가 만든 폴더가 아니라 `astroctl cluster install`이 만들었거나 직접 만든 폴더이고, 예전 월드가 들어 있을 수 있으니 먼저 다른 곳으로 옮기세요. 그 뒤 버전은 이 폴더를 남깁니다.
