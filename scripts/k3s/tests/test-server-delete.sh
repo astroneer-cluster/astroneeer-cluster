@@ -27,9 +27,12 @@ router() { k -n astro-router "$@"; }
 # The preceding direct-profile check used 8777. Replace the list, since strategic
 # merge uses the port number as its key and would otherwise keep both entries.
 for name in factory second; do
-  ports=$(jq -c --arg name "$name-game" '.items[] | select(.kind=="Service" and .metadata.name==$name) | {spec:{ports:.spec.ports}}' "$RUN/site.json")
-  games patch "service/$name-game" --type=merge -p "$ports"
+  port_patch=$(jq -c --arg name "$name-game" '.items[] | select(.kind=="Service" and .metadata.name==$name) | {spec:{ports:.spec.ports}}' "$RUN/site.json")
+  games patch "service/$name-game" --type=merge -p "$port_patch"
 done
+# The stopped bootstrap sets have no last-applied configuration. A strategic
+# merge would retain their real init containers and checker alongside the fixture.
+games delete statefulset factory second --wait=true
 # Keep the rendered topology, identities, selectors and ports. Do not start actual services.
 jq --arg image "$NODE_IMAGE" '
   .items |= map(
@@ -53,7 +56,10 @@ for name in astro-api astro-router-control astro-router-relay; do
 done
 for name in factory second; do
   games scale "statefulset/$name" --replicas=1
-  games rollout status "statefulset/$name" --timeout=90s
+  games rollout status "statefulset/$name" --timeout=90s || {
+    games describe "pod/$name-0"
+    exit 1
+  }
   games scale "statefulset/$name" --replicas=0
   games wait --for=delete "pod/$name-0" --timeout=90s
 done
