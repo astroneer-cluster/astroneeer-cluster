@@ -68,6 +68,7 @@ function lab(replicas: 0 | 1 = 0) {
   const events: string[] = []
   const state = {
     replicas,
+    deleting: false,
     players: 0,
     /** API requests that fail, and how often. */
     broken: {} as Record<string, number>,
@@ -169,6 +170,11 @@ function lab(replicas: 0 | 1 = 0) {
           : args[args.indexOf('astro-servers') + 1]
   }
   const run: Kubectl = async (args, call) => {
+    if (args.includes('configmaps/astroctl-deletion')) {
+      expect(args.slice(0, 4)).toEqual(['--context', context, '--namespace', 'astro-router'])
+      expect(state.pods.has(helper)).toBe(true)
+      return { code: 0, stdout: state.deleting ? 'configmap/astroctl-deletion' : '' }
+    }
     expect(args.slice(0, 4)).toEqual(['--context', context, '--namespace', 'astro-servers'])
     const name = step(args)
     if (name !== '--request-timeout=10s') events.push(name)
@@ -1011,6 +1017,22 @@ describe('restoring a world', () => {
       expect(l.replicas).toBe(1)
       unusedPod(l)
     }
+  })
+
+  it('refuses writes when deletion has fenced the cluster, including after staging', async () => {
+    const l = lab()
+    l.deleting = true
+    await expect(setAdmin('factory', '76561198000000001', { context, apply: true }, l.ports)).rejects.toThrow(
+      /astroctl-deletion/,
+    )
+    l.deleting = false
+    l.intercept = (step) => {
+      if (step === 'pack') l.deleting = true
+      return undefined
+    }
+    await expect(restore(l, archive())).rejects.toThrow(/astroctl-deletion/)
+    expect(saves()).toEqual({ [current]: 'current world' })
+    unusedPod(l)
   })
 
   it('cleans up and starts the server again after Ctrl+C', async () => {

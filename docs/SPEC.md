@@ -302,6 +302,14 @@ For an orphan investigation, freeze new requests and writers, drain in-flight re
 - Confirm fresh checker and installed route are both required. Exercise placement failure, a conflicting or unbound PVC, stale checker, route rejection, and exhausted slot capacity. Verify that a failed or stopped server never sends traffic to a different world.
 - Verify the cross-namespace RoleBinding and admission denials on an isolated K3s cluster. Start and stop two servers and confirm PVC retention, routing on distinct public IPv4/UDP tuples (Direct v1 on different addresses at `8777/UDP`, Playit v2 on each assigned port), and access to the checker only through allowed internal callers. Verify PlayFab registration and external client joins independently. For multi-node recovery, confirm that the new Pod mounts the same PVC and retains the same route after failover.
 
+### Individual server deletion ([#139](https://github.com/astroneer-cluster/astroneeer-cluster/issues/139))
+
+The operator initiates deletion from a trusted local CLI with an explicit Kubernetes context and a separate confirmation for the selected server. Use the [operator contract](cli/SPEC.md#verified-server-deletion). Ordinary management clients, provisioning workers and controllers retain their existing permissions. Preview includes the impact on shared services and the identity of the world to be deleted.
+
+For static servers, remove only the target entry from the registry and grants. Preserve other servers on a shared relay Service, including their exact ports. Reconcile installer state so a rerun cannot silently recreate the removed world. For API-created servers, fence all provisioning and lifecycle writers and withdraw the route before removing any owned object. Preserve the reservation and prevent ID reuse. Deletion gives no authority to reclaim an endpoint. Until an operator can establish and verify these conditions the CLI must refuse the operation.
+
+Dynamic deletion requires the controller to report `skip-terminating-registrations/v1` through `astro-router capabilities` on every active control Pod. Without this capability the CLI refuses deletion. A terminating registration must be skipped before inspecting the removed resources so unrelated routes remain available. See [router issue #40](https://github.com/astroneer-cluster/astro-router/issues/40).
+
 ## Game Routing and Storage
 
 - Select each game destination by the ingress `IP:port` or by the dedicated relay listener port to which the load balancer maps it. Distinct DNS names that resolve to the same IP and UDP port are indistinguishable. Each game Pod can keep its internal port at `8777/UDP` in its own network namespace.

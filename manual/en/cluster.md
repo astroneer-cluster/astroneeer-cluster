@@ -261,7 +261,7 @@ This is only for computers that you added yourself. In WSL the [uninstaller](ins
 | Worlds on it | Where should each of these worlds go? Or may it be deleted? | The table in [Put a new server on another node or storage](#put-a-new-server-on-another-node-or-storage) |
 | Time | May the servers on it be offline? If `playit-agent` or `astro-router-relay` runs there, the players of all servers lose the connection for a moment. | `kubectl get pods -A -o wide --field-selector spec.nodeName=<name>` |
 
-To delete a world instead of moving it, do only steps 1 and 2 of [Move a world](#move-a-world).
+To delete a world instead of moving it, follow [Delete a single server](astroctl.md#delete-a-single-server). Check storage support before proceeding.
 
 **1. Move the worlds** that are tied to the node with [Move a world](#move-a-world). Stop the other servers that run on it with `astroctl stop <ID> --wait`.
 
@@ -304,7 +304,7 @@ The uninstaller of this project refuses to run while Longhorn or OpenEBS is inst
 | Worlds in it | Move them to the local folder, or delete them after a backup? | The table in [Put a new server on another node or storage](#put-a-new-server-on-another-node-or-storage) |
 | Other use | Does another program use it? | `kubectl get pvc -A` |
 
-To delete a world instead of moving it, do only steps 1 and 2 of [Move a world](#move-a-world).
+To delete a world instead of moving it, follow [Delete a single server](astroctl.md#delete-a-single-server). Check storage support before proceeding.
 
 **1.** [Move every world](#move-a-world) to `local-path`. `kubectl get pvc -A` must not show the storage class any more.
 

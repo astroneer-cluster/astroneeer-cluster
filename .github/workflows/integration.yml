@@ -105,6 +105,8 @@ jobs:
           astroctl playit setup --context default --secret-file "$RUNNER_TEMP/fixture-key" --apply --json | jq -e '.created==false'
           astroctl cluster install --home "$RUNNER_TEMP/playit" --public-ip 192.0.2.6 --origin-ip 10.43.0.55 --public-port 35769
           astroctl cluster deploy --home "$RUNNER_TEMP/playit" --overlay site --context default --json | jq -e '.applied==false'
+      - name: Delete one disposable server and verify the surviving world
+        run: bash scripts/k3s/tests/test-server-delete.sh
       - name: Seed a disposable reservation inventory and verify replay
         run: |
           set -euo pipefail

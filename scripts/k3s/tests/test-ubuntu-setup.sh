@@ -16,6 +16,25 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 for tool in node jq kubectl openssl; do command -v $tool >/dev/null || fail "$tool is required"; done
 rejects() { if ("$@") >/dev/null 2>&1; then fail "accepted: $*"; fi; }
 
+# Retired IDs and ports survive an installer rerun, including removal of the last server.
+(
+  WORK=$tmp/retired
+  mkdir "$WORK"
+  printf 'SERVER_COUNT=0\nRETIRED_factory=37727\n' > "$WORK/servers.env"
+  [ "$(default_count)" = 1 ] || fail 'cannot propose a new server after deleting the last one'
+  [ "$(default_id 1)" != factory ] || fail 'reused a retired ID by default'
+  [ -n "$(id_problem factory)" ] || fail 'accepted a retired ID'
+  SERVER_COUNT=1 SERVERS=(moon) SERVER_1_PORT=64419
+  save_servers
+  grep -qx 'RETIRED_factory=37727' "$WORK/servers.env" || fail 'lost a retired port'
+  PLAYIT_KEY_1=$(printf '%064d' 1) API_HOST=example.test WSL=no
+  export SERVER_1_IP=192.0.2.1 SERVER_1_ORIGIN=10.43.0.1 SERVER_1_PORT=37727
+  rejects check_values
+  export SERVER_1_IP='' SERVER_1_PORT=''
+  list_tunnels() { printf 'example.test 37727 10.43.0.1 37727\n' ; }
+  rejects find_tunnels
+)
+
 # curl ... | bash: options arrive, and a download cut short runs nothing.
 [[ $(bash -s -- --help < scripts/k3s/ubuntu-setup.sh 2>&1) == 'Usage:'* ]] || fail 'the script does not run from a pipe'
 [ -z "$(head -n -1 scripts/k3s/ubuntu-setup.sh | bash -s -- --help 2>&1)" ] || fail 'a truncated script ran'
@@ -159,7 +178,7 @@ for problem in 'deploy() { die games_changed; }' 'deploy() { false; }' 'deploy()
   no_runs "a failed run ($problem)"
   [[ $out == *"in $setup/failed-run."* && $(ls "$setup/failed-run") = site.yaml && $(stat -c %a "$setup/failed-run") = 700 ]] || fail "the working files are missing after $problem: $out"
 done
-try_run 'deploy() { false; }; mv() { echo partial > "$WORK/failed-run"; return 1; }'
+try_run 'deploy() { false; }; mv() { if [ "${!#}" = "$WORK/failed-run" ]; then echo partial > "$WORK/failed-run"; return 1; fi; command mv "$@"; }'
 [[ $out == *"in $tmp/runs/"*'until the computer restarts.'* && -e $(find "$tmp/runs" -name site.yaml) && ! -e $setup/failed-run ]] || fail "wrong end of a run on a full disk: $out"
 rm -r "$tmp/runs"; mkdir "$tmp/runs"
 try_run 'deploy() { false; }'
@@ -245,6 +264,12 @@ check one '[.[] | select(.kind == "Deployment") | .metadata.name] | index("playi
 if grep -q factory "$tmp/one.json"; then fail 'a default ID is left'; fi
 
 # Every server gets the same objects, whatever its number.
+(
+  WORK=$tmp/retired
+  printf 'SERVER_COUNT=1\nSERVER_1_ID=second\nPORT_second=35770\nVIEWER_ID=factory\nRETIRED_factory=35769\n' > "$WORK/servers.env"
+  render retired "$two"
+  check retired "$config | [.callers[].permissions] == [{second: \"operate\"}, {}]"
+)
 render two "$one" "$two"
 check two "$sets | length == 2 and all(.spec.replicas == 0)"
 check two "$sets"' | map(.spec.template.spec.initContainers[] | select(.name == "stage-stop") | .command[2]) | length == 2 and all(startswith("cp -f "))'
@@ -623,6 +648,7 @@ deployed() (  # objects "running game args". An object pvc is the world of secon
   k() {
     case "$*" in
       *'get namespace'*) echo namespace/astro-servers ;;
+      *'get configmap astroctl-deletion'*) [[ $objects != *deletion* ]] || echo configmap/astroctl-deletion ;;
       *'get pvc'*)
         [[ $objects != *pvc* ]] || printf 'saved-second-0 '
         [[ $objects != *world=* ]] || printf 'saved-%s-0 ' "${objects##*world=}"
@@ -639,6 +665,7 @@ same='["--public-ip","192.0.2.56","--public-port","35770"]'
 unset NODE2_DISTRO
 choose "$one"
 deployed none '' || fail 'an empty cluster was refused'
+rejects deployed deletion ''
 two 'pvc running' "$same" || fail 'an unchanged second server was refused'
 two 'pvc running' '["--public-ip","$(PUBLIC_IP)"] [{"name":"PUBLIC_IP","value":"192.0.2.56"},{"name":"SERVER_PORT","value":"35770"}]' ||
   fail 'an address kept in env was refused'
