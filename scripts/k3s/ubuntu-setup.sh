@@ -155,6 +155,8 @@ messages_en() {
     [id_format]='The management ID {1} cannot be used. Start with a letter and use 1-15 lowercase letters, digits or hyphens. Hyphens cannot be repeated or come last.'
     [id_reserved]='The management ID {1} is reserved. Enter another one.'
     [id_used]='The management ID {1} is already used by another server.'
+    [retired_id]='Server {1} was deleted. Choose a different ID.'
+    [retired_port]='UDP port {1} belonged to a deleted server. Use a different tunnel.'
 
     [tunnel_lookup]='Could not look up the tunnels from Playit. Check the key and the internet connection.'
     [tunnel_port]='Tunnel {1}: change the Local port ({2}) to the public port ({3}).'
@@ -218,6 +220,7 @@ messages_en() {
     [node2_join]='Joining node 2: {1}'
 
     [cluster_lookup]='Could not read the state of the cluster. Nothing was deployed. Run this again.'
+    [deletion_lock]='A server deletion is in progress or interrupted. Check astro-router/astroctl-deletion before running the installer.'
     [world_left]='The existing server {1} is missing from your answers. Enter the number and management IDs of all installed servers.'
     [node2_missing]='This cluster has a second node. Enter NODE2_DISTRO and PLAYIT_KEY_2.'
     [class_missing]='K3s runs, but it has no storage class {1}. Nothing was deployed. Install that storage and run the same command again. Available storage classes: {2}'
@@ -340,6 +343,8 @@ messages_ko() {
     [id_format]='관리용 ID {1} 은 쓸 수 없습니다. 영문 소문자로 시작하고 소문자, 숫자, 하이픈으로 1-15자를 입력하세요. 하이픈은 연달아 쓰거나 끝에 쓸 수 없습니다.'
     [id_reserved]='관리용 ID {1} 은 예약되어 있어 쓸 수 없습니다. 다른 ID를 입력하세요.'
     [id_used]='관리용 ID {1} 은 다른 서버가 쓰고 있습니다.'
+    [retired_id]='서버 {1}은 삭제됐습니다. 다른 ID를 선택하세요.'
+    [retired_port]='UDP 포트 {1}은 삭제한 서버에서 사용했습니다. 다른 터널을 사용하세요.'
 
     [tunnel_lookup]='Playit에서 터널을 조회하지 못했습니다. 키와 인터넷 연결을 확인하세요.'
     [tunnel_port]='{1} 터널의 Local port({2})를 공개 포트({3})와 같게 바꾸세요.'
@@ -403,6 +408,7 @@ messages_ko() {
     [node2_join]='노드 2 참여: {1}'
 
     [cluster_lookup]='클러스터 상태를 조회하지 못했습니다. 아무것도 배포하지 않았습니다. 다시 실행하세요.'
+    [deletion_lock]='서버 삭제가 진행 중이거나 중단됐습니다. 설치 전에 astro-router/astroctl-deletion 을 확인하세요.'
     [world_left]='이미 설치한 {1} 서버가 입력에서 빠졌습니다. 이미 설치한 모든 서버의 수와 관리용 ID를 입력하세요.'
     [node2_missing]='노드 2가 연결된 클러스터입니다. NODE2_DISTRO와 PLAYIT_KEY_2를 입력하세요.'
     [class_missing]='K3s는 실행 중이지만 스토리지 클래스 {1} 이(가) 없습니다. 아무것도 배포하지 않았습니다. 해당 스토리지를 설치한 뒤 같은 명령을 다시 실행하세요. 사용할 수 있는 스토리지 클래스: {2}'
@@ -525,6 +531,8 @@ messages_ja() {
     [id_format]='管理用 ID {1} は使えません。英小文字で始め、英小文字、数字、ハイフンで 1-15 文字にしてください。ハイフンは連続して使ったり末尾に置いたりできません。'
     [id_reserved]='管理用 ID {1} は予約されているため使えません。別の ID を入力してください。'
     [id_used]='管理用 ID {1} は別のサーバーが使っています。'
+    [retired_id]='サーバー {1} は削除済みです。別の ID を選んでください。'
+    [retired_port]='UDP ポート {1} は削除したサーバーで使用していました。別のトンネルを使ってください。'
 
     [tunnel_lookup]='Playit からトンネルを取得できませんでした。キーとインターネット接続を確認してください。'
     [tunnel_port]='トンネル {1} の Local port ({2}) を公開ポート ({3}) と同じ値に変更してください。'
@@ -588,6 +596,7 @@ messages_ja() {
     [node2_join]='ノード 2 の参加: {1}'
 
     [cluster_lookup]='クラスターの状態を取得できませんでした。何もデプロイしていません。もう一度実行してください。'
+    [deletion_lock]='サーバーの削除中か、削除が中断しています。インストール前に astro-router/astroctl-deletion を確認してください。'
     [world_left]='インストール済みのサーバー {1} が入力にありません。インストール済みのすべてのサーバーの台数と管理用 ID を入力してください。'
     [node2_missing]='このクラスターにはノード 2 が接続されています。NODE2_DISTRO と PLAYIT_KEY_2 を入力してください。'
     [class_missing]='K3s は動作していますが、ストレージクラス {1} がありません。何もデプロイしていません。そのストレージをインストールしてから、同じコマンドをもう一度実行してください。使用できるストレージクラス: {2}'
@@ -758,20 +767,30 @@ move_old_folders() {
 # Answers of the last run. Earlier installers kept none and always used the default IDs.
 saved() { sed -n "s/^$1=//p" "$WORK/servers.env" 2>/dev/null || true; }
 
+retired_port() {
+  valid_port "$1" && [ -f "$WORK/servers.env" ] && grep -Eq "^RETIRED_[a-z0-9-]+=$1$" "$WORK/servers.env"
+}
+
 save_servers() {
-  local n
+  local n next
+  next=$(mktemp "$WORK/servers.XXXXXXXX")
   {
     echo "SERVER_COUNT=$SERVER_COUNT"
     for ((n = 1; n <= SERVER_COUNT; n++)); do
       echo "SERVER_${n}_ID=${SERVERS[n - 1]}"
       echo "PORT_${SERVERS[n - 1]}=$(setting "$n" PORT)"
     done
-  } > "$WORK/servers.env"
+    if [ -f "$WORK/servers.env" ]; then
+      sed -n -e '/^VIEWER_ID=[a-z0-9-]*$/p' -e '/^RETIRED_[a-z0-9-]*=[0-9]*$/p' "$WORK/servers.env"
+    fi
+  } > "$next"
+  mv "$next" "$WORK/servers.env"
 }
 
 default_count() {
   local count key
   count=$(saved SERVER_COUNT)
+  if [ "$count" = 0 ]; then count=1; fi
   if [ -z "$count" ]; then
     count=1
     if { command -v kubectl && k -n astro-servers get pvc saved-second-0; } >/dev/null 2>&1; then count=2; fi
@@ -789,6 +808,7 @@ default_id() {  # server-number
   id=$(saved "SERVER_$1_ID")
   case $1 in 1) id=${id:-factory} ;; 2) id=${id:-second} ;; esac
   if [ -z "$id" ] || [ -n "$(number_of "$id")" ]; then id=server-$1; fi
+  if [ -n "$(saved "RETIRED_$id")" ]; then id=server-$1; fi
   echo "$id"
 }
 
@@ -801,6 +821,7 @@ id_problem() {
   if ! valid_id "$1"; then msg id_format "$1"
   # The API and the port of the game already use these names.
   elif [[ $1 =~ ^(servers|game)$ ]]; then msg id_reserved "$1"
+  elif [ -n "$(saved "RETIRED_$1")" ]; then msg retired_id "$1"
   elif [ -n "$(number_of "$1")" ]; then msg id_used "$1"; fi
 }
 
@@ -869,6 +890,7 @@ take_port() {  # server-number wanted-port-or-empty "domain port local_ip local_
   local prefix=SERVER_$1 wanted=$2 entry port; shift 2
   for entry in "$@"; do
     port=${entry#* }; port=${port%% *}
+    if retired_port "$port"; then continue; fi
     [ -z "${TAKEN[$port]:-}" ] && [ "$port" = "${wanted:-$port}" ] || continue
     use_tunnel "$prefix" "$entry"
     TAKEN[$port]=yes
@@ -901,6 +923,7 @@ find_tunnels() {
   [ $((${#first[@]} + ${#second[@]})) -gt 0 ] || die no_tunnel
   for port in "${first[@]}" "${second[@]}"; do
     port=${port#* }; port=${port%% *}
+    if retired_port "$port"; then continue; fi
     [ -n "${TAKEN[$port]:-}" ] || free[$port]=yes
   done
   [ ${#free[@]} -ge "$missing" ] || die tunnel_count "$missing" "${#free[@]}"
@@ -935,6 +958,7 @@ check_values() {
     [ -z "${!v:-}" ] || [ "$WSL" = no ] || die node_wsl "$v"
     v=${p}_IP; valid_ip "${!v:-}" || die value_invalid "$v"
     v=${p}_PORT; valid_port "${!v:-}" || die value_invalid "$v"
+    if retired_port "${!v}"; then die retired_port "${!v}"; fi
     [ -z "${ports[${!v}]:-}" ] || die ports_equal "${ports[${!v}]}" "${SERVERS[n - 1]}" "${!v}"
     ports[${!v}]=${SERVERS[n - 1]}
     v=${p}_ORIGIN; [[ ${!v:-} == 10.43.* ]] && valid_ip "${!v}" || die origin_range "$v"
@@ -1199,7 +1223,7 @@ persist_host() {
 
 # List the chosen servers in the registry and the API. kustomize names both ConfigMaps after their content.
 server_lists() {  # overlays-dir "id ip port origin"...
-  node - "$@" <<'EOF'
+  ASTRO_VIEWER_ID=$(saved VIEWER_ID) node - "$@" <<'EOF'
 const fs = require('fs')
 const [base, ...args] = process.argv.slice(2)
 const servers = args.map((s) => s.split(' ')).map(([id, ip, port]) => ({ id, ip, port: Number(port) }))
@@ -1213,7 +1237,8 @@ config.servers = servers.map(({ id }) => ({ id, checker_url: `https://${id}-chec
 // The template grants a caller either both servers or only the first one.
 for (const caller of config.callers) {
   const { factory, second } = caller.permissions
-  caller.permissions = Object.fromEntries((second ? servers : servers.slice(0, 1)).map(({ id }) => [id, factory]))
+  const first = process.env.ASTRO_VIEWER_ID || servers[0]?.id
+  caller.permissions = Object.fromEntries((second ? servers : servers.filter(s => s.id === first)).map(({ id }) => [id, factory]))
 }
 write('registry.json', registry)
 write('config.json', config)
@@ -1870,6 +1895,9 @@ check_deployed() {
   RUNNING=
   namespace=$(k get namespace astro-servers --ignore-not-found -o name) || die cluster_lookup
   [ -n "$namespace" ] || return 0
+  local lock
+  lock=$(k -n astro-router get configmap astroctl-deletion --ignore-not-found -o name) || die cluster_lookup
+  [ -z "$lock" ] || die deletion_lock
   worlds=$(k -n astro-servers get pvc -o jsonpath='{range .items[*]}{.metadata.name} {end}') || die cluster_lookup
   for s in $worlds; do
     [[ $s =~ ^saved-(.+)-0$ ]] || continue

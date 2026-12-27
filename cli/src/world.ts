@@ -18,7 +18,7 @@ import {
   type Ports,
 } from './world-server.js'
 
-function backupPath(home: string, name: string, now: Date) {
+export function backupPath(home: string, name: string, now: Date) {
   const two = (value: number) => String(value).padStart(2, '0')
   const day = `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}`
   return join(

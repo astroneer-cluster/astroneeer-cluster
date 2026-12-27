@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { connect, login, logout, type Options } from './api.js'
 import { failed } from './contract.js'
 import { setAdmin } from './admin.js'
+import { deleteServer } from './delete.js'
 import { agentFiles } from './agent-files.js'
 import { bootstrap, deploy, install, playit, upgrade } from './deploy.js'
 import { layout, text } from './help.js'
@@ -274,6 +275,14 @@ apply(cli.command('admin <server> <profile>'))
   .option('--remove', text.adminRemove)
   .action(async (server, profile, o) => {
     const result = await setAdmin(server, profile, o, { api: client, note: progress })
+    print(result.data, result.text)
+  })
+apply(cli.command('delete <server>'))
+  .description(text.delete)
+  .option('--confirm <server>', text.confirmDeletion)
+  .option('--maintenance', text.maintenance)
+  .action(async (server, o) => {
+    const result = await deleteServer(home(), server, o, { api: client, note: progress })
     print(result.data, result.text)
   })
 apply(cli.command('backup <server>'))

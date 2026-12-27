@@ -101,6 +101,19 @@ Commands that look at the cluster never show the content of Secrets. Commands th
 
 Game traffic goes over UDP from the Playit agent to the relay and then to the game. Management requests use only HTTPS on TCP port 443. The management port of the game (RCON) is not reachable from outside.
 
+## Delete a single server
+
+Run the preview first. Check the server ID, cluster, storage and affected services. Use a maintenance window with no players on any server. The API and UDP relay are offline for the entire backup and deletion. If cleanup fails, the outage can continue until the operator recovers the site.
+
+Use the installer’s standard static layout or a completed API registration with a controller that supports retirement. Only verified K3s local-path storage with a Delete reclaim policy is supported. The last static relay stays stopped until a new server is installed.
+
+```sh
+astroctl delete factory --context astroneer
+astroctl delete factory --context astroneer --maintenance --apply --confirm factory
+```
+
+The command stops the selected game, verifies a backup outside the cluster, then removes the server and its world. It keeps the backup. A deleted server's port is not automatically assigned to another server. If deletion stops after the maintenance lock is recorded, keep the backup and inspect the reported state before resuming work.
+
 ## Deploy to your own K3s
 
 To deploy to an existing K3s cluster or to change the structure, read the development documents. They are available in English and Korean only.

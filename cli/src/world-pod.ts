@@ -5,6 +5,7 @@ import { dirname } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { z } from 'zod'
+import { lock, router } from './delete-kube.js'
 import { messages } from './messages/index.js'
 import { readWorlds, type Save } from './world-archive.js'
 import {
@@ -246,6 +247,24 @@ export function cluster(context: string, run: Kubectl) {
     const close = async () => {
       if (!(await remove(id).catch(() => false))) note(messages.world.left(name))
     }
+    // Check after acquiring the exclusive helper name and again before writes. A deletion can
+    // otherwise finish copying and release its helper while a restore is still waiting to begin.
+    const writableNow = async () => {
+      check(signal)
+      const { code, stdout } = await run([
+        '--context',
+        context,
+        '--namespace',
+        router,
+        '--request-timeout=10s',
+        'get',
+        'configmaps/' + lock,
+        '--ignore-not-found',
+        '-o',
+        'name',
+      ])
+      if (code !== 0 || stdout.trim()) throw Error(messages.deletion.pending(lock))
+    }
     try {
       const ready = ['wait', '--for=condition=Ready', 'pod/' + name, '--timeout=300s']
       // The Pod can exist although the answer was lost, so the cleanup starts here.
@@ -256,6 +275,7 @@ export function cluster(context: string, run: Kubectl) {
         throw Error(messages.world.create(name))
       }
       if ((await step(ready, { timeout: 330_000 })).code !== 0) throw Error(messages.world.wait(name))
+      if (writable) await writableNow()
     } catch (error) {
       await close()
       throw error
@@ -274,6 +294,12 @@ export function cluster(context: string, run: Kubectl) {
 
     return {
       close,
+
+      /** Compare the archived files with the stopped world while the read-only mount is still present. */
+      async compare() {
+        const result = await exec(['tar', '-dzf', '/work/world.tar.gz', '-C', '/storage'])
+        if (result.code !== 0) throw Error(messages.world.transfer('comparison'))
+      },
 
       /** Writes the world to a new private file. A backup needs at least one saved game. */
       async archive(file: string, needsSave: boolean) {
@@ -339,6 +365,7 @@ export function cluster(context: string, run: Kubectl) {
        * Ctrl+C does not end this short step.
        */
       async commit() {
+        await writableNow()
         const words = command(['node', '-e', commitScript, root])
         const { stdout } = await run([...base, ...words], { timeout: transfer }).catch(() => ({ stdout: '' }))
         return answer(stdout)
@@ -347,6 +374,7 @@ export function cluster(context: string, run: Kubectl) {
       /** Gives a player a category. Repeating it does no harm. After a lost answer a failure proves nothing. */
       async category(player: string, category: 'Admin' | 'Unlisted') {
         for (let attempt = 1; ; attempt++) {
+          await writableNow()
           const result = answer((await exec(['node', '-e', categoryScript, root, player, category])).stdout)
           if (attempt > 1 && result.state === 'unchanged') return { ...result, state: 'unknown' as const }
           if (result.state !== 'unknown' || attempt === 3) return result
@@ -370,7 +398,7 @@ function answer(stdout: string): { state: (typeof states)[number] | 'unknown'; r
 const reason = (stdout: string) =>
   (stdout.trim().split('\n')[0] || 'connection').replace(/[^\x20-\x7e]/g, '?').slice(0, 200)
 
-async function digest(file: string) {
+export async function digest(file: string) {
   const hash = createHash('sha256')
   for await (const part of createReadStream(file)) hash.update(part)
   return hash.digest('hex')
