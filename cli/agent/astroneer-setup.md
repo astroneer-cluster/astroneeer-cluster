@@ -47,6 +47,8 @@ Use `astroctl --json updates --context CONTEXT` and the `astroneer-monitor` skil
 
 For service images, compare the reported digests with the target installer before planning the outage. The installer preserves game images. For a requested game image change, follow "Change the game image" in `operate.md` for each stopped static server. Check the installed versions again after the update.
 
+Before rerunning the installer, including to add a server, check for `prepare-build`. For each stopped server using it, record the selected build and have the operator restore its original Pod template before the installer runs. Use `--no-start` and have the operator reselect the build and check the mounts before starting the server. Follow `cluster.md`. Run `astroctl init` explicitly to see which assistant files were kept, since the installer can continue after an initialization error.
+
 ## Run it
 
 Show the plan and get the approval first. To add a server, use the installer of the installed version, so that nothing else is updated:

@@ -22,7 +22,7 @@ astroctl start factory --wait --timeout 1500      # start
 ```
 
 - Check that nobody is online before you stop a server. It saves the world once more when it stops.
-- After a stop, the new Pod downloads the game files again. This can take a few minutes. The [world and settings stay on their own volume](cluster.md#choose-a-storage).
+- By default a new Pod downloads the game files after each stop. The [world stays on its own volume](cluster.md#choose-a-storage). To download each build once and read it from the local SSD, see [Share game files](cluster.md#share-game-files).
 - `average_fps` is about 30 with players and about 3 without. A low value without players is not a fault.
 - `save` can end with `unknown · save_could_be_automatic` and exit code 1. There is a new save, but the server cannot tell it from an automatic one. Check that the `date` in `astroctl saves factory` is later than your command. This time is in UTC.
 
@@ -85,6 +85,8 @@ The installer writes the game settings only for a new world. After that, change 
 ## Change the game image
 
 New servers use the image `ghcr.io/astroneer-cluster/astroneer-game-server`. Servers from installers up to 0.9.0 keep the earlier image `ghcr.io/birdhimself/astroneer-server`. When you run the installer again, it shows the command to change it. Worlds and settings are outside the image and stay.
+
+For a server using shared files, keep the pinned Rust image. To change or roll back the Steam build, use the version selection in [Share game files](cluster.md#share-game-files).
 
 **You need astroctl 0.10.0 or later.** Check with `astroctl --version`. Earlier versions change only the image and not the start command, so the game does not start.
 

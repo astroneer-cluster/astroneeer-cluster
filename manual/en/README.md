@@ -2,7 +2,7 @@
 
 English · [한국어](../ko/README.md) · [日本語](../ja/README.md)
 
-These pages are for people who install and run ASTRONEER dedicated servers. They describe astroctl 0.12.0. Parts for a later version name it.
+These pages are for people who install and run ASTRONEER dedicated servers. They describe astroctl 0.13.0. Parts for a later version name it.
 
 | Task | Page |
 | --- | --- |
@@ -11,6 +11,7 @@ These pages are for people who install and run ASTRONEER dedicated servers. They
 | Start and stop, back up and restore worlds, add admins, change the game image, find the cause of lag | [Operation](operate.md) |
 | Change game settings such as the server name, password or autosave interval | [Server settings](settings.md) |
 | Add or remove a computer, keep the worlds in Longhorn or OpenEBS, move a world | [Nodes and storage](cluster.md) |
+| Reuse one Steam download across existing servers | [Share game files](cluster.md#share-game-files) |
 | `astroctl` commands, signing in from another computer, permissions, looking at the cluster | [astroctl commands](astroctl.md) |
 | The installation stops or nobody can join | [Troubleshooting](troubleshooting.md) |
 

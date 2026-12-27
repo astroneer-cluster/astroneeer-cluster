@@ -13,7 +13,7 @@ For day-to-day use, follow the [manual](https://github.com/astroneer-cluster/ast
 
 ## Shared Steam builds
 
-This opt-in deployment uses the [static storage contract](../../docs/SPEC.md#shared-steam-builds-on-static-multi-node-k3s). Run it from a reviewed checkout with Bash, jq, sha256sum and kubectl. The helper is outside the npm package. Use the pinned Rust game image from `cli/updates.json` (0.1.0), a static server in `astro-servers`, and a working Longhorn installation with NFS clients on every eligible node. Keep your existing per-server claims. World relocation requires movable storage and exclusion of the previous writer.
+This opt-in deployment uses the [static storage contract](../../docs/SPEC.md#shared-steam-builds-on-static-multi-node-k3s). Run it from a reviewed checkout or the npm package's `bundle` directory with Bash, jq, sha256sum and kubectl. Use the pinned Rust game image from `cli/updates.json` (0.1.0) and a static server in `astro-servers`. For multiple nodes use Longhorn with NFS clients on every eligible node. Keep your existing per-server claims. World relocation requires movable storage and exclusion of the previous writer.
 
 On each eligible node, provision a dedicated SSD directory at `/var/lib/astroneer/build-cache` owned by UID and GID 1000, mode 0755. Use an empty directory on first setup. Restrict write access to trusted build preparation workloads. The init container uses a directory-type hostPath and fails if the directory is absent. Allow room for each retained version and an in-progress copy. The game itself mounts only the chosen version, read-only.
 
@@ -24,7 +24,7 @@ kubectl --context "$CONTEXT" create -f deploy/k3s/overlays/shared-builds/claim.y
 kubectl --context "$CONTEXT" -n astro-servers get pvc astro-game-builds
 ```
 
-Use a verified game version and its Windows depot manifest ID. The example is the [recorded build](../../docs/guides/dedicated-server.md#prepare-a-shared-build). Verify availability before use. The helper prints the proposed resources or JSON patch unless you pass `--apply`.
+On one node, use the [single-node instructions](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/cluster.md) to create a `local-path` ReadWriteOnce claim instead of the Longhorn claim. Use a verified game version and its Windows depot manifest ID. The example is the [recorded build](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/guides/dedicated-server.md#prepare-a-shared-build). Verify availability before use. The helper prints the proposed resources or JSON patch unless you pass `--apply`.
 
 ```sh
 version=1.47.12.0

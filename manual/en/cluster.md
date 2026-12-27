@@ -2,9 +2,9 @@
 
 English · [한국어](../ko/cluster.md) · [日本語](../ja/cluster.md)
 
-Read this page when you want to run servers on more than one computer or keep the worlds somewhere other than the first computer. With one computer you need nothing from it. A [coding assistant](assistant.md) can do these steps for you. Each task starts with the information it needs.
+Read this page when you want to run servers on more than one computer or keep the worlds somewhere other than the first computer. You can also share game files on one computer. A [coding assistant](assistant.md) can do these steps for you. Each task starts with the information it needs.
 
-[What is possible](#what-is-possible) · [Choose a storage](#choose-a-storage) · [Add a node](#add-a-node) · [Install Longhorn](#install-longhorn) · [Install OpenEBS](#install-openebs) · [Put a new server on another node or storage](#put-a-new-server-on-another-node-or-storage) · [Move a world](#move-a-world) · [Remove a node](#remove-a-node) · [Remove a storage](#remove-a-storage)
+[What is possible](#what-is-possible) · [Choose a storage](#choose-a-storage) · [Share game files](#share-game-files) · [Add a node](#add-a-node) · [Install Longhorn](#install-longhorn) · [Install OpenEBS](#install-openebs) · [Put a new server on another node or storage](#put-a-new-server-on-another-node-or-storage) · [Move a world](#move-a-world) · [Remove a node](#remove-a-node) · [Remove a storage](#remove-a-storage)
 
 > `STORAGE_CLASS`, `SERVER_1_NODE` and `--with-settings` need astroctl 0.11.0 or later.
 
@@ -25,9 +25,9 @@ If each command starts in a new shell, as with a coding assistant, set both agai
 
 ## Choose a storage
 
-With the astroctl 0.12.0 installer, each server keeps its world and settings in `Astro/Saved` on its own persistent volume claim (PVC). Choosing Longhorn replicates this data. It does not cache the game files downloaded from Steam.
+With the astroctl 0.13.0 installer, each server keeps its world and settings in `Astro/Saved` on its own persistent volume claim (PVC). Choosing Longhorn for the world replicates this data. It does not cache the game files downloaded from Steam.
 
-The game files live in the game container. If K3s restarts that container, it downloads the files again even within the same Pod. Stopping a server with `astroctl stop` removes its Pod. On the next start the new Pod downloads the game files and opens the same world, even on the same node.
+By default the game files live in the game container. If K3s restarts that container, it downloads the files again even within the same Pod. Stopping a server with `astroctl stop` removes its Pod. On the next start the new Pod downloads the game files and opens the same world, even on the same node.
 
 | Storage | `STORAGE_CLASS` | Where a world is | Choose it when |
 | --- | --- | --- | --- |
@@ -38,6 +38,105 @@ The game files live in the game container. If K3s restarts that container, it do
 
 - The storage applies only to new worlds. For an existing one see [Move a world](#move-a-world).
 - Copies are no backup. A world that is deleted or damaged is deleted or damaged in every copy. Keep making [backups](operate.md#back-up-and-restore-a-world).
+
+## Share game files
+
+From astroctl 0.13.0 you can switch existing static servers one at a time. One Job downloads a Steam build to a separate PVC. Each node copies the build to its SSD once and the game reads it there. Each server keeps its existing world PVC. Updating the CLI or running `astroctl init` leaves the current deployment in place.
+
+The operator runs the helper and the rollback commands. A coding assistant can inspect the current setup and explain the procedure in read-only mode.
+
+**1. Check the installation.** [Update the CLI](astroctl.md#install-only-the-cli) on the first node. Use Bash, `jq`, `sha256sum`, `kubectl` and the [pinned Rust game image](operate.md#change-the-game-image) 0.1.0. Use the context above (`astro-wsl` in WSL). Confirm that the CLI and Kubernetes point to the same site. Replace `factory` with the server ID. API-created servers are excluded.
+
+```sh
+astroctl --version
+astroctl list
+kubectl --context "$ctx" -n astro-servers get statefulsets,pvc
+cd "$(npm root -g)/@mirolab/astroctl/bundle"
+claim=deploy/k3s/overlays/shared-builds/claim.yaml
+```
+
+On every node that can run the game, prepare an empty, dedicated SSD directory `/var/lib/astroneer/build-cache` (owner `1000:1000`, mode `0755`). Allow this `hostPath` and reserve space for each retained build and a temporary copy. Only trusted preparation jobs should write here.
+
+**2. Create the build PVC once.** Choose one of the following commands. Check the requested 20 GiB and the storage class first. If `astro-game-builds` already exists, verify its purpose and settings before reusing it.
+
+**Several nodes** require [Longhorn](#install-longhorn) with `ReadWriteMany` and an NFS client (`nfs-common` on Ubuntu) on each node.
+
+```sh
+kubectl --context "$ctx" create -f "$claim"
+```
+
+**One node only** can use `local-path` with `ReadWriteOnce`. The installer Job and all games sharing the build must run on that node. This variant has not been tested on a live cluster.
+
+```sh
+kubectl patch --local -f "$claim" --type=merge \
+  -p '{"spec":{"storageClassName":"local-path","accessModes":["ReadWriteOnce"]}}' -o yaml |
+  kubectl --context "$ctx" create -f -
+```
+
+**3. Install one build.** Verify the game version and the Steam manifest ID for Windows depot `728471`. These values are an example. Start with the preview and review it before using `--apply`.
+
+```sh
+version=1.47.12.0
+manifest=7449191566742934384
+bash scripts/k3s/shared-builds.sh --context "$ctx" install "$version" "$manifest"
+bash scripts/k3s/shared-builds.sh --context "$ctx" install "$version" "$manifest" --apply
+kubectl --context "$ctx" -n astro-servers wait --for=condition=complete --timeout=1h "job/install-build-$manifest"
+```
+
+Keep the completed Job and its ConfigMap. The helper checks both when selecting the build. If the Job fails, inspect its logs and leave the servers on their current builds.
+
+**4. Switch one server.** Pause other management requests. Run one command at a time. Check that everyone has left, save and stop the server, then [back up the world](operate.md#back-up-and-restore-a-world). Keep a private copy of the current Pod template (`$template`) for the first rollback. If already stopped, start with the backup.
+
+```sh
+astroctl players factory
+astroctl save factory --wait
+astroctl stop factory --wait
+astroctl backup factory --context "$ctx" --no-save
+template=$(mktemp "$HOME/factory-before-switch.XXXXXXXX")
+kubectl --context "$ctx" -n astro-servers get statefulset factory -o json |
+  jq -e '{uid:.metadata.uid, template:.spec.template}' > "$template"
+echo "$template"
+bash scripts/k3s/shared-builds.sh --context "$ctx" select "$version" "$manifest" factory
+```
+
+Continue only after the backup and preview succeed. Check the server ID and mount paths. If the Pod still exists or another Pod is using the world PVC, wait until it has finished.
+
+```sh
+bash scripts/k3s/shared-builds.sh --context "$ctx" select "$version" "$manifest" factory --apply
+astroctl start factory --wait --timeout 1500
+kubectl --context "$ctx" -n astro-servers logs factory-0 -c prepare-build
+astroctl status factory
+```
+
+Check the selected version and the loaded world before repeating step 4 for the next server. Each new Pod needs the source PVC mounted, even when it finds a verified local copy.
+
+**Rollback.** Stop the server and pause other management requests. To go back to a previous shared build, repeat the selection with its version and manifest. To undo the first switch, set `template` to the private file saved before sharing on this server. Review it for later changes you need to keep. Run this block in Bash only after the Pod and all other users of its world PVC are gone.
+
+```sh
+(
+  set -euo pipefail
+  k=(kubectl --context "$ctx" -n astro-servers)
+  patch=$("${k[@]}" get statefulset factory -o json |
+    jq -ec --slurpfile old "$template" '
+      select(.metadata.uid == $old[0].uid and .metadata.deletionTimestamp == null
+        and .spec.replicas == 0 and (.status.replicas // 0) == 0
+        and any(.spec.template.spec.initContainers[]; .name == "prepare-build")
+        and all($old[0].template.spec.initContainers[]; .name != "prepare-build")) |
+      [{op:"test",path:"/metadata/resourceVersion",value:.metadata.resourceVersion},
+       {op:"test",path:"/spec/replicas",value:0},
+       {op:"replace",path:"/spec/template",value:$old[0].template}]')
+  "${k[@]}" get pods -o json | jq -e '
+    .items | all(.metadata.name != "factory-0" and
+      all(.spec.volumes[]?; .persistentVolumeClaim.claimName != "saved-factory-0"))' >/dev/null
+  "${k[@]}" patch statefulset factory --type=json --patch-file /dev/stdin <<< "$patch"
+)
+```
+
+If the checks fail, stop and verify the server, template and PVC users. Restore a compatible world backup if necessary before starting the server. Keep all builds in use.
+
+Before rerunning the installer to update or add a server, restore the original Pod template of each stopped server using shared files. Otherwise the installer may merge the two configurations. Run the installer with `--no-start`, save the new templates and reselect the builds before starting the servers.
+
+[Two-node verification](https://github.com/astroneer-cluster/astroneeer-cluster/issues/144) confirmed one Steam download, no repeat download after Pod replacement, separate saves and rollback within one game version. Steam client entry and rollback across game versions remain unverified.
 
 ## Add a node
 

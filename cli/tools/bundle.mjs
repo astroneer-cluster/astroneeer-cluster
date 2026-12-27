@@ -14,7 +14,7 @@ const paths = JSON.parse(readFileSync('cli/assets.json', 'utf8'))
 for (const dir of ['bundle', 'dist']) rmSync(dir, { recursive: true, force: true })
 for (const path of paths) {
   if (
-    !/^(deploy\/k3s\/|scripts\/k3s\/|docs\/)[a-z0-9._/-]+$/i.test(path) ||
+    (path !== 'cli/updates.json' && !/^(deploy\/k3s\/|scripts\/k3s\/|docs\/)[a-z0-9._/-]+$/i.test(path)) ||
     path.includes('..') ||
     path.includes('/site/') ||
     !lstatSync(path).isFile() ||

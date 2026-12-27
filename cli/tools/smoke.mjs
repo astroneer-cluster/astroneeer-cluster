@@ -61,6 +61,29 @@ try {
   )
   assert.equal(JSON.parse(run('cluster', 'install', '--json')).created, true)
   assert.equal(JSON.parse(run('cluster', 'install', '--json')).created, false)
+  for (const root of [join(tmp, 'node_modules/@mirolab/astroctl/bundle'), join(tmp, 'home/cluster')]) {
+    const helper = join(root, 'scripts/k3s/shared-builds.sh')
+    const claim = join(root, 'deploy/k3s/overlays/shared-builds/claim.yaml')
+    assert.match(readFileSync(claim, 'utf8'), /name: astro-game-builds/)
+    if (process.platform !== 'linux') continue
+    const preview = JSON.parse(
+      execFileSync('bash', [helper, '--context', 'offline', 'install', '1.47.12.0', '7449191566742934384'], {
+        cwd: tmp,
+        encoding: 'utf8',
+      }),
+    )
+    const [config, job] = preview.items
+    assert.match(config.data['launcher.toml'], /AutoUpdateServer = false/)
+    assert.equal(
+      config.data['prepare.sh'],
+      readFileSync(join(root, 'deploy/k3s/overlays/shared-builds/prepare.sh'), 'utf8'),
+    )
+    const digest = JSON.parse(readFileSync('cli/updates.json', 'utf8')).images['astroneer-game-server']['0.1.0']
+    assert.equal(
+      job.spec.template.spec.containers[0].image,
+      'ghcr.io/astroneer-cluster/astroneer-game-server@' + digest,
+    )
+  }
   assert.match(run('lab', 'verify-management', '--help'), /--operator/)
   assert.match(run('auth', 'login', '--help'), /--token-file/)
   console.log(

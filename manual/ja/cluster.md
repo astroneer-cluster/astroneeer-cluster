@@ -2,9 +2,9 @@
 
 [English](../en/cluster.md) · [한국어](../ko/cluster.md) · 日本語
 
-サーバーを複数のコンピューターで動かすときや、ワールドを 1 台目のコンピューター以外に置くときに読むページです。コンピューターが 1 台なら必要ありません。[コーディングアシスタント](assistant.md)に任せることもできます。作業ごとに、必要な情報を先にまとめています。
+サーバーを複数のコンピューターで動かすときや、ワールドを 1 台目のコンピューター以外に置くときに読むページです。コンピューターが 1 台でもゲームファイルを共有できます。[コーディングアシスタント](assistant.md)に任せることもできます。作業ごとに、必要な情報を先にまとめています。
 
-[できること](#できること) · [ストレージを選ぶ](#ストレージを選ぶ) · [ノードを追加する](#ノードを追加する) · [Longhorn をインストールする](#longhorn-をインストールする) · [OpenEBS をインストールする](#openebs-をインストールする) · [新しいサーバーを別のノードやストレージに作る](#新しいサーバーを別のノードやストレージに作る) · [ワールドを移す](#ワールドを移す) · [ノードを削除する](#ノードを削除する) · [ストレージを削除する](#ストレージを削除する)
+[できること](#できること) · [ストレージを選ぶ](#ストレージを選ぶ) · [ゲームファイルを共有する](#ゲームファイルを共有する) · [ノードを追加する](#ノードを追加する) · [Longhorn をインストールする](#longhorn-をインストールする) · [OpenEBS をインストールする](#openebs-をインストールする) · [新しいサーバーを別のノードやストレージに作る](#新しいサーバーを別のノードやストレージに作る) · [ワールドを移す](#ワールドを移す) · [ノードを削除する](#ノードを削除する) · [ストレージを削除する](#ストレージを削除する)
 
 > `STORAGE_CLASS`、`SERVER_1_NODE`、`--with-settings` には astroctl 0.11.0 以降が必要です。
 
@@ -25,9 +25,9 @@ export KUBECONFIG=~/.kube/config ctx=astroneer
 
 ## ストレージを選ぶ
 
-astroctl 0.12.0 でインストールすると、各サーバーは専用の永続ボリューム要求 (PVC) を使い、`Astro/Saved` にワールドと設定を保存します。Longhorn を選ぶと、このデータが複数のノードに複製されます。Steam からダウンロードしたゲームファイルはキャッシュされません。
+astroctl 0.13.0 でインストールすると、各サーバーは専用の永続ボリューム要求 (PVC) を使い、`Astro/Saved` にワールドと設定を保存します。Longhorn を選ぶと、このデータが複数のノードに複製されます。ワールド用のストレージを変えるだけでは、Steam からダウンロードしたゲームファイルはキャッシュされません。
 
-ゲームファイルはゲームコンテナ内にあります。同じ Pod 内でも、K3s がゲームコンテナを再起動するとファイルを再度ダウンロードします。`astroctl stop` でサーバーを停止すると Pod が削除されます。次の起動時には、同じノードでも新しい Pod がゲームファイルをダウンロードし、元のワールドを開きます。
+初期設定ではゲームファイルはゲームコンテナ内にあります。同じ Pod 内でも、K3s がゲームコンテナを再起動するとファイルを再度ダウンロードします。`astroctl stop` でサーバーを停止すると Pod が削除されます。次の起動時には、同じノードでも新しい Pod がゲームファイルをダウンロードし、元のワールドを開きます。
 
 | ストレージ | `STORAGE_CLASS` | ワールドの場所 | 選ぶ場合 |
 | --- | --- | --- | --- |
@@ -38,6 +38,105 @@ astroctl 0.12.0 でインストールすると、各サーバーは専用の永�
 
 - 新しく作るワールドだけに適用されます。今あるワールドは[ワールドを移す](#ワールドを移す)に従ってください。
 - コピーはバックアップではありません。ワールドを消したり、ワールドが壊れたりすると、すべてのコピーが同じ状態になります。[バックアップ](operate.md#ワールドのバックアップと復元)は続けてください。
+
+## ゲームファイルを共有する
+
+astroctl 0.13.0 から、既存の静的サーバーを 1 台ずつ切り替えられます。1 つの Job が Steam からビルドをダウンロードして別の PVC に保存します。各ノードはビルドごとに 1 回だけ SSD にコピーし、ゲームはそこからファイルを読みます。各サーバーは元のワールド用 PVC を使い続けます。CLI の更新や `astroctl init` だけでは切り替わりません。
+
+共有用スクリプトと復旧コマンドは運用者が直接実行します。コーディングアシスタントは現在の構成を読み取り専用で確認し、手順を案内します。
+
+**1. インストールを確認します。** 1 台目で [CLI を更新](astroctl.md#cli-だけをインストールする)します。Bash、`jq`、`sha256sum`、`kubectl` と[指定の Rust ゲームイメージ](operate.md#ゲームイメージの交換) 0.1.0 が必要です。上で設定したコンテキスト (WSL では `astro-wsl`) を使います。CLI と Kubernetes が同じ環境を指すことを確認し、`factory` をサーバー ID に置き換えます。API で作成したサーバーは対象外です。
+
+```sh
+astroctl --version
+astroctl list
+kubectl --context "$ctx" -n astro-servers get statefulsets,pvc
+cd "$(npm root -g)/@mirolab/astroctl/bundle"
+claim=deploy/k3s/overlays/shared-builds/claim.yaml
+```
+
+ゲームを起動できるすべてのノードで、SSD に空の専用フォルダー `/var/lib/astroneer/build-cache` を用意します (所有者 `1000:1000`、権限 `0755`)。この `hostPath` の使用を許可し、保存する各ビルドと一時コピーの空き容量を確保します。書き込みは信頼できる準備処理に限ります。
+
+**2. ビルド用 PVC を一度だけ作ります。** 以下のどちらか一方を選びます。先に要求容量 20 GiB とストレージクラスを確認します。`astro-game-builds` がすでにあれば、用途と設定を確認してから再利用してください。
+
+**複数ノード**では [Longhorn](#longhorn-をインストールする) の `ReadWriteMany` と各ノードの NFS クライアント (Ubuntu では `nfs-common`) が必要です。
+
+```sh
+kubectl --context "$ctx" create -f "$claim"
+```
+
+**ノードが 1 台だけ**なら `local-path` と `ReadWriteOnce` を使えます。インストール Job とビルドを共有するゲームはすべてそのノードで実行します。この構成は実際のクラスターでは未検証です。
+
+```sh
+kubectl patch --local -f "$claim" --type=merge \
+  -p '{"spec":{"storageClassName":"local-path","accessModes":["ReadWriteOnce"]}}' -o yaml |
+  kubectl --context "$ctx" create -f -
+```
+
+**3. ビルドを 1 つインストールします。** ゲームのバージョンと Windows デポ `728471` の Steam マニフェスト ID を確認してください。以下は例です。プレビューを確認してから `--apply` を付けて実行します。
+
+```sh
+version=1.47.12.0
+manifest=7449191566742934384
+bash scripts/k3s/shared-builds.sh --context "$ctx" install "$version" "$manifest"
+bash scripts/k3s/shared-builds.sh --context "$ctx" install "$version" "$manifest" --apply
+kubectl --context "$ctx" -n astro-servers wait --for=condition=complete --timeout=1h "job/install-build-$manifest"
+```
+
+完了した Job と ConfigMap を残します。ビルドの選択時にスクリプトが両方を確認します。Job が失敗したらサーバーは現在のビルドのままにして、Job のログを確認してください。
+
+**4. サーバーを 1 台切り替えます。** ほかの管理操作を一時停止し、以下のコマンドを 1 つずつ実行します。参加者がいないことを確認し、ワールドをセーブしてサーバーを停止し、[バックアップ](operate.md#ワールドのバックアップと復元)を取ります。初回の切り戻し用に元の Pod テンプレート (`$template`) を非公開で保管します。停止済みならバックアップから始めます。
+
+```sh
+astroctl players factory
+astroctl save factory --wait
+astroctl stop factory --wait
+astroctl backup factory --context "$ctx" --no-save
+template=$(mktemp "$HOME/factory-before-switch.XXXXXXXX")
+kubectl --context "$ctx" -n astro-servers get statefulset factory -o json |
+  jq -e '{uid:.metadata.uid, template:.spec.template}' > "$template"
+echo "$template"
+bash scripts/k3s/shared-builds.sh --context "$ctx" select "$version" "$manifest" factory
+```
+
+バックアップとプレビューの成功を確認してから進みます。サーバー ID とマウント先を確認してください。元の Pod が残っている場合やほかの Pod がワールドの PVC を使っている場合は、終了を待ちます。
+
+```sh
+bash scripts/k3s/shared-builds.sh --context "$ctx" select "$version" "$manifest" factory --apply
+astroctl start factory --wait --timeout 1500
+kubectl --context "$ctx" -n astro-servers logs factory-0 -c prepare-build
+astroctl status factory
+```
+
+選択したバージョンと開いたワールドを確認してから、次のサーバーで手順 4 を繰り返します。検証済みのコピーが手元にあっても、新しい Pod は元の PVC をマウントする必要があります。
+
+**切り戻し。** サーバーを停止してほかの管理操作を一時停止します。以前の共有ビルドに戻すには、そのバージョンとマニフェストで選択し直します。初回の切り替えを取り消すには、共有前にそのサーバーで保存したファイルのパスを `template` に設定します。後から変更した設定で残すものがないか確認してください。サーバーの Pod とワールド用 PVC を使うほかの Pod がすべて終了したら、Bash で以下を実行します。
+
+```sh
+(
+  set -euo pipefail
+  k=(kubectl --context "$ctx" -n astro-servers)
+  patch=$("${k[@]}" get statefulset factory -o json |
+    jq -ec --slurpfile old "$template" '
+      select(.metadata.uid == $old[0].uid and .metadata.deletionTimestamp == null
+        and .spec.replicas == 0 and (.status.replicas // 0) == 0
+        and any(.spec.template.spec.initContainers[]; .name == "prepare-build")
+        and all($old[0].template.spec.initContainers[]; .name != "prepare-build")) |
+      [{op:"test",path:"/metadata/resourceVersion",value:.metadata.resourceVersion},
+       {op:"test",path:"/spec/replicas",value:0},
+       {op:"replace",path:"/spec/template",value:$old[0].template}]')
+  "${k[@]}" get pods -o json | jq -e '
+    .items | all(.metadata.name != "factory-0" and
+      all(.spec.volumes[]?; .persistentVolumeClaim.claimName != "saved-factory-0"))' >/dev/null
+  "${k[@]}" patch statefulset factory --type=json --patch-file /dev/stdin <<< "$patch"
+)
+```
+
+確認に失敗したら作業を止め、サーバー、テンプレート、PVC の使用状況を確認してください。必要なら対応するワールドのバックアップを復元してから起動します。使用中のビルドは残します。
+
+更新やサーバー追加でインストーラーを再実行する前に、ゲームファイルを共有する停止中の各サーバーで元の Pod テンプレートを復元してください。両方の設定が混在するおそれがあります。`--no-start` を付けてインストーラーを実行し、新しいテンプレートを保管してからビルドを選び直し、起動します。
+
+[2 ノードの試験](https://github.com/astroneer-cluster/astroneeer-cluster/issues/144)で、Steam からのダウンロードが初回の 1 回だけで済むこと、Pod 交換後の再利用、個別のセーブ、同じゲームバージョン内の切り戻しを確認しました。Steam クライアントからの参加と異なるバージョン間の切り戻しは未検証です。
 
 ## ノードを追加する
 
