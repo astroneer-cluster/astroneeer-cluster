@@ -55,7 +55,12 @@ function failure(error: unknown) {
   return messages.query.failed
 }
 
-export async function collect(mode: string, context: string, namespace: string | undefined, run: Run) {
+export async function collect(
+  mode: string | Kind[],
+  context: string,
+  namespace: string | undefined,
+  run: Run,
+) {
   if (!context.trim() || context.startsWith('-') || str(context) !== context) {
     throw new Error(messages.query.context)
   }
@@ -65,8 +70,9 @@ export async function collect(mode: string, context: string, namespace: string |
   ) {
     throw new Error(messages.query.namespace)
   }
-  const kinds: Kind[] =
-    mode === 'namespaces'
+  const kinds: Kind[] = Array.isArray(mode)
+    ? mode
+    : mode === 'namespaces'
       ? ['namespaces']
       : mode === 'ports'
         ? [...networking]

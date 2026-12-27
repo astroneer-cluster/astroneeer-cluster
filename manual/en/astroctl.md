@@ -22,6 +22,18 @@ Help and results follow the language of your system in English, Korean or Japane
 export ASTROCTL_LANG=en      # en, ko, ja
 ```
 
+## Check for updates
+
+`astroctl updates` checks the CLI version on npm. Add a context to compare deployed images with the reviewed image list. This includes the controller and relay separately, plus each game's checker and game image, even when the server is stopped.
+
+```sh
+astroctl updates
+astroctl updates --context astroneer
+astroctl --json updates --context astroneer
+```
+
+Use `astro-wsl` for the WSL installer. Unknown images need a manual check. Review the linked release and check the installer's pinned version before updating. An interactive `astroctl cluster status` also shows available updates, using public release information cached for up to six hours. The check leaves the installation as it is.
+
 ## Sign in
 
 You need the HTTPS address of the management API and a token file from the administrator of the server. If the server uses a private certificate, ask for the CA certificate too. You need no Kubernetes access to manage games.

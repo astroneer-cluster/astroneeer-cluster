@@ -1,6 +1,21 @@
 import type { Messages } from './en.js'
 
 export const ja: Messages = {
+  updates: {
+    help: 'astroctl の更新を確認。--context を指定すると導入済みのコンテナイメージも確認',
+    available: '更新できます →',
+    installed: '導入済みのバージョンは同じか、それより新しいものです。最新版',
+    unknown: '導入済みのバージョンが不明です。最新版',
+    unavailable: 'リリース情報を取得できません。',
+    empty: '対象のワークロードがありません。',
+    cli: 'ユーザーの npm でインストール  npm install -g @mirolab/astroctl@latest && astroctl init',
+    installer: 'Ubuntu インストーラー  sudo env PATH="$PATH" npm install -g @mirolab/astroctl@latest && astroctl init',
+    images:
+      'リリースノートを読み、インストーラーが新しいダイジェストを使うことを確認してから更新してください。停止中の静的ゲームサーバーでは astroctl cluster upgrade で変更をプレビューできます。',
+    context: 'コンテナイメージも確認するには astroctl updates --context NAME を実行してください。',
+    notice: (names: string) =>
+      `${names} の更新があります。astroctl updates --context NAME で確認してください。`,
+  },
   performance: {
     profile: '同じサイトであることを確認してから現在の API プロファイルの FPS も取得',
     unavailable: 'コンテキストと Pod 読み取り権限、ゲームコンテナの起動を確認してください。',

@@ -17,6 +17,7 @@ import { messages } from './messages/index.js'
 import { issue, reservations } from './provisioning.js'
 import { storage } from './storage.js'
 import { usageError } from './usage.js'
+import { checkUpdates, notice } from './updates.js'
 import { backupWorld, restoreWorld } from './world.js'
 
 // Every kubectl that a command starts inherits this.
@@ -172,6 +173,15 @@ write(cli.command('shutdown <server>'))
   .description(text.shutdown)
   .action((s, o) => game(s, o, { type: 'shutdown_server' }))
 
+cli
+  .command('updates')
+  .description(messages.updates.help)
+  .option('--context <name>', text.context)
+  .action(async (opts) => {
+    const report = await checkUpdates(pkg.version, opts.context)
+    print(report.data, report.text)
+  })
+
 const cluster = cli.command('cluster').description(text.cluster)
 for (const [mode, label] of Object.entries({
   explain: text.explain,
@@ -198,6 +208,20 @@ for (const [mode, label] of Object.entries({
     const report = await inventory(mode, opts)
     if (!report.ok) process.exitCode = 1
     print(report.data, report.text)
+    if (
+      mode === 'status' &&
+      !cli.opts().json &&
+      process.stdout.isTTY &&
+      'images' in report &&
+      report.images
+    ) {
+      try {
+        const message = await notice(home(), pkg.version, report.images)
+        if (message) console.log(message)
+      } catch {
+        // A best-effort update check must not change the result of cluster status.
+      }
+    }
   })
 }
 cluster

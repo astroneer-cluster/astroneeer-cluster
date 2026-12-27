@@ -11,6 +11,8 @@ unset XDG_CONFIG_HOME
 source scripts/k3s/ubuntu-setup.sh
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
+[[ $ROUTER_DIGEST == sha256:5131bd58316bb0fbc68d5846b10b08636361b6f511d3d30aed4ac17315d43095 ]] ||
+  fail 'the installer must use the verified astro-router v0.2.1 image'
 for tool in node jq kubectl openssl; do command -v $tool >/dev/null || fail "$tool is required"; done
 rejects() { if ("$@") >/dev/null 2>&1; then fail "accepted: $*"; fi; }
 
