@@ -24,7 +24,7 @@ export ASTROCTL_LANG=en      # en, ko, ja
 
 ## Check for updates
 
-`astroctl updates` checks the CLI version on npm. Add a context to compare deployed images with the reviewed image list. This includes the controller and relay separately, plus each game's checker and game image, even when the server is stopped.
+`astroctl updates` compares your CLI with the latest stable version on npm. Add `--context` to compare the images configured in K3s with the project’s reviewed release list. It checks the API, controller and relay separately, plus the checker and game image of each server, including stopped servers.
 
 ```sh
 astroctl updates
@@ -32,7 +32,11 @@ astroctl updates --context astroneer
 astroctl --json updates --context astroneer
 ```
 
-Use `astro-wsl` for the WSL installer. Unknown images need a manual check. Review the linked release and check the installer's pinned version before updating. An interactive `astroctl cluster status` also shows available updates, using public release information cached for up to six hours. The check leaves the installation as it is.
+Use `astro-wsl` on WSL. In a terminal, `astroctl cluster status --context astroneer` also shows notices using release information cached for up to six hours. Run `astroctl updates` with the context for a fresh check. Checking never installs anything.
+
+In JSON, `available` means a newer release exists and `installed` means you have the current version or a newer one. Check `unknown` versions manually. For `unavailable` or entries in `errors`, check network access and Kubernetes permissions before trying again.
+
+For the CLI, follow [Install only the CLI](#install-only-the-cli). For service images, review the release links and compare the digests with the [installer](install.md#run-it-again-and-update) before rerunning it. [Change the game image](operate.md#change-the-game-image) separately.
 
 ## Sign in
 
@@ -103,16 +107,31 @@ Game traffic goes over UDP from the Playit agent to the relay and then to the ga
 
 ## Delete a single server
 
-Run the preview first. Check the server ID, cluster, storage and affected services. Use a maintenance window with no players on any server. The API and UDP relay are offline for the entire backup and deletion. If cleanup fails, the outage can continue until the operator recovers the site.
+**Plan a maintenance window for the whole site.** During backup and deletion, the management API, controller and UDP relay stop for all servers. Keep players out and pause installer runs, automated deployment and other changes. A failure can extend the outage until the operator recovers the site.
 
-Use the installer’s standard static layout or a completed API registration with a controller that supports retirement. Only verified K3s local-path storage with a Delete reclaim policy is supported. The last static relay stays stopped until a new server is installed.
+Run as the Kubernetes operator with the installation home and a private backup folder outside the cluster. If any game is running, sign in to the matching API. The CLI checks its certificate and refuses deletion if anyone is online, the player count is unknown or another operation is in progress.
+
+- Installer servers need the standard layout and matching `setup/servers.env`.
+- Servers created through the API need a successful registration and a ready controller with retirement support (astro-router v0.2.2). Pin the image by digest and allow the operator to run the capability check in each control Pod.
+- The world needs a K3s `local-path` volume bound to one node with reclaim policy `Delete`. Longhorn, OpenEBS and retained volumes are unsupported.
+
+**Preview first.** Replace `factory` with the exact server ID and `astroneer` with your context (`astro-wsl` on WSL).
 
 ```sh
 astroctl delete factory --context astroneer
+```
+
+Check the cluster, server ID, PVC, volume, backup location and maintenance impact. Resolve any refusal first. **Only when you are ready to delete the server and its world**, repeat the same ID after `--confirm`.
+
+```sh
 astroctl delete factory --context astroneer --maintenance --apply --confirm factory
 ```
 
-The command stops the selected game, verifies a backup outside the cluster, then removes the server and its world. It keeps the backup. A deleted server's port is not automatically assigned to another server. If deletion stops after the maintenance lock is recorded, keep the backup and inspect the reported state before resuming work.
+The command stops the game, compares the backup with the offline world, verifies its saves and SHA-256, then deletes the server and checks that both the claim and volume are gone. Keep the reported archive private, by default in `~/.astroneer/backup`. It includes passwords. Check the remaining servers with `astroctl cluster status --context astroneer`.
+
+The ID and port stay reserved. The Playit tunnel stays in your account. After deleting an installer server, check the new numbering in `setup/servers.env` and match `SERVER_COUNT` and the numbered settings in `.env` before using the installer again. After the last installer server, the relay stays stopped until you install a new server.
+
+**If interrupted**, preserve the backup and inspect cluster status. A failed backup can leave the game stopped. If the `astroctl-deletion` lock remains in `astro-router`, have the operator compare the backup digest and recorded resources with the cluster before recovery. Never remove the lock or a finalizer just to retry.
 
 ## Deploy to your own K3s
 

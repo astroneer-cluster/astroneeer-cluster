@@ -26,7 +26,17 @@ astroctl start factory --wait --timeout 1500      # start
 - `average_fps` is about 30 with players and about 3 without. A low value without players is not a fault.
 - `save` can end with `unknown · save_could_be_automatic` and exit code 1. There is a new save, but the server cannot tell it from an automatic one. Check that the `date` in `astroctl saves factory` is later than your command. This time is in UTC.
 
-To remove players, use the whitelist or switch worlds, see [astroctl commands](astroctl.md#game-commands).
+To remove players, use the whitelist or switch worlds, see [astroctl commands](astroctl.md#game-commands). To retire a game and its world, preview [Delete a single server](astroctl.md#delete-a-single-server).
+
+## Check for updates
+
+```sh
+astroctl updates --context "$ctx"
+```
+
+Review [the results](astroctl.md#check-for-updates) and [rerun the installer](install.md#run-it-again-and-update) in a maintenance window for service updates. The installer in this release uses [astro-router v0.2.2](https://github.com/astroneer-cluster/astro-router/releases/tag/v0.2.2) for both control and relay. After updating, check both with the same command.
+
+`ghcr.io/astroneer-cluster/astro-router@sha256:583db6da7a4d1dd492e604b219c8973891774e73fbd643d6c1241e638e6e6041`
 
 ## Back up and restore a world
 
@@ -168,7 +178,7 @@ claude        # or codex, agy
 | File | Contents |
 | --- | --- |
 | `AGENTS.md`, `CLAUDE.md` | Rules for the assistant. It has to ask before it stops a server or changes a world. |
-| `.agents/skills`, `.claude/skills` | `astroneer-monitor` only reads. `astroneer-manage` changes servers and worlds. Version 0.11.0 and later add `astroneer-setup` for new servers, updates and the removal, and `astroneer-cluster` for nodes and storage. |
+| `.agents/skills`, `.claude/skills` | `astroneer-monitor` checks status and updates. `astroneer-manage` manages games and deletes single servers. `astroneer-setup` adds servers, updates the installation and uninstalls it. `astroneer-cluster` handles nodes and storage. |
 | `.agents/askpass` | Passes the password to `sudo -A` |
 
 Read the command that the assistant wants to run before you approve it. After an update of astroctl, run `astroctl init` again to update these files. Files that you changed stay. The files for `agy` follow its documentation and are not tested yet.

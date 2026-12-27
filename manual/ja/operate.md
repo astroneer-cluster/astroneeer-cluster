@@ -27,7 +27,17 @@ astroctl start factory --wait --timeout 1500      # 起動
 - `average_fps` は参加者がいるとき約 30、いないとき約 3 です。参加者がいないときの低い値は故障ではありません。
 - `save` が `unknown · save_could_be_automatic` と終了コード 1 を返すことがあります。新しいセーブはできていますが、自動セーブと区別できないという意味です。`astroctl saves factory` の `date` がコマンドの実行時刻より後であることを確認してください。この時刻は UTC です。
 
-参加者の退出、ホワイトリスト、ワールドの切り替えは [astroctl コマンド](astroctl.md#ゲームのコマンド)にあります。
+参加者の退出、ホワイトリスト、ワールドの切り替えは [astroctl コマンド](astroctl.md#ゲームのコマンド)にあります。 サーバーとワールドを削除する場合は[サーバーを 1 台削除する](astroctl.md#サーバーを-1-台削除する)の手順で先に計画を確認します。
+
+## 更新の確認
+
+```sh
+astroctl updates --context "$ctx"
+```
+
+[確認結果](astroctl.md#更新の確認)を読み、サービスを更新する場合はメンテナンス中に[インストーラーを再実行](install.md#再実行と更新)します。このリリースのインストーラーはコントローラーとリレーの両方に [astro-router v0.2.2](https://github.com/astroneer-cluster/astro-router/releases/tag/v0.2.2) を使います。更新後に同じコマンドで両方を確認してください。
+
+`ghcr.io/astroneer-cluster/astro-router@sha256:583db6da7a4d1dd492e604b219c8973891774e73fbd643d6c1241e638e6e6041`
 
 ## ワールドのバックアップと復元
 
@@ -169,7 +179,7 @@ claude        # または codex、agy
 | ファイル | 内容 |
 | --- | --- |
 | `AGENTS.md`、`CLAUDE.md` | アシスタントが守るルール。サーバーを停止したりワールドを変えたりする前に確認するよう案内します。 |
-| `.agents/skills`、`.claude/skills` | `astroneer-monitor` は確認だけを行い、`astroneer-manage` はサーバーとワールドを変更します。astroctl 0.11.0 以降には、サーバーの追加、更新、削除を行う `astroneer-setup` と、ノードとストレージを扱う `astroneer-cluster` もあります。 |
+| `.agents/skills`、`.claude/skills` | `astroneer-monitor` は状態と更新を確認します。`astroneer-manage` はゲームの管理とサーバー 1 台の削除を行います。`astroneer-setup` はサーバーの追加、更新、全体の削除を、`astroneer-cluster` はノードとストレージを扱います。 |
 | `.agents/askpass` | `sudo -A` にパスワードを渡すプログラム |
 
 承認する前に、アシスタントが実行しようとしているコマンドを確認してください。astroctl を更新した後に `astroctl init` をもう一度実行すると、これらのファイルも新しくなります。自分で変更したファイルはそのまま残ります。`agy` 用のファイルは公式文書に合わせていますが、まだ実際には試していません。
