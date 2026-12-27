@@ -28,9 +28,9 @@ rejects() { if ("$@") >/dev/null 2>&1; then fail "accepted: $*"; fi; }
   save_servers
   grep -qx 'RETIRED_factory=37727' "$WORK/servers.env" || fail 'lost a retired port'
   PLAYIT_KEY_1=$(printf '%064d' 1) API_HOST=example.test WSL=no
-  SERVER_1_IP=192.0.2.1 SERVER_1_ORIGIN=10.43.0.1 SERVER_1_PORT=37727
+  export SERVER_1_IP=192.0.2.1 SERVER_1_ORIGIN=10.43.0.1 SERVER_1_PORT=37727
   rejects check_values
-  SERVER_1_IP='' SERVER_1_PORT=''
+  export SERVER_1_IP='' SERVER_1_PORT=''
   list_tunnels() { printf 'example.test 37727 10.43.0.1 37727\n' ; }
   rejects find_tunnels
 )
