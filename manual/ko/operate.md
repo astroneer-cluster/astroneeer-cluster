@@ -151,6 +151,23 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 
 노드 2의 키를 바꿀 때는 두 `kubectl` 명령에 `playit-agent-2`를 씁니다. 스크립트가 실패하면 실행 중인 에이전트는 다시 시작하기 전까지만 기존 키를 씁니다. 스크립트가 성공할 때까지 WSL이나 컴퓨터를 다시 시작하지 마세요.
 
+## 다른 컴퓨터에서 관리
+
+0.13.0부터는 서버 컴퓨터의 주소로도 관리 API에 접속할 수 있습니다. 인증서는 그 주소에서 유효하며, Playit을 쓰지 않으면 공인 주소에서도 유효합니다.
+
+1. [CLI만 설치하기](astroctl.md#cli만-설치하기)를 따라 다른 컴퓨터에 CLI만 설치합니다.
+2. `~/.astroneer/pki`의 `ingress-ca.crt`와 `operator.token`을 `scp` 같은 안전한 방법으로 복사합니다. 토큰이 있으면 누구나 서버를 켜고 끌 수 있습니다. Linux와 macOS에서는 `chmod 600 operator.token`을 실행합니다.
+3. 서버 컴퓨터의 주소로 로그인합니다. 주소는 설치가 끝날 때 나옵니다.
+
+```sh
+astroctl auth login --url https://192.168.0.10 --ca ingress-ca.crt --token-file operator.token
+astroctl list
+```
+
+- 주소가 바뀌면 설치 스크립트를 다시 실행하세요. 인증서를 갱신합니다.
+- 내부 네트워크에서 서버 컴퓨터의 TCP 443번 포트에 접속할 수 있어야 합니다. 인터넷에서 쓸 일이 없다면 공유기에서 포워딩하지 마세요. VPN이 더 안전합니다.
+- WSL에서는 같은 PC의 Windows에서만 `https://127.0.0.1`로 접속할 수 있습니다.
+
 ## WSL을 계속 켜 두기
 
 WSL은 열린 창이 없으면 배포판을 끄고, 그러면 게임 서버도 꺼집니다. 설치할 때 자동 시작에 `yes`로 답하면 배포판을 계속 켜 두는 작업이 Windows에 등록됩니다. `no`로 답했다면 설치 스크립트를 다시 실행하고 `yes`로 답하세요.

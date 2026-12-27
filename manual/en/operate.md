@@ -150,6 +150,23 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 
 For the key of node 2, use `playit-agent-2` in both `kubectl` commands. If the installer fails, the running agent keeps the old key only until it restarts. Do not restart WSL or the computer before the installer has succeeded.
 
+## Manage from another computer
+
+From version 0.13.0 the management API also answers at the address of the server computer. Its certificate is valid for that address, and without Playit for the public address too.
+
+1. Install only the CLI on the other computer as described in [Install only the CLI](astroctl.md#install-only-the-cli).
+2. Copy `ingress-ca.crt` and `operator.token` from `~/.astroneer/pki` to it over a safe way such as `scp`. Whoever has the token can start and stop your servers. On Linux and macOS, run `chmod 600 operator.token`.
+3. Sign in with the address of the server computer. The installer shows it at the end.
+
+```sh
+astroctl auth login --url https://192.168.0.10 --ca ingress-ca.crt --token-file operator.token
+astroctl list
+```
+
+- If the address changes, run the installer again. It renews the certificate.
+- Inside your network this needs TCP port 443 of the server computer. Do not forward it in the router unless you need it from the internet. A VPN is safer.
+- In WSL only Windows on the same PC reaches it, at `https://127.0.0.1`.
+
 ## Keep WSL running
 
 WSL stops a distribution when no window is open, and your servers stop with it. If you answered `yes` to the automatic start, a Windows scheduled task keeps the distribution running. If you answered `no`, run the installer again and answer `yes`.

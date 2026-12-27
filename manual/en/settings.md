@@ -59,7 +59,7 @@ The installer or the game manages these. If you change them, joining or `astroct
 
 | Setting | Reason |
 | --- | --- |
-| `PublicIP`, and `Port` in `Engine.ini` | Address and port of your Playit tunnel. They are written again at every start. |
+| `PublicIP`, and `Port` in `Engine.ini` | Address and port that players use, from your Playit tunnel or of your computer. They are written again at every start. |
 | `ConsolePort`, `ConsolePassword` | The management services use them to send commands to the game. |
 | `ServerGuid` | Unique ID of the server |
 | `ServerAdvertisedName`, `HeartbeatInterval`, `VerbosePlayerProperties` | Used for registration and management |

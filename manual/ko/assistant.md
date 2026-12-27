@@ -148,7 +148,7 @@ chmod 700 ~/.astroneer/.agents/askpass
 
 | 설정 | 필요한 경우 | 확인 방법 |
 | --- | --- | --- |
-| `PLAYIT_KEY_1` | 항상 | 위의 명령에서 1이 나옵니다. |
+| `PLAYIT_KEY_1` | Playit을 쓸 때. 쓰지 않으면 파일에 `PLAYIT=no`가 있습니다. | 위의 명령에서 1이 나옵니다. |
 | `SUDO_PASSWORD` | `sudo -n true`가 실패할 때. 삭제 스크립트에도 필요합니다. | `grep -c -e '^SUDO_PASSWORD=[^<]' -e '^SUDO_PASSWORD=<.*[^>]$' ~/.astroneer/.env`에서 1이 나옵니다. |
  ~/.astroneer/.env`에서 1이 나옵니다. |
 | `NODE2_DISTRO`, `PLAYIT_KEY_2` | WSL에 노드 2가 있을 때 | `kubectl -n astro-router get deployment playit-agent-2`에 나옵니다. |
@@ -172,7 +172,8 @@ nproc; free -h; df -h ~; ls -d ~/.astroneer ~/.kube 2>/dev/null
 
 | 설정 | 사용자에게 할 질문 | 쓸 수 있는 값 | 기본값 |
 | --- | --- | --- | --- |
-| `PLAYIT_KEY_1` | Playit 에이전트와 서버 수만큼의 UDP 포트가 있나요? 없으면 [Playit 설정](install.md#2-playit-설정)을 함께 진행합니다. | 필수, 비밀. 0-9와 a-f로 된 64자리 | |
+| `PLAYIT`, `PUBLIC_IP` | 0.13.0부터: Playit 터널을 쓸까요, 이 컴퓨터의 포트에 [직접 접속](install.md#playit-없이-접속하기)하게 할까요? | `yes` 또는 `no`. Playit을 쓰지 않으면 공인 IPv4 주소 | WSL이거나 이미 Playit을 쓰면 `yes`, 그 밖에는 `no`. 주소는 조회합니다. |
+| `PLAYIT_KEY_1` | Playit을 쓸 때만: Playit 에이전트와 서버 수만큼의 UDP 포트가 있나요? 없으면 [Playit 설정](install.md#2-playit-설정)을 함께 진행합니다. | 필수, 비밀. 0-9와 a-f로 된 64자리 | |
 | `SERVER_COUNT` | 게임 서버를 몇 대 설치할까요? | 1~128 | `1` |
 | `SERVER_1_ID` | 명령에 쓸 짧은 ID를 무엇으로 할까요? 나중에 바꿀 수 없습니다. | 영문 소문자로 시작하고 소문자, 숫자, 하이픈으로 15자까지. 하이픈은 연달아 쓰거나 끝에 쓸 수 없습니다. `servers`, `game`은 제외 | `factory`, `second`, `server-3` |
 | `SERVER_1_NAME` | 게임에 어떤 이름으로 표시할까요? | 영문, 숫자, ASCII 기호 | `Astroneer <ID>` |
@@ -209,7 +210,7 @@ ASTROCTL_LANG=ko bash ubuntu-setup.sh --yes
 | `SERVER_COUNT` | 몇 대를 추가할까요? | 기존 서버까지 모두 더한 수 | 1대 추가 |
 | `SERVER_<번호>_ID`, `_NAME`, `_PASSWORD`, `_OWNER`, `_MAX_PLAYERS` | 설치할 때와 같은 질문을 새 서버에 대해서만 합니다. | 위의 표와 같음 | 위의 표와 같음 |
 | `SERVER_<번호>_NODE` | 노드가 여러 대일 때만: 어느 컴퓨터에서 실행할까요? | `kubectl get nodes`에 나오는 이름 | 첫 번째 노드 |
-| Playit 포트 | Playit에 새 서버마다 쓸 빈 UDP 포트가 있나요? | 있어야 합니다. 없으면 터널부터 추가합니다. | |
+| Playit 포트 | Playit을 쓸 때만: 새 서버마다 쓸 빈 UDP 포트가 있나요? 쓰지 않으면 공유기에서 포트를 하나 더 포워딩해야 합니다. | 있어야 합니다. 없으면 터널부터 추가합니다. | |
 | 그 밖의 값 | [실행할 때마다 필요한 설정](#작업별로-필요한-정보) 중 빠진 것만 | 해당 표 참고 | |
 
 기존 서버의 번호와 ID는 바꾸지 않습니다. 다른 것이 함께 업데이트되지 않도록 설치된 버전과 같은 스크립트를 씁니다.

@@ -82,7 +82,7 @@ install 'STORAGE_CLASS=second'
   fail 'the files for coding assistants are missing'
 
 only_answers() { [ "$(ls "$HOME/.astroneer/setup" | paste -sd' ')" = "$1" ] && [ -z "$(find "$tmp/runs" -name 'tmp.*')" ] || fail "working files are left: $(ls "$HOME/.astroneer/setup" "$tmp/runs")"; }
-only_answers 'apply.log servers.env'
+only_answers 'apply.log network.env servers.env'
 
 echo '== A run that fails, and the same command again'
 echo mine > "$HOME/.astroneer/setup/notes"
@@ -101,7 +101,7 @@ again='unset SERVER_COUNT SERVER_{1,2}_{ID,IP,PORT,ORIGIN}
 set +e; install "$again; login() { false; }"; status=$?; set -e
 [ "$status" != 0 ] && [ -s "$HOME/.astroneer/setup/failed-run/apply.json" ] || fail 'a failed run does not keep its working files'
 install "$again"
-only_answers 'apply.log notes servers.env'
+only_answers 'apply.log network.env notes servers.env'
 state | diff "$tmp/state" - || fail 'another run changes the worlds, certificates, IDs or ports'
 
 echo '== Renew certificates that have ended while a game runs'
@@ -186,6 +186,19 @@ state | diff "$tmp/state" - || fail 'a run with new certificates changes somethi
 # The API reaches the controller with the new certificates.
 astroctl stop base --wait --timeout 240
 [ "$(k -n astro-servers get statefulset base -o jsonpath='{.spec.replicas}')" = 0 ] || fail 'the controller did not stop the server'
+
+echo '== Without Playit, reach the relay and the API from outside K3s'
+here=$(ip -4 route get 192.0.2.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+install "$again; PLAYIT=no PUBLIC_IP=192.0.2.60"
+[ -z "$(k -n astro-router get deployment,serviceaccount,secret,networkpolicy -o name | grep playit)" ] || fail 'something of Playit is left'
+k -n astro-servers patch statefulset base --type=strategic -p "$(jq -n --arg image "$image" --arg program "$program" \
+  '{spec: {replicas: 1, template: {spec: {containers: [{name: "game", image: $image, command: ["node", "-e", $program], args: [], lifecycle: null}]}}}}')"
+k -n astro-servers rollout status statefulset/base --timeout=180s
+# A container of Docker is another computer for K3s.
+docker run --rm "$image" node -e 'const s = require("dgram").createSocket("udp4"); s.on("message", (m, r) => { console.log(r.address + ":" + r.port + " answers"); process.exit() })
+  setInterval(() => s.send("x", 35769, process.argv[1]), 200); setTimeout(() => process.exit(1), 30000)' "$here" || fail 'the relay cannot be reached from outside'
+[ "$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$HOME/.astroneer/pki/ingress-ca.crt" "https://$here/api/me")" = 401 ] || fail 'the API cannot be reached at the address of the computer'
+astroctl stop base --wait --timeout 240
 
 echo '== A running game that saves when it stops'
 k apply -f - <<YAML

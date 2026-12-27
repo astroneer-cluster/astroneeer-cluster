@@ -133,6 +133,25 @@ Accept a replacement when, on a disposable installation that began with the earl
 - a stop ends the game with exit code 0 inside the grace period, and the last save is there after the next start,
 - another run of the installer keeps the chosen image.
 
+### Access from outside K3s to installed servers
+
+The Ubuntu installer decides how traffic reaches the services from outside the cluster ([#146](https://github.com/astroneer-cluster/astroneeer-cluster/issues/146)).
+
+| | With Playit (`PLAYIT=yes`) | Without Playit (`PLAYIT=no`) |
+| --- | --- | --- |
+| Game UDP | Playit agent → `<id>-relay` Service → relay. No port of the computer is open, because it would bypass the Playit firewall. | UDP port of node 1 → relay, as `hostPort` of `astro-router-relay` |
+| Advertised address | Address and port of the tunnel | `PUBLIC_IP` and the same port on every hop, from 8777 upwards |
+| NetworkPolicy | `relay-from-playit`, `playit-egress` | `relay-from-outside` admits any source to the registered UDP ports only |
+| Relay placement | Any node, or one per node with a second agent | Node 1, because routers forward the port to its address |
+
+- `hostPort` keeps the client address. A `LoadBalancer` Service of K3s would replace it, and all players would share the relay limit of 32 flows per source. The `<id>-relay` Services stay `ClusterIP` in both modes, which `astroctl delete` requires.
+- An installation from before this choice, a cluster with `playit-agent` and WSL default to `yes`. A Playit key in the settings means `yes`. Any other new installation defaults to `no`. The last answers are in `setup/network.env`, because `astroctl delete` rejects unknown lines in `servers.env`.
+- A change between the modes changes the advertised addresses, so the installer refuses it while a game runs. Afterwards it removes the objects of the other mode, including the Secret of the Playit agent.
+- `astro-api` stays behind the HTTPS ingress in both modes. A second Ingress rule without a host serves `/api` at any address of the computer. The ingress certificate also names `127.0.0.1`, the address of the computer outside WSL and, without Playit, `PUBLIC_IP`. Clients that connect to an address send no server name, so a `TLSStore` named `default` in `astro-router` makes it the default certificate of Traefik. If another namespace already has a default `TLSStore`, the installer leaves out its own.
+- Router control, checker, RCON and the plain HTTP port of `astro-api` stay inside the cluster.
+
+Acceptance criteria: a client outside the cluster gets every UDP reply from the right server and the relay sees its address. `GET /api/me` at the address of the computer verifies against `ingress-ca.crt` and returns 401 without a token. Ports 8080, 8443, 8444, 8445 and 1234 of the computer are closed. The first criteria passed on K3s v1.35.5 with echo programs in place of the games. Joining from Steam at a direct public address is open in [#5](https://github.com/astroneer-cluster/astroneeer-cluster/issues/5).
+
 ## Dynamic Server Provisioning
 
 The opt-in single-node K3s profiles use separate Direct v1 or Playit v2 pools. See the [provider and recovery contract](guides/provisioning.md). `astro-api` directly creates the game workload through the Kubernetes API. `astro-router control` remains responsible for route installation, first start, and later scaling. Provisioning is off by default. Production use waits for the open checks in [#8](https://github.com/astroneer-cluster/astroneeer-cluster/issues/8).

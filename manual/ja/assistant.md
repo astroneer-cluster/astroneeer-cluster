@@ -148,7 +148,7 @@ chmod 700 ~/.astroneer/.agents/askpass
 
 | 設定 | 必要な場合 | 確認方法 |
 | --- | --- | --- |
-| `PLAYIT_KEY_1` | 常に | 上のコマンドで 1 が表示されます。 |
+| `PLAYIT_KEY_1` | Playit を使う場合。使わない場合はファイルに `PLAYIT=no` があります。 | 上のコマンドで 1 が表示されます。 |
 | `SUDO_PASSWORD` | `sudo -n true` が失敗する場合。削除スクリプトにも必要です。 | `grep -c -e '^SUDO_PASSWORD=[^<]' -e '^SUDO_PASSWORD=<.*[^>]$' ~/.astroneer/.env` で 1 が表示されます。 |
  ~/.astroneer/.env` で 1 が表示されます。 |
 | `NODE2_DISTRO`、`PLAYIT_KEY_2` | WSL にノード 2 がある場合 | `kubectl -n astro-router get deployment playit-agent-2` に表示されます。 |
@@ -172,7 +172,8 @@ nproc; free -h; df -h ~; ls -d ~/.astroneer ~/.kube 2>/dev/null
 
 | 設定 | 利用者への質問 | 使える値 | 初期値 |
 | --- | --- | --- | --- |
-| `PLAYIT_KEY_1` | Playit のエージェントと、サーバーの台数分の UDP ポートがありますか? なければ [Playit の設定](install.md#2-playit-の設定)を一緒に行います。 | 必須、秘密。0-9 と a-f の 64 桁 | |
+| `PLAYIT`、`PUBLIC_IP` | 0.13.0 から: Playit トンネルを使いますか、それともこのコンピューターのポートに[直接接続](install.md#playit-なしで接続する)しますか? | `yes` または `no`。Playit を使わない場合はグローバル IPv4 アドレス | WSL の場合と、すでに Playit を使っている場合は `yes`、それ以外は `no`。アドレスは取得します。 |
+| `PLAYIT_KEY_1` | Playit を使う場合だけ: Playit のエージェントと、サーバーの台数分の UDP ポートがありますか? なければ [Playit の設定](install.md#2-playit-の設定)を一緒に行います。 | 必須、秘密。0-9 と a-f の 64 桁 | |
 | `SERVER_COUNT` | ゲームサーバーを何台インストールしますか? | 1~128 | `1` |
 | `SERVER_1_ID` | コマンドで使う短い ID は何にしますか? 後から変更できません。 | 英小文字で始め、英小文字、数字、ハイフンで 15 文字まで。ハイフンは続けて使うことも、末尾に使うこともできません。`servers` と `game` は使えません | `factory`、`second`、`server-3` |
 | `SERVER_1_NAME` | ゲームに表示する名前は何にしますか? | 半角英数字と記号 | `Astroneer <ID>` |
@@ -209,7 +210,7 @@ ASTROCTL_LANG=ja bash ubuntu-setup.sh --yes
 | `SERVER_COUNT` | 何台追加しますか? | 今のサーバーも含めた合計 | 1 台追加 |
 | `SERVER_<番号>_ID`、`_NAME`、`_PASSWORD`、`_OWNER`、`_MAX_PLAYERS` | インストールのときと同じ質問を、新しいサーバーについてだけします。 | 上の表と同じ | 上の表と同じ |
 | `SERVER_<番号>_NODE` | ノードが複数ある場合だけ: どのコンピューターで動かしますか? | `kubectl get nodes` に表示される名前 | 1 台目のノード |
-| Playit のポート | Playit に、新しいサーバーごとに空いている UDP ポートがありますか? | 必須。なければ先にトンネルを追加します。 | |
+| Playit のポート | Playit を使う場合だけ: 新しいサーバーごとに空いている UDP ポートがありますか? 使わない場合は、ルーターで転送するポートを 1 つ増やします。 | 必須。なければ先にトンネルを追加します。 | |
 | そのほかの値 | [実行のたびに必要な設定](#作業ごとに必要な情報)のうち、足りないものだけ | その表を参照 | |
 
 今あるサーバーの番号と ID は変えません。ほかのものが一緒に更新されないように、インストール済みのバージョンと同じスクリプトを使います。

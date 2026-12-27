@@ -103,7 +103,7 @@ Commands that look at the cluster never show the content of Secrets. Commands th
 | `astro-router` | Management API, the controller for start and stop, the UDP relay and the Playit agent |
 | `kube-system` | DNS, Traefik and storage of K3s |
 
-Game traffic goes over UDP from the Playit agent to the relay and then to the game. Management requests use only HTTPS on TCP port 443. The management port of the game (RCON) is not reachable from outside.
+Game traffic goes over UDP from the Playit agent, or without Playit from a port of the computer, to the relay and then to the game. Management requests use only HTTPS on TCP port 443. The management port of the game (RCON) is not reachable from outside.
 
 ## Delete a single server
 

@@ -103,7 +103,7 @@ astroctl list
 | `astro-router` | 관리 API, 시작과 중지를 맡는 제어기, UDP 릴레이, Playit 에이전트 |
 | `kube-system` | K3s가 쓰는 DNS, Traefik, 저장소 구성 요소 |
 
-게임의 UDP는 Playit 에이전트, 릴레이, 게임 순서로 전달됩니다. 관리 요청은 443번 TCP 포트의 HTTPS로만 받습니다. 게임의 관리 포트(RCON)는 외부로 열지 않습니다.
+게임의 UDP는 Playit 에이전트, 릴레이, 게임 순서로 전달됩니다. Playit을 쓰지 않으면 컴퓨터의 포트에서 릴레이로 바로 들어옵니다. 관리 요청은 443번 TCP 포트의 HTTPS로만 받습니다. 게임의 관리 포트(RCON)는 외부로 열지 않습니다.
 
 ## 서버 한 대 삭제
 
