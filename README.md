@@ -84,8 +84,8 @@ claude        # or codex, agy
 
 | Skill | What it does |
 | --- | --- |
-| `astroneer-monitor` | Show the state, players, saves and logs, and find the cause of lag. It changes nothing. |
-| `astroneer-manage` | Start, stop and save servers, back up and restore worlds, manage admins and players |
+| `astroneer-monitor` | Check for updates, show the state, players, saves and logs, and find the cause of lag. It changes nothing. |
+| `astroneer-manage` | Start, stop and save servers, back up and restore worlds, delete one server after backup, manage admins and players |
 | `astroneer-setup` | Add servers, update, remove everything |
 | `astroneer-cluster` | Add and remove nodes, install Longhorn or OpenEBS, move worlds between them |
 
@@ -97,6 +97,7 @@ Claude Code and Antigravity call a skill with `/astroneer-manage`, Codex with `$
 | "Make this person an admin: `https://steamcommunity.com/profiles/…`" | It shows the steps and restarts the server after your approval. |
 | "Only my friends may join." | It asks for their names, puts them on the list and turns on the whitelist. |
 | "Back up all worlds, then update the servers." | It asks when the servers may be offline, saves the worlds and updates. |
+| "Delete the server factory and its world." | It checks the maintenance window, verifies a backup and asks for approval before deleting the selected server and world. |
 | "Use my second computer as a node and keep the worlds on both." | It asks for the address and the number of copies, joins the computer and installs Longhorn. |
 | "Remove everything but keep the worlds." | It backs up the worlds, shows what it will delete and waits for your approval. |
 
@@ -117,6 +118,8 @@ Help, results and error messages follow your language in English, Korean or Japa
 | --- | --- |
 | Sign in to the management API | `astroctl auth login --url https://HOST --token-file FILE --ca FILE` |
 | List servers and check one (`factory` is the default ID) | `astroctl list`, `astroctl status factory` |
+| Check CLI and image updates | `astroctl updates --context NAME` |
+| Preview deletion of one server and its world | `astroctl delete factory --context NAME` |
 | Start, save and stop a game | `astroctl start factory --wait --timeout 1500`, `astroctl save factory --wait`, `astroctl stop factory --wait` |
 | Make a Steam account an admin of a server | `astroctl admin factory PROFILE_URL --context NAME --apply` |
 | Back up a world to a `tar.gz` file and restore it | `astroctl backup factory --context NAME`, `astroctl restore factory --context NAME --file FILE` |

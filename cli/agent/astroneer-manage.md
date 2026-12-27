@@ -1,6 +1,6 @@
 ---
 name: astroneer-manage
-description: Start, stop, restart, save, back up and restore the Astroneer dedicated servers on this computer and manage their players, admins and worlds with astroctl. Use when something should change, for requests such as 서버 시작, 중지, 재시작, 백업, 복원, 관리자 등록, 추방, 화이트리스트 or 월드 변경.
+description: Start, stop, restart, save, back up, restore or delete a single Astroneer dedicated server and manage players, admins and worlds with astroctl. Use for requests such as 서버 한 대 삭제, 서버 시작, 중지, 재시작, 백업, 복원, 관리자 등록, 추방, 화이트리스트 or 월드 변경.
 ---
 
 # Manage Astroneer servers
@@ -8,6 +8,8 @@ description: Start, stop, restart, save, back up and restore the Astroneer dedic
 Read the options of a command with `astroctl <command> --help` before the first use. `SERVER` is an ID from `astroctl list` and `CONTEXT` a name from `kubectl config get-contexts -o name`.
 
 ## Before a change
+
+For deletion, follow "Delete one server" below. For other changes follow these steps.
 
 Fill the gaps first and ask for everything that is missing in one message:
 
@@ -50,6 +52,14 @@ Then:
 - `astroctl shutdown` ends only the game process, which starts again. Use `stop` to stop a server.
 - To add a server, update or remove the installation use the skill `astroneer-setup`. For nodes and storage use `astroneer-cluster`.
 - `cluster deploy`, `cluster upgrade`, `cluster bootstrap`, `certificate` and `playit setup` change the installation. Read `astroctl cluster explain` and the manual first, and discuss the plan with the user.
+
+## Delete one server
+
+1. Read "Delete a single server" in the installed `astroctl.md`. Identify the context and exact server ID. Run `astroctl --json delete SERVER --context CONTEXT` without apply. Require `allowed: true`. If a check fails, stop and report the reason. Never disconnect players to bypass it.
+2. Show the context, server, source, claim and volume identities, backup location and impact. All servers must be empty. The API, controller and UDP relay stop site-wide. Pause competing changes and arrange a maintenance window with the user. The server ID and port stay reserved and Playit tunnels remain.
+3. Before requesting final approval, make a separate `astroctl backup SERVER --context CONTEXT` and verify its saves with `astroctl restore SERVER --context CONTEXT --file FILE` without apply. Show the verified file and get explicit approval to delete this server and its world. Repeat the preview and compare identities with the approved plan. Stop if anything material changed.
+4. Run `astroctl --json delete SERVER --context CONTEXT --maintenance --apply --confirm SERVER` with the identical ID in both positions. The command takes and checks a fresh offline backup. Require `applied: true` and `storage: deleted`. Report the final file and SHA-256. Check `astroctl cluster status --context CONTEXT` and the remaining servers. The last static relay stays stopped until a new server is installed.
+5. On interruption, preserve the archives and report the error and lock state. Never retry blindly, clear a lock or finalizer, delete storage directly, or run the uninstaller. Refer recovery to the operator.
 
 ## Result
 

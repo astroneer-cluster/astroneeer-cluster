@@ -38,12 +38,19 @@ claude        # or codex, agy
 
 | Skill | What it does |
 | --- | --- |
-| `astroneer-monitor` | Shows the status, players, saves and logs and finds the cause of lag. It changes nothing. |
-| `astroneer-manage` | Starts, stops and saves servers, backs up and restores worlds, manages admins and players |
+| `astroneer-monitor` | Checks for updates, shows status, players, saves and logs, and investigates lag. Reads only. |
+| `astroneer-manage` | Starts, stops and saves servers, backs up and restores worlds, manages admins and players, deletes one server and its world |
 | `astroneer-setup` | Adds servers, updates the installation, removes everything |
 | `astroneer-cluster` | Adds and removes nodes, installs Longhorn or OpenEBS, moves worlds to another storage |
 
-You do not have to name a skill. The program picks the one that fits your request. After an update of astroctl, `astroctl init` writes the skills again.
+The program picks the skill that fits your request. Update checks and single-server deletion need astroctl 0.12.0 or later. After [updating the CLI](astroctl.md#install-only-the-cli), run these commands as the installation owner. Use the same `--home` if you set one.
+
+```sh
+astroctl --version
+astroctl init
+```
+
+This refreshes the instructions and skills for Codex, Claude Code and Antigravity. Review files listed as kept and merge any local changes yourself. Start a new assistant session in the installation folder.
 
 ## Example requests
 
@@ -58,6 +65,8 @@ You do not have to name a skill. The program picks the one that fits your reques
 | "Go back to the world of yesterday." | Which backup | It shows the saves in it. After your approval it replaces the world and keeps a backup of the present one. |
 | "Use my second computer as a node." | Its address, the user there, the servers for it. You set up the access with an SSH key. | It joins the computer and puts new worlds there. |
 | "Keep the worlds on both computers with Longhorn." | Number of copies, the worlds to move | It installs Longhorn and moves the worlds with a backup. |
+| "Check astroctl and the Docker images for updates." | Which cluster, if unclear | It reports available versions and any checks it could not complete. |
+| "Delete only the factory server and its world." | The maintenance window and separate approval for the world | It shows the plan, checks the backup and asks for approval. It reports the final backup and checks the other servers. |
 | "Remove everything, but keep the worlds." | Whether Node.js should go too | It makes a backup, shows the list and removes the rest after your approval. |
 
 ## The settings file
@@ -96,7 +105,7 @@ This part and the next are written for the assistant.
 3. **Ask for the rest once.** Put every open question of the table into one message, in the language of the user, each with its default. Skip what the user has already said. Start only when all required answers are there.
 4. **Keep secrets out of the chat.** Never ask for a key, password or token. Write a `<…>` mark into the settings file and ask the user to replace it. After that never open, print or copy the file.
 5. **Show the plan.** Say what will change, which servers stop, who gets disconnected and what is deleted. Then wait for the approval. A request that names the action and the server is the approval for that action only. Deleting a world always needs an approval of its own.
-6. **Run it to the end.** The installer and the start of a game can take 30 minutes, so set a long time limit or run them in the background. After an error read the message, fix the cause and run the same command again. Look into [Troubleshooting](troubleshooting.md). Never delete worlds, claims, Pods or namespaces to get past an error.
+6. **Run it to the end.** The installer and the start of a game can take 30 minutes, so set a long time limit or run them in the background. For an installation error, read the message, fix the cause and run the installer again. If a deletion is interrupted, follow the recovery instructions below. Look into [Troubleshooting](troubleshooting.md). Never delete worlds, claims, Pods or namespaces to get past an error.
 7. **Check and report.** Say what you checked, what you did not check, and what only the user can check, such as joining from Steam.
 
 Commands for the settings file:
@@ -214,7 +223,9 @@ It skips what is already there. Players can lose the connection for a moment, so
 
 ### Update
 
-Page: [Run it again and update](install.md#run-it-again-and-update)
+For a check, run `astroctl --json updates --context <context>` and report the versions, release links and any unknown or unavailable results. See [Check for updates](astroctl.md#check-for-updates). For a CLI-only upgrade, follow [Install only the CLI](astroctl.md#install-only-the-cli) and refresh the skills with `astroctl init`.
+
+For a service update, compare the image digests with the installer, then agree on the maintenance window. See [Run it again and update](install.md#run-it-again-and-update).
 
 | Information | Question for the user | Default |
 | --- | --- | --- |
@@ -255,6 +266,12 @@ Ask for the server, the setting and the new value, and whether the server may st
 ### Nodes and storage
 
 Page: [Nodes and storage](cluster.md). It has the questions and commands for adding and removing a node, for Longhorn and OpenEBS, and for moving a world.
+
+### Delete one server
+
+Follow [Delete a single server](astroctl.md#delete-a-single-server) with the `astroneer-manage` skill. Show the exact ID, context, claim, volume and backup location from the preview. Agree on a time when all servers are empty and the API and relay can stop for everyone.
+
+Make a separate backup and check its saves with a restore preview. Ask for explicit approval to delete that server and world. Repeat the preview to check the identities, then use the confirmed deletion command. It verifies a fresh backup after the game stops. Report its file and SHA-256 and check the other servers. If interrupted, preserve the backup and lock for the operator and follow the recovery instructions on the same page.
 
 ### Remove everything
 

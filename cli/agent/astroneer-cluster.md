@@ -59,6 +59,7 @@ The token of the cluster goes through a pipe, so that it appears in no output. N
 
 ## Rules
 
+- To delete an individual server and its world, follow `astroneer-manage` and the `astroctl delete` preview. Only node-bound K3s local-path storage with reclaim policy `Delete` qualifies. Never use the claim removal step of a migration to bypass a refusal.
 - `kubectl` may change what the steps of `cluster.md` name, after the approval of the user. Nothing else.
 - Before a claim, a node or a storage is deleted, name every world on it and where its backup is. Check the backup with `astroctl restore SERVER --context CONTEXT --file FILE`, which shows the saves in it and changes nothing.
 - Never use `--force` with a Pod, and never remove a finalizer. Both can make two games write to one world.

@@ -1,6 +1,6 @@
 ---
 name: astroneer-monitor
-description: Check the health of the Astroneer dedicated servers on this computer with astroctl and kubectl, without changing anything. Use for server status, players online, saves, backups, logs, resource use, connection problems, lag and regular checks, and for requests such as 서버 상태, 접속자, 모니터링, 로그, 랙 or 접속이 안 돼요.
+description: Check Astroneer server health and available astroctl and Docker image updates without changing anything. Use for server status, players online, saves, backups, logs, resource use, connection problems, lag and regular checks, and for requests such as 업데이트 확인, 서버 상태, 접속자, 모니터링, 로그, 랙 or 접속이 안 돼요.
 ---
 
 # Monitor Astroneer servers
@@ -31,6 +31,12 @@ Read the exit code, states and fields, because sentences change with the languag
 Right after a start the state can already be `ready` while `world.name` is empty and the numbers make no sense. Look again after a minute. When the game never gets a world name and its container restarts again and again, read its log with `--previous`.
 
 `date` in `saves` is in UTC. The game saves every 15 minutes by default, so an older date on a running server deserves a look.
+
+## Check for updates
+
+Use `astroctl --json updates` for the CLI alone or `astroctl --json updates --context CONTEXT` to include installed images. Interactive cluster status can use cached data for six hours and its notice is absent from JSON.
+
+Check `errors`, `cli.state` and each entry in `images`. Report `available` with the installed version, latest version and release link. Keep control and relay separate and name the server for game and checker images. `installed` includes newer versions. Flag `unknown` for manual identification and `unavailable` for another check later. Missing workloads or permission errors leave the result incomplete. Use `astroneer-setup` for an approved update.
 
 ## When the status cannot be read
 

@@ -16,7 +16,7 @@ manual=$(npm root -g)/@mirolab/astroctl/manual/en; ls "$manual"
 | Task | Read in this order |
 | --- | --- |
 | Add servers | `assistant.md`, parts "Rules for the assistant" and "Add servers", then `install.md`, part "Run it again and update" |
-| Update, renew certificates | `assistant.md`, part "Update", then `install.md`, part "Run it again and update" |
+| Update, renew certificates | `astroctl.md`, part "Check for updates", then `assistant.md`, part "Update", and `install.md`, part "Run it again and update" |
 | Remove everything | `assistant.md`, part "Remove everything", then `install.md`, part "Uninstall" |
 
 ## Fill the gaps before you start
@@ -38,7 +38,13 @@ sed -n 's/=<.*>$//p' ~/.astroneer/.env        # names of the values that the use
 
 - For keys and passwords write a mark such as `SERVER_2_PASSWORD=<password to join, or nothing>`. Ask the user to replace it in their own terminal with `nano ~/.astroneer/.env` and to tell you when it is done. Never ask for the value in the chat.
 - Every run needs the values in the first table of `assistant.md`, part "Information for each task": `PLAYIT_KEY_1`, `SUDO_PASSWORD` unless `sudo -n true` works, `NODE2_DISTRO` and `PLAYIT_KEY_2` with a second node in WSL, and `API_HOST` when the installation uses its own name.
-- `SERVER_COUNT` is the number of all servers together. Never change the numbers and IDs of servers that exist.
+- `SERVER_COUNT` is the number of all servers together. Match each number to the ID in `setup/servers.env`. After a deletion, the remaining servers may have new numbers. Have the user reconcile private settings in `.env` before rerunning the installer. Keep retired IDs and ports reserved.
+
+## Check the scope of an update
+
+Use `astroctl --json updates --context CONTEXT` and the `astroneer-monitor` skill. Report the releases first. For a CLI-only update follow "Install only the CLI" in `astroctl.md`, then run `astroctl --version` and `astroctl init` as the installation owner. Check for files kept because of local changes. Finish here.
+
+For service images, compare the reported digests with the target installer before planning the outage. The installer preserves game images. For a requested game image change, follow "Change the game image" in `operate.md` for each stopped static server. Check the installed versions again after the update.
 
 ## Run it
 
@@ -56,11 +62,11 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 
 It can take 30 minutes, because every new game downloads its files. Run it in the background or with a long time limit. After an error, fix the cause and run the same command again. It skips what is done.
 
-Before an update, back up every world with `astroctl backup SERVER --context CONTEXT` and stop the servers with `astroctl stop SERVER --wait`.
+Before an installation update, back up every world with `astroctl backup SERVER --context CONTEXT` and stop the servers with `astroctl stop SERVER --wait`.
 
 ## Remove everything
 
-Show the servers, the players online and the backup setting, and wait for a clear yes. A request to remove one server is not a request to remove everything. There is no command that removes a single server.
+For one server use the `astroneer-manage` skill and its `astroctl delete` procedure. Use the uninstaller only for an explicit request to remove the whole installation. Show the servers, the players online and the backup setting, and wait for a clear yes.
 
 ```sh
 curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-uninstall.sh

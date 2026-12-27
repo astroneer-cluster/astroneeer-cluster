@@ -27,7 +27,17 @@ astroctl start factory --wait --timeout 1500      # 시작
 - 접속자가 있을 때 `average_fps`는 약 30, 없을 때는 약 3입니다. 접속자가 없을 때 낮은 값은 장애가 아닙니다.
 - `save`가 `unknown · save_could_be_automatic`과 종료 코드 1을 반환할 수 있습니다. 새 저장 파일은 생겼지만 자동 저장과 구분할 수 없다는 뜻입니다. `astroctl saves factory`의 `date`가 명령을 실행한 시각 이후인지 확인하세요. 이 시각은 UTC입니다.
 
-접속자 내보내기, 화이트리스트, 월드 전환은 [astroctl 명령어](astroctl.md#게임-명령)에 있습니다.
+접속자 내보내기, 화이트리스트, 월드 전환은 [astroctl 명령어](astroctl.md#게임-명령)에 있습니다. 서버와 월드를 삭제하려면 [서버 한 대 삭제](astroctl.md#서버-한-대-삭제)에서 먼저 계획을 확인하세요.
+
+## 업데이트 확인
+
+```sh
+astroctl updates --context "$ctx"
+```
+
+[조회 결과](astroctl.md#업데이트-확인)를 확인하고 서비스를 업데이트할 때는 점검 시간에 [설치 스크립트를 다시 실행](install.md#다시-실행하기와-업데이트)하세요. 이번 설치 스크립트는 컨트롤러와 릴레이에 모두 [astro-router v0.2.2](https://github.com/astroneer-cluster/astro-router/releases/tag/v0.2.2)를 사용합니다. 업데이트 뒤 같은 명령으로 두 항목을 확인하세요.
+
+`ghcr.io/astroneer-cluster/astro-router@sha256:583db6da7a4d1dd492e604b219c8973891774e73fbd643d6c1241e638e6e6041`
 
 ## 월드 백업과 복원
 
@@ -169,7 +179,7 @@ claude        # 또는 codex, agy
 | 파일 | 내용 |
 | --- | --- |
 | `AGENTS.md`, `CLAUDE.md` | 어시스턴트가 지킬 규칙. 서버를 중지하거나 월드를 바꾸기 전에 물어보도록 안내합니다. |
-| `.agents/skills`, `.claude/skills` | `astroneer-monitor`는 조회만 하고, `astroneer-manage`는 서버와 월드를 변경합니다. astroctl 0.11.0 이상에는 서버 추가, 업데이트, 삭제를 맡는 `astroneer-setup`과 노드와 저장소를 맡는 `astroneer-cluster`도 있습니다. |
+| `.agents/skills`, `.claude/skills` | `astroneer-monitor`는 상태와 업데이트를 확인합니다. `astroneer-manage`는 게임 관리와 서버 한 대 삭제를 담당합니다. `astroneer-setup`은 서버 추가, 업데이트와 전체 삭제를, `astroneer-cluster`는 노드와 저장소를 담당합니다. |
 | `.agents/askpass` | `sudo -A`에 암호를 전달하는 프로그램 |
 
 승인하기 전에 어시스턴트가 실행하려는 명령을 확인하세요. astroctl을 업데이트한 뒤 `astroctl init`을 다시 실행하면 이 파일도 새 버전으로 바뀝니다. 직접 고친 파일은 그대로 둡니다. `agy`용 파일은 공식 문서에 맞췄지만 아직 직접 시험하지 않았습니다.
