@@ -56,7 +56,7 @@ New worlds are stored in `~/.astroneer/storage` and backups in `~/.astroneer/bac
 
 With the released installer, stopping and starting a server creates a new Pod. It downloads the game files again and opens the world on its own volume. [Choosing storage](manual/en/cluster.md#choose-a-storage) explains what Longhorn replicates.
 
-For static multi-node K3s deployments, the [optional shared-build procedure](scripts/k3s/README.md#shared-steam-builds) in this repository installs a Steam build once on Longhorn and verifies a local SSD copy on each node. It requires a source checkout and a separate setup by the operator. See the [two-node measurements](scripts/k3s/README.md#two-node-verification).
+From astroctl 0.13.0 the package includes the [optional shared-build procedure](scripts/k3s/README.md#shared-steam-builds) for static K3s servers. An operator can prepare a build once and switch stopped servers individually. Updating the CLI alone leaves their deployments in place. See the [storage guide](manual/en/cluster.md) and [two-node measurements](scripts/k3s/README.md#two-node-verification).
 
 The [installation manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md) lists the tested environments and explains how to join from Steam.
 

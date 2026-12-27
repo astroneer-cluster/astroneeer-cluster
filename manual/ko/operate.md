@@ -23,7 +23,7 @@ astroctl start factory --wait --timeout 1500      # 시작
 ```
 
 - 중지하기 전에 접속자가 없는지 확인하세요. 중지할 때 월드를 한 번 더 저장합니다.
-- 서버를 중지한 뒤 다시 시작하면 새 Pod가 게임 파일을 다시 내려받으므로 몇 분이 걸릴 수 있습니다. [월드와 설정은 서버 전용 볼륨에 남습니다](cluster.md#저장소-고르기).
+- 기본 설정에서는 서버를 중지한 뒤 시작하면 새 Pod가 게임 파일을 다시 받습니다. [월드는 전용 볼륨에 남습니다](cluster.md#저장소-고르기). 빌드마다 한 번만 받고 로컬 SSD에서 읽으려면 [게임 파일 공유하기](cluster.md#게임-파일-공유하기)를 참고하세요.
 - 접속자가 있을 때 `average_fps`는 약 30, 없을 때는 약 3입니다. 접속자가 없을 때 낮은 값은 장애가 아닙니다.
 - `save`가 `unknown · save_could_be_automatic`과 종료 코드 1을 반환할 수 있습니다. 새 저장 파일은 생겼지만 자동 저장과 구분할 수 없다는 뜻입니다. `astroctl saves factory`의 `date`가 명령을 실행한 시각 이후인지 확인하세요. 이 시각은 UTC입니다.
 
@@ -86,6 +86,8 @@ astroctl admin factory https://steamcommunity.com/profiles/<번호> --context $c
 ## 게임 이미지 교체
 
 새로 만드는 서버는 `ghcr.io/astroneer-cluster/astroneer-game-server` 이미지를 씁니다. 0.9.0 이하의 스크립트로 만든 서버는 이전 이미지(`ghcr.io/birdhimself/astroneer-server`)를 계속 쓰며, 설치 스크립트를 다시 실행하면 교체 명령을 알려 줍니다. 월드와 서버 설정은 이미지 밖에 있어서 교체해도 유지됩니다.
+
+게임 파일을 공유하는 서버는 지정된 Rust 이미지를 유지합니다. Steam 빌드를 바꾸거나 이전 버전으로 되돌리려면 [게임 파일 공유하기](cluster.md#게임-파일-공유하기)에서 버전을 선택하세요.
 
 **astroctl 0.10.0 이상이 필요합니다.** `astroctl --version`으로 먼저 확인하세요. 이전 버전은 이미지만 바꾸고 시작 명령을 고치지 않아서 게임이 켜지지 않습니다.
 

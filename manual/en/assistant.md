@@ -210,6 +210,8 @@ Page: [Run it again and update](install.md#run-it-again-and-update)
 
 Find out first: `astroctl list` shows the servers, and `cat ~/.astroneer/setup/servers.env` shows their numbers, IDs and ports. From version 0.13.0 `cat ~/.astroneer/setup/network.env` shows whether they use Playit.
 
+For servers using shared builds, follow [Share game files](cluster.md#share-game-files) in read-only mode. Before an update or addition, have the operator restore the original templates on stopped servers, run the installer with `--no-start` and reselect the builds.
+
 | Setting | Question for the user | Valid answer | Default |
 | --- | --- | --- | --- |
 | `SERVER_COUNT` | How many servers do you want to add? | Number of all servers together, the old ones included | One more |
@@ -232,6 +234,8 @@ It skips what is already there. Players can lose the connection for a moment, so
 For a check, run `astroctl --json updates --context <context>` and report the versions, release links and any unknown or unavailable results. See [Check for updates](astroctl.md#check-for-updates). For a CLI-only upgrade, follow [Install only the CLI](astroctl.md#install-only-the-cli) and refresh the skills with `astroctl init`.
 
 For a service update, compare the image digests with the installer, then agree on the maintenance window. See [Run it again and update](install.md#run-it-again-and-update).
+
+For servers using shared builds, follow [Share game files](cluster.md#share-game-files) in read-only mode. Before an update or addition, have the operator restore the original templates on stopped servers, run the installer with `--no-start` and reselect the builds.
 
 | Information | Question for the user | Default |
 | --- | --- | --- |
@@ -274,6 +278,8 @@ Ask for the server, the setting and the new value, and whether the server may st
 Page: [Nodes and storage](cluster.md). It has the questions and commands for adding and removing a node, for Longhorn and OpenEBS, and for moving a world.
 
 For repeated downloads, check the Pod UID, container restart count, volume mounts and startup logs in read-only mode. A new Pod can have the same name and a different UID. Explain [where the files are stored](cluster.md#choose-a-storage) and get approval before changing the deployment or storage.
+
+For [Share game files](cluster.md#share-game-files), limit your work to read-only checks and guidance. Confirm the server IDs, storage, version and Steam manifest. Explain downtime and rollback. The operator runs the helper and makes all deployment changes.
 
 ### Delete one server
 

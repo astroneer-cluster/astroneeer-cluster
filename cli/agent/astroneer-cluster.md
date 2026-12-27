@@ -42,7 +42,9 @@ kubectl --context CONTEXT -n astro-servers logs SERVER-0 -c game --tail=100
 
 If the game container restarted, check its preceding log with `--previous`. The last 100 lines may omit the download. Report when the available logs cannot confirm it.
 
-The released installer keeps the world and settings on a dedicated PVC. A fresh Pod downloads the game files again. Longhorn replication of the world does not change this. If a site already uses a custom build mount, check its actual configuration before explaining a download. The [shared-build procedure](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/scripts/k3s/README.md#shared-steam-builds) requires a source checkout. Explain the procedure on request and leave deployment changes to the operator.
+The default installer keeps the world and settings on a dedicated PVC. A fresh Pod downloads the game files again. Longhorn replication of the world does not change this. Check the actual mounts before explaining a download.
+
+From astroctl 0.13.0 the package includes the optional shared-build helper. Check the version, node count, storage class and game image first. Explain the procedure in the installed `cluster.md` on request. The operator runs the helper and chooses when to switch each stopped server. Updating the CLI or running `astroctl init` does not switch servers. If a server already uses a shared build, check `prepare-build` logs and the selected version before and after an installer update.
 
 ## Commands on another computer
 

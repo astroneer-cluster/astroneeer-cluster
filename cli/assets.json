@@ -1,4 +1,5 @@
 [
+  "cli/updates.json",
   "deploy/k3s/README.md",
   "deploy/k3s/base/access.yaml",
   "deploy/k3s/base/game-config/configure-game.ts",
@@ -39,6 +40,8 @@
   "deploy/k3s/overlays/multi-node-management/kustomization.yaml",
   "deploy/k3s/overlays/multi-node-relay/kustomization.yaml",
   "deploy/k3s/overlays/multi-node/kustomization.yaml",
+  "deploy/k3s/overlays/shared-builds/claim.yaml",
+  "deploy/k3s/overlays/shared-builds/prepare.sh",
   "deploy/k3s/overlays/single-node-direct-provisioning/config.json",
   "deploy/k3s/overlays/single-node-direct-provisioning/kustomization.yaml",
   "deploy/k3s/overlays/single-node-direct-provisioning/origins.json",
@@ -87,6 +90,9 @@
   "scripts/k3s/provisioning-game/game.ts",
   "scripts/k3s/render-rust-candidate.jq",
   "scripts/k3s/render-rust-candidate.sh",
+  "scripts/k3s/select-build.jq",
+  "scripts/k3s/shared-builds.jq",
+  "scripts/k3s/shared-builds.sh",
   "scripts/k3s/tests/test-rust-candidate.sh",
   "scripts/k3s/verify-workload-access.sh"
 ]

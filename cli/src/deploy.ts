@@ -102,6 +102,14 @@ export function stage(
         },
       })
     }
+    // The shared-build helper reads the approved image digest from this one file.
+    const updates = join(root, 'cli/updates.json')
+    if (existsSync(updates)) {
+      if (!lstatSync(updates).isFile() || realpathSync(updates) !== updates)
+        throw Error(messages.deploy.symlink)
+      mkdirSync(join(tmp, 'cli'))
+      cpSync(updates, join(tmp, 'cli/updates.json'))
+    }
     if (site) prepareSite(tmp, site)
     stageRequests(tmp, options, true)
     checkBundle(tmp)

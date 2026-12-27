@@ -16,6 +16,8 @@ astroctl init
 
 `init` creates the settings folder and the [files for coding assistants](operate.md#manage-servers-with-a-coding-assistant). The folder is `--home`, `ASTRONEER_HOME` or `~/.astroneer`, in this order. Run the same commands to update. On a computer that you set up with the installer, use `sudo env PATH="$PATH" npm install -g @mirolab/astroctl@latest && astroctl init`.
 
+npm updates the CLI and the bundled tools. Run `astroctl init` as the installation owner with the same home folder. It refreshes the assistant instructions and skills and lists local edits it kept. Merge those edits by hand and start a new assistant session. To switch existing servers, follow [Share game files](cluster.md#share-game-files).
+
 Help and results follow the language of your system in English, Korean or Japanese. Any other language uses English. To choose one, add this to `~/.bashrc`.
 
 ```sh

@@ -18,10 +18,11 @@ One command on Ubuntu installs K3s, astroctl and your ASTRONEER servers, with or
 - Run the installer as a regular user who can use `sudo`.
 - TCP ports 80, 443, 6443 and 10250 must be free.
 
-As of 2026-12-26, installation, a second node, storage and removal were tested in virtual machines with Ubuntu 24.04. Some things are not tested yet.
+Tests on Ubuntu 24.04 virtual machines covered installation, adding a second node, storage and removal.
 
 - On Ubuntu 24.04 without WSL, installation and removal were tested in virtual machines. The second node was joined by hand as described in [Nodes and storage](cluster.md). Real computers and joining a game are not tested.
-- In WSL, two nodes were tested with service images v0.1.0. The step in which the installer connects node 2 is not tested. With two computers, a real game on the second node and node failure are not tested.
+- [Two-node test #144](https://github.com/astroneer-cluster/astroneeer-cluster/issues/144) ran real game servers on both Ubuntu VMs and confirmed separate saves. A Steam player joining the second node and node failure remain untested.
+- In WSL, two nodes were tested with service images v0.1.0. The step in which the installer connects node 2 is not tested.
 - The new game image was tested by one player for about 3 minutes, on one node in WSL 2. Several players at once and long sessions are not tested.
 
 ### Warnings before the installation
@@ -203,7 +204,7 @@ The games start one after the other, so many servers take a long time. A setup w
 | 1 | Check the computer, install the needed Ubuntu packages and Node.js 24 | |
 | 2 | Look up the Playit tunnels or choose the UDP ports, show a summary and ask for confirmation | |
 | 3 | Install K3s v1.35.5 | `~/.kube/config`, `~/.astroneer/storage` |
-| 4 | Install astroctl 0.12.0 | `/usr/local/bin/astroctl`, the host name of the management API in `/etc/hosts`. In WSL also `generateHosts=false` in `/etc/wsl.conf` |
+| 4 | Install astroctl 0.13.0 | `/usr/local/bin/astroctl`, the host name of the management API in `/etc/hosts`. In WSL also `generateHosts=false` in `/etc/wsl.conf` |
 | 5 | Create deployment files, certificates and tokens | `~/.astroneer/site`, `~/.astroneer/pki` |
 | 6 | Connect node 2 if you use two nodes | Bridge `astro-br0`, namespace `astro-node2` |
 | 7 | Deploy the services and, if you use it, the Playit agent, sign in to the management API, prepare the files for coding assistants | Namespaces `astro-router` and `astro-servers` |
@@ -234,6 +235,8 @@ Run the same command again to add a server or to update to a new version. Existi
 
 The certificates of the management API are valid for 397 days. Version 0.11.0 and later renew them when you run the installer in the last 120 days or after they have ended. Games keep running meanwhile. At the end of each run they show the day until which everything is valid. This includes the access to K3s, which K3s issues for 365 days. Version 0.10.0 and earlier do not renew them.
 
+Before rerunning the installer to update or add a server, restore the original Pod template of each stopped server using shared files. Otherwise the installer may merge the two configurations. Run the installer with `--no-start`, save the new templates and reselect the builds before starting the servers. [Share game files](cluster.md#share-game-files)
+
 To update the servers too, follow these steps.
 
 1. Back up the world with `astroctl backup <ID> --context <context>`. The context is `astro-wsl` in WSL and `astroneer` on Ubuntu without WSL.
@@ -252,7 +255,7 @@ A running server keeps its current settings. The installer does not change the g
 
 Earlier installers created `~/astro-setup`, `~/astro-pki`, `~/astro-site` and `~/astro-backup`. Another run moves them to `~/.astroneer`, so do not move or delete them yourself. Do not use an older copy of the script after that.
 
-To use a specific version, replace `latest/download` in the address with, for example, `download/astroctl-v0.12.0`.
+To use a specific version, replace `latest/download` in the address with, for example, `download/astroctl-v0.13.0`.
 
 ## 4. Join the game
 
