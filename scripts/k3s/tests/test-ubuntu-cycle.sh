@@ -191,31 +191,33 @@ echo '== Without Playit, reach the relay and the API from outside K3s'
 here=$(ip -4 route get 192.0.2.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')
 install "$again; PLAYIT=no PUBLIC_IP=192.0.2.60"
 [ -z "$(k -n astro-router get deployment,serviceaccount,secret,networkpolicy -o name | grep playit)" ] || fail 'something of Playit is left'
-k -n astro-servers patch statefulset base --type=strategic -p "$(jq -n --arg image "$image" --arg program "$program" \
+# The controller keeps base stopped after the request above, so the other server takes part.
+k -n astro-servers patch statefulset moon --type=strategic -p "$(jq -n --arg image "$image" --arg program "${program/35769/35770}" \
   '{spec: {replicas: 1, template: {spec: {containers: [{name: "game", image: $image, command: ["node", "-e", $program], args: [], lifecycle: null}]}}}}')"
-k -n astro-servers rollout status statefulset/base --timeout=180s
+k -n astro-servers rollout status statefulset/moon --timeout=180s
 asks='const s = require("dgram").createSocket("udp4"), [to, port] = process.argv.slice(1); s.on("message", (m, r) => { console.log(`${r.address}:${r.port} answers ${m}`); process.exit() })
   setInterval(() => s.send("x", port, to), 200); setTimeout(() => { console.log(`${to}:${port} does not answer`); process.exit(1) }, 15000)'
 # Where the way to the game ends.
 udp_report() {
   local relay game service
-  relay=$(k -n astro-router get pod -l app.kubernetes.io/name=astro-router-relay -o jsonpath='{.items[0].status.podIP}')
-  game=$(k -n astro-servers get pod base-0 -o jsonpath='{.status.podIP}')
-  service=$(k -n astro-servers get service base-game -o jsonpath='{.spec.clusterIP}')
+  relay=$(k -n astro-router get pod -l app.kubernetes.io/name=astro-router-relay -o jsonpath='{.items[*].status.podIP}') || true
+  game=$(k -n astro-servers get pod moon-0 -o jsonpath='{.status.podIP}') || true
+  service=$(k -n astro-servers get service moon-game -o jsonpath='{.spec.clusterIP}') || true
   echo "computer $here, relay $relay, service of the game $service, game $game"
-  for to in "$here" "$relay" "$service" "$game"; do node -e "$asks" "$to" 35769 & done; wait
+  for to in "$here" $relay $service $game; do node -e "$asks" "$to" 35770 & done; wait
   k -n astro-router get pod,service,networkpolicy -o wide
   k -n astro-servers get pod,endpointslice -o wide
   k -n astro-router logs deployment/astro-router-relay --tail=30
   docker version --format 'Docker {{.Server.Version}}'
-  sudo iptables-save | grep -E '35769|^-A (FORWARD|DOCKER)|^:FORWARD' || true
+  sudo iptables-save | grep -E '35770|^-A (FORWARD|DOCKER)|^:FORWARD' || true
   sudo nft list ruleset 2>/dev/null | grep -E 'hook (forward|prerouting)' || true
-  sudo grep 35769 /proc/net/nf_conntrack || true
+  sudo grep 35770 /proc/net/nf_conntrack || true
 }
 # A container of Docker is another computer for K3s.
-docker run --rm "$image" node -e "$asks" "$here" 35769 || { udp_report; fail 'the relay cannot be reached from outside'; }
+docker run --rm "$image" node -e "$asks" "$here" 35770 || { udp_report; fail 'the relay cannot be reached from outside'; }
 [ "$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$HOME/.astroneer/pki/ingress-ca.crt" "https://$here/api/me")" = 401 ] || fail 'the API cannot be reached at the address of the computer'
-astroctl stop base --wait --timeout 240
+k -n astro-servers scale statefulset moon --replicas=0
+k -n astro-servers wait --for=delete pod/moon-0 --timeout=60s
 
 echo '== A running game that saves when it stops'
 k apply -f - <<YAML
