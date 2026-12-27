@@ -43,7 +43,7 @@ bash scripts/k3s/shared-builds.sh --context "$CONTEXT" select "$version" "$manif
 bash scripts/k3s/shared-builds.sh --context "$CONTEXT" select "$version" "$manifest" factory --apply
 ```
 
-Start the server normally. Check the `prepare-build` init log, the game version and the checker status. Repeat for each stopped server. A cold node copies from the shared claim once per build. Every restart verifies the full local checksum. Even a warm Pod still needs the shared volume to mount. The game container reads its files from the SSD and keeps the existing private Saved mount. Check the selection again after reapplying an installer-generated site. To roll back, stop the server, select the retained previous version and restore a compatible backup if needed.
+Start the server normally. Check the `prepare-build` init log, the game version and the checker status. Repeat for each stopped server. A cold node copies from the shared claim once per build. Each new Pod verifies the full local checksum in `prepare-build` and still needs the shared volume to mount. A game container restart in the same Pod reuses the prepared mount. The game reads its files from the SSD and keeps the existing private Saved mount. Check the selection again after reapplying an installer-generated site. To roll back, stop the server, select the retained previous version and restore a compatible backup if needed.
 
 ### Two-node verification
 

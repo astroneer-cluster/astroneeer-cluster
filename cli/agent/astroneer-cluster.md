@@ -40,6 +40,8 @@ kubectl --context CONTEXT -n astro-servers get pod SERVER-0 -o jsonpath='{.metad
 kubectl --context CONTEXT -n astro-servers logs SERVER-0 -c game --tail=100
 ```
 
+If the game container restarted, check its preceding log with `--previous`. The last 100 lines may omit the download. Report when the available logs cannot confirm it.
+
 The released installer keeps the world and settings on a dedicated PVC. A fresh Pod downloads the game files again. Longhorn replication of the world does not change this. If a site already uses a custom build mount, check its actual configuration before explaining a download. The [shared-build procedure](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/scripts/k3s/README.md#shared-steam-builds) requires a source checkout. Explain the procedure on request and leave deployment changes to the operator.
 
 ## Commands on another computer
