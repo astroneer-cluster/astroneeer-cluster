@@ -259,7 +259,7 @@ This is only for computers that you added yourself. In WSL the [uninstaller](ins
 | --- | --- | --- |
 | Node | Which computer should leave? The first node cannot. | `kubectl get nodes` |
 | Worlds on it | Where should each of these worlds go? Or may it be deleted? | The table in [Put a new server on another node or storage](#put-a-new-server-on-another-node-or-storage) |
-| Time | May the servers on it be offline? If `playit-agent` or `astro-router-relay` runs there, the players of all servers lose the connection for a moment. | `kubectl get pods -A -o wide --field-selector spec.nodeName=<name>` |
+| Time | May the servers on it be offline? If `playit-agent` or `astro-router-relay` runs there, the players of all servers lose the connection for a moment. Without Playit, the relay always runs on the first node. | `kubectl get pods -A -o wide --field-selector spec.nodeName=<name>` |
 
 To delete a world instead of moving it, follow [Delete a single server](astroctl.md#delete-a-single-server). Check storage support before proceeding.
 

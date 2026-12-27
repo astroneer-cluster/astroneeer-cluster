@@ -148,7 +148,7 @@ chmod 700 ~/.astroneer/.agents/askpass
 
 | 설정 | 필요한 경우 | 확인 방법 |
 | --- | --- | --- |
-| `PLAYIT_KEY_1` | Playit을 쓸 때. 쓰지 않으면 파일에 `PLAYIT=no`가 있습니다. | 위의 명령에서 1이 나옵니다. |
+| `PLAYIT_KEY_1` | Playit을 쓸 때. 쓰지 않으면 설치 스크립트가 선택을 기억하므로 키가 필요 없습니다. | 위의 명령에서 1이 나옵니다. |
 | `SUDO_PASSWORD` | `sudo -n true`가 실패할 때. 삭제 스크립트에도 필요합니다. | `grep -c -e '^SUDO_PASSWORD=[^<]' -e '^SUDO_PASSWORD=<.*[^>]$' ~/.astroneer/.env`에서 1이 나옵니다. |
  ~/.astroneer/.env`에서 1이 나옵니다. |
 | `NODE2_DISTRO`, `PLAYIT_KEY_2` | WSL에 노드 2가 있을 때 | `kubectl -n astro-router get deployment playit-agent-2`에 나옵니다. |
@@ -166,9 +166,14 @@ grep -i microsoft /proc/sys/kernel/osrelease      # 결과가 있으면 WSL
 ss -lnt | grep -E ':(80|443|6443|10250) '         # 결과가 없어야 합니다
 grep -s '^ENABLED=yes' /etc/ufw/ufw.conf          # 결과가 있으면 ufw가 켜져 있음
 nproc; free -h; df -h ~; ls -d ~/.astroneer ~/.kube 2>/dev/null
+curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh | bash -s -- --help | grep '^  PLAYIT '      # 결과가 없으면 Playit이 필요한 버전입니다
 ```
 
 [지원 환경](install.md#지원-환경)에 없는 컴퓨터이거나, 포트를 이미 쓰고 있거나, `~/.kube/config`에 다른 클러스터가 있으면 멈추고 이유를 설명합니다. `ufw`가 켜져 있으면 설치하기 전에 [안내대로](install.md#직접-설치한-ubuntu) Pod 통신을 허용합니다.
+
+마지막 명령의 결과가 없으면 배포된 설치 스크립트에는 Playit이 반드시 필요합니다. 이때는 `PLAYIT`을 묻지 말고 설정 파일에도 쓰지 않습니다. 설치 스크립트는 모르는 설정이 있으면 멈춥니다.
+
+Playit을 쓰지 않으면 `PLAYIT=no`를 쓰고 `PLAYIT_KEY_1` 줄은 지웁니다. 채우지 않은 표시가 남아 있으면 설치 스크립트가 멈춥니다. 게임 포트에는 인터넷의 누구나 접속할 수 있어 접속 암호를 권한다는 것과, 이 방식의 Steam 접속은 아직 시험하지 않았다는 것을 설치 전에 사용자에게 알립니다.
 
 | 설정 | 사용자에게 할 질문 | 쓸 수 있는 값 | 기본값 |
 | --- | --- | --- | --- |
@@ -197,13 +202,13 @@ ASTROCTL_LANG=ko bash ubuntu-setup.sh --yes
 
 설치 스크립트는 `~/.astroneer/.env`를 스스로 읽습니다. `--yes`는 비어 있는 값에 기본값을 쓰며 암호의 기본값은 **암호 없음**입니다. 그러니 실행하기 전에 사용자와 설정을 확인합니다.
 
-확인: `astroctl list`와 `astroctl status <ID>`에서 모든 서버가 `ready`인지 봅니다. 설치 스크립트의 마지막에는 서버 주소와 외부 응답 여부가 나옵니다. 사용자에게 Steam에서 쓸 주소를 알려 주고, 마지막 확인으로 [접속](install.md#4-게임-접속)해 달라고 합니다. `SUDO_PASSWORD`를 다음 작업을 위해 남겨 둘지도 묻습니다.
+확인: `astroctl list`와 `astroctl status <ID>`에서 모든 서버가 `ready`인지 봅니다. 설치 스크립트의 마지막에는 서버 주소와 외부 응답 여부가 나옵니다. 사용자에게 Steam에서 쓸 주소를 알려 주고, 마지막 확인으로 [접속](install.md#4-게임-접속)해 달라고 합니다. Playit을 쓰지 않으면 설치 스크립트는 이 컴퓨터의 포트만 확인합니다. 공유기에서 어떤 UDP 포트를 어느 주소로 포워딩해야 하는지 알려 줍니다. `SUDO_PASSWORD`를 다음 작업을 위해 남겨 둘지도 묻습니다.
 
 ### 서버 추가
 
 문서: [다시 실행하기와 업데이트](install.md#다시-실행하기와-업데이트)
 
-먼저 확인합니다. `astroctl list`에 서버가 나오고, `cat ~/.astroneer/setup/servers.env`에 번호, ID, 포트가 나옵니다.
+먼저 확인합니다. `astroctl list`에 서버가 나오고, `cat ~/.astroneer/setup/servers.env`에 번호, ID, 포트가 나옵니다. 0.13.0부터는 `cat ~/.astroneer/setup/network.env`에 Playit 사용 여부가 나옵니다.
 
 | 설정 | 사용자에게 할 질문 | 쓸 수 있는 값 | 기본값 |
 | --- | --- | --- | --- |
@@ -294,4 +299,4 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 ASTROCTL_LANG=ko BACKUP=yes REMOVE_NODE=no bash ubuntu-uninstall.sh --yes
 ```
 
-백업 파일의 위치, 키가 든 `~/.astroneer/.env`가 남아 있다는 것, Playit 계정의 에이전트와 터널은 그대로라는 것을 사용자에게 알립니다.
+백업 파일의 위치, 키가 든 `~/.astroneer/.env`가 남아 있다는 것, Playit 계정의 에이전트와 터널은 그대로라는 것을 사용자에게 알립니다. Playit을 쓰지 않았다면 공유기의 포트 포워딩을 지우라고 알립니다.

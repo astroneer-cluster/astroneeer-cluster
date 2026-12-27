@@ -287,7 +287,7 @@ curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/late
 | kubeconfig のこのクラスターの設定と、bash、zsh、fish の `KUBECONFIG` 設定 | kubeconfig のほかのクラスターの設定と `.bak` ファイル。ほかのクラスターがある場合は `KUBECONFIG` 設定も残します。 |
 | `/etc/hosts` の管理 API のホスト名 | `/etc/wsl.conf` の `generateHosts=false` |
 | `astroctl` | `curl`、`openssl` などの Ubuntu パッケージと、自分で追加した `ufw` ルール |
-| Windows の自動起動タスク、ノード 2 とブリッジ (WSL) | Playit アカウントのエージェントとトンネル |
+| Windows の自動起動タスク、ノード 2 とブリッジ (WSL) | Playit アカウントのエージェントとトンネル、ルーターのポート転送 |
 
 - `setup`、`pki`、`site`、`storage` フォルダーは、自分で置いたファイルも含めてすべて削除します。
 - 0.10.0 以前のスクリプトは `~/.astroneer/cluster` も削除します。これはインストーラーではなく、`astroctl cluster install` が作成したか、自分で作成したフォルダーです。以前のワールドが入っている場合があるので、先に別の場所へ移してください。それより新しいバージョンはこのフォルダーを残します。

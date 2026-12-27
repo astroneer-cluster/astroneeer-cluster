@@ -148,7 +148,7 @@ Every run of the installer needs these values in the settings file, also when yo
 
 | Setting | When | How to check it |
 | --- | --- | --- |
-| `PLAYIT_KEY_1` | With Playit. Without it, the file has `PLAYIT=no`. | The command above shows 1. |
+| `PLAYIT_KEY_1` | With Playit. Without it, the file needs no key, because the installer remembers the choice. | The command above shows 1. |
 | `SUDO_PASSWORD` | When `sudo -n true` does not work. The uninstaller needs it too. | `grep -c -e '^SUDO_PASSWORD=[^<]' -e '^SUDO_PASSWORD=<.*[^>]$' ~/.astroneer/.env` shows 1. |
  ~/.astroneer/.env` shows 1. |
 | `NODE2_DISTRO`, `PLAYIT_KEY_2` | With node 2 in WSL | `kubectl -n astro-router get deployment playit-agent-2` finds it. |
@@ -166,9 +166,14 @@ grep -i microsoft /proc/sys/kernel/osrelease      # a result means WSL
 ss -lnt | grep -E ':(80|443|6443|10250) '         # has to be empty
 grep -s '^ENABLED=yes' /etc/ufw/ufw.conf          # a result means that ufw is on
 nproc; free -h; df -h ~; ls -d ~/.astroneer ~/.kube 2>/dev/null
+curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/latest/download/ubuntu-setup.sh | bash -s -- --help | grep '^  PLAYIT '      # no result: this version needs Playit
 ```
 
 Stop and explain it when the environment is not in the [list of supported environments](install.md#supported-environments), a port is in use or another cluster is in `~/.kube/config`. When `ufw` is on, open it for the Pods [as described there](install.md#ubuntu-without-wsl) before you run the installer.
+
+When the last command shows nothing, the released installer always needs Playit. Then do not ask about `PLAYIT` and do not write it into the settings file, because the installer stops at a setting it does not know.
+
+Without Playit, write `PLAYIT=no` and delete the line with `PLAYIT_KEY_1`, because the installer stops at an open mark. Tell the user before the installation that everybody on the internet can reach the game ports, so a password to join is advisable, and that Steam joins in this way are not tested yet.
 
 | Setting | Question for the user | Valid answer | Default |
 | --- | --- | --- | --- |
@@ -197,13 +202,13 @@ ASTROCTL_LANG=en bash ubuntu-setup.sh --yes
 
 The installer reads `~/.astroneer/.env` on its own. `--yes` takes the default for every missing answer, also **no password**. So check the settings with the user before.
 
-Check: `astroctl list` and `astroctl status <ID>` show every server as `ready`, and the last lines of the installer name the address of each server and whether it answers from outside. Give the user the addresses for Steam and tell them to [join](install.md#4-join-the-game) as the final check. Ask whether `SUDO_PASSWORD` should stay in the settings file for later tasks.
+Check: `astroctl list` and `astroctl status <ID>` show every server as `ready`, and the last lines of the installer name the address of each server and whether it answers from outside. Give the user the addresses for Steam and tell them to [join](install.md#4-join-the-game) as the final check. Without Playit, the installer checks only the port of this computer. Tell the user which UDP ports the router has to forward and to which address. Ask whether `SUDO_PASSWORD` should stay in the settings file for later tasks.
 
 ### Add servers
 
 Page: [Run it again and update](install.md#run-it-again-and-update)
 
-Find out first: `astroctl list` shows the servers, and `cat ~/.astroneer/setup/servers.env` shows their numbers, IDs and ports.
+Find out first: `astroctl list` shows the servers, and `cat ~/.astroneer/setup/servers.env` shows their numbers, IDs and ports. From version 0.13.0 `cat ~/.astroneer/setup/network.env` shows whether they use Playit.
 
 | Setting | Question for the user | Valid answer | Default |
 | --- | --- | --- | --- |
@@ -294,4 +299,4 @@ curl -fsSLO https://github.com/astroneer-cluster/astroneeer-cluster/releases/lat
 ASTROCTL_LANG=en BACKUP=yes REMOVE_NODE=no bash ubuntu-uninstall.sh --yes
 ```
 
-Tell the user where the backup is, that `~/.astroneer/.env` with the keys is still there, and that the agent and the tunnels in the Playit account stay.
+Tell the user where the backup is, that `~/.astroneer/.env` with the keys is still there, and that the agent and the tunnels in the Playit account stay. Without Playit, the user should remove the port forwarding from the router.

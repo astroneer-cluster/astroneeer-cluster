@@ -287,7 +287,7 @@ curl -fsSL https://github.com/astroneer-cluster/astroneeer-cluster/releases/late
 | kubeconfig의 이 클러스터 설정과 bash, zsh, fish의 `KUBECONFIG` 설정 | kubeconfig의 다른 클러스터 설정과 `.bak` 파일. 다른 클러스터 설정이 있으면 `KUBECONFIG` 설정도 남깁니다. |
 | `/etc/hosts`의 관리 API 호스트 이름 | `/etc/wsl.conf`의 `generateHosts=false` |
 | `astroctl` | `curl`, `openssl` 같은 Ubuntu 패키지와 직접 추가한 `ufw` 규칙 |
-| Windows 자동 시작 작업, 노드 2와 브리지(WSL) | Playit 계정의 에이전트와 터널 |
+| Windows 자동 시작 작업, 노드 2와 브리지(WSL) | Playit 계정의 에이전트와 터널, 공유기의 포트 포워딩 |
 
 - `setup`, `pki`, `site`, `storage` 폴더는 직접 넣은 파일까지 모두 지웁니다.
 - 0.10.0 이하의 스크립트는 `~/.astroneer/cluster`도 지웁니다. 설치 스크립트가 만든 폴더가 아니라 `astroctl cluster install`이 만들었거나 직접 만든 폴더이고, 예전 월드가 들어 있을 수 있으니 먼저 다른 곳으로 옮기세요. 그 뒤 버전은 이 폴더를 남깁니다.

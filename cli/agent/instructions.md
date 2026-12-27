@@ -42,9 +42,9 @@ Never open, print, copy or send the content of these. The programs read them on 
 
 | Path | Content |
 | --- | --- |
-| `.env` | Playit key, passwords of the servers and the sudo password. Set a value and list the names only with the commands of the skill `astroneer-setup`. |
+| `.env` | Playit key if Playit is used, passwords of the servers and the sudo password. Set a value and list the names only with the commands of the skill `astroneer-setup`. |
 | `pki/`, `auth.json` | keys, certificates and the API token |
-| `setup/`, `site/` | generated files of the installer. Only `setup/servers.env` has no secrets. It lists the numbers, IDs and ports of the servers. |
+| `setup/`, `site/` | generated files of the installer. Only `setup/servers.env` and `setup/network.env` have no secrets. The first lists the numbers, IDs and ports of the servers. The second tells with `PLAYIT` whether players come through Playit tunnels or directly to UDP ports of this computer. Without this file it is Playit. |
 | `backup/` | worlds with the server password. Listing names, sizes and dates is fine. |
 
 Kubernetes Secrets and `~/.kube/config` are private as well. Leave player IDs, Steam numbers and IP addresses out of answers unless the user asks for them.
