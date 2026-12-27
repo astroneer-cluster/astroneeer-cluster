@@ -1041,7 +1041,7 @@ check_values() {
   local -A ports=()
   direct || valid_key "$PLAYIT_KEY_1" || die key_1_format
   [ -z "${PLAYIT_KEY_2:-}" ] || valid_key "$PLAYIT_KEY_2" || die key_2_format
-  [ "${PLAYIT_KEY_2:-}" != "$PLAYIT_KEY_1" ] || die keys_equal
+  direct || [ "${PLAYIT_KEY_2:-}" != "$PLAYIT_KEY_1" ] || die keys_equal
   [ -z "${NODE2_DISTRO:-}" ] || [ -n "${PLAYIT_KEY_2:-}" ] || die node2_needs_key
   [ -z "${PLAYIT_KEY_2:-}" ] || [ -n "${NODE2_DISTRO:-}" ] || die key_needs_node2
   # An Ingress needs a name. The addresses of this computer work besides it.

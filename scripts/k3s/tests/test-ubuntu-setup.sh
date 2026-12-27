@@ -576,6 +576,7 @@ ports_test() (  # expected ids settings...
   k() { return 1; }
   ss() { for port in $used; do echo "UNCONN 0 0 0.0.0.0:$port 0.0.0.0:*"; done; }
   for setting in "$@"; do eval "$setting"; done
+  PLAYIT_KEY_1='' PLAYIT_KEY_2=''  # as collect leaves them
   find_ports; check_values
   got=$(for ((n = 1; n <= SERVER_COUNT; n++)); do setting "$n" IP; printf ' '; setting "$n" PORT; printf ' '; done)
   [ "$got" = "$want " ] || fail "addresses are '$got', not '$want'"
