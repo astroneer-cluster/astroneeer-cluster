@@ -1,5 +1,6 @@
 import { explain, games, limits, namespaceRole, router } from './guide.js'
 import { messages } from '../messages/index.js'
+import { installedImages } from '../updates.js'
 import { exposureRisks, network, renderNetwork } from './network.js'
 import { collect, id, object, rows, runKubectl, str, type Run, type Snapshot } from './query.js'
 
@@ -196,6 +197,7 @@ export async function inventory(
   lines.push('', ...limits)
   return {
     data: { ...common, ...(portsOnly ? {} : { namespaces, ...infra }), ...net, findings, limits, ok },
+    images: mode === 'status' ? installedImages(snapshot) : [],
     text: lines.join('\n'),
     ok,
   }

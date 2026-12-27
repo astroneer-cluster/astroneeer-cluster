@@ -1,4 +1,17 @@
 export const en = {
+  updates: {
+    help: 'check astroctl and, with --context, installed container images for updates',
+    available: 'Update available →',
+    installed: 'Installed version is current or newer. Latest release',
+    unknown: 'Unknown installed version. Latest release',
+    unavailable: 'Release information unavailable',
+    empty: 'No supported workloads found.',
+    cli: 'Run npm install -g @mirolab/astroctl@latest && astroctl init',
+    images:
+      'Review the release notes and verify the installer uses the new digest before updating. For a stopped static game server, preview the change with astroctl cluster upgrade.',
+    context: 'To include container images, run astroctl updates --context NAME.',
+    notice: (names: string) => `Updates available for ${names}. Run astroctl updates --context NAME.`,
+  },
   performance: {
     profile: 'Include FPS from the active API profile after confirming it belongs to this site',
     unavailable: 'Check the context, Pod read permissions and running game container.',

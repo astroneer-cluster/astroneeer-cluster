@@ -22,6 +22,18 @@ astroctl init
 export ASTROCTL_LANG=ko      # en, ko, ja
 ```
 
+## 업데이트 확인
+
+`astroctl updates`는 npm에서 CLI 최신 버전을 확인합니다. 컨텍스트를 지정하면 배포된 이미지와 검토를 마친 이미지 목록을 비교합니다. 컨트롤러와 릴레이를 따로 확인하고, 중지된 서버도 게임과 체커 이미지를 확인합니다.
+
+```sh
+astroctl updates
+astroctl updates --context astroneer
+astroctl --json updates --context astroneer
+```
+
+WSL 설치에서는 `astro-wsl`을 사용하세요. 알 수 없는 이미지는 직접 확인해야 합니다. 업데이트하기 전에 릴리스 안내와 설치 스크립트에 지정된 버전을 확인하세요. 터미널에서 `astroctl cluster status`를 실행해도 업데이트 안내가 나옵니다. 공개 릴리스 정보는 최대 6시간 동안 저장합니다. 검사만으로 설치 내용이 바뀌지는 않습니다.
+
 ## 로그인
 
 관리 API의 HTTPS 주소와 서버 관리자가 준 토큰 파일이 필요합니다. 사설 인증서를 쓰면 CA 인증서도 받으세요. 게임을 관리하는 데 Kubernetes 권한은 필요하지 않습니다.
