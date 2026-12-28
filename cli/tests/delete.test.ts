@@ -392,6 +392,11 @@ function lab(dynamic = false) {
     go,
     manage() {
       const binding = '11111111-1111-4111-8111-111111111111'
+      writeFileSync(
+        join(home, 'setup/acl.env'),
+        'PATH_red=managed\nPORT_red=2001\nBINDING_red=' + binding + '\nNEW_red=no\nEDGE_red=\n',
+        { mode: 0o600 },
+      )
       Object.assign(routes[0], { ip_acl_path: 'managed', ip_acl_binding_id: binding })
       registry.data['registry.json'] = JSON.stringify({ servers: routes })
       const policy = cm(router, 'astro-router-acl-red', 'acl.json', {
@@ -443,6 +448,17 @@ it('retires only the verified binding without widening access to all ConfigMaps'
   const x = lab()
   const { acl, policy } = x.manage()
   const original = policy.data['acl.json']
+  policy.immutable = true
+  await expect(x.go()).rejects.toThrow()
+  policy.immutable = false
+  policy.data['acl.json'] = original.replace('11111111-', 'modified-')
+  const registered = x.registry.data['registry.json']
+  x.registry.data['registry.json'] = registered.replace('11111111-', 'modified-')
+  await expect(x.go()).rejects.toThrow()
+  x.registry.data['registry.json'] = registered.replace('11111111-', '22222222-')
+  policy.data['acl.json'] = original.replace('11111111-', '22222222-')
+  await expect(x.go()).rejects.toThrow()
+  x.registry.data['registry.json'] = registered
   policy.data['acl.json'] = original.replace('11111111-', '22222222-')
   await expect(x.go()).rejects.toThrow()
   expect(x.writes).toEqual([])

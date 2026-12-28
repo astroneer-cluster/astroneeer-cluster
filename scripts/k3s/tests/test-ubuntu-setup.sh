@@ -373,6 +373,8 @@ if grep -q playit-agent "$tmp/direct.json"; then fail 'an agent of Playit is lef
   check mixed '[.[] | select(.kind == "NetworkPolicy" and .metadata.name == "playit-egress") | .spec.egress[0].ports[].port] == ["factory"]'
   rejects eval 'NODE2_DISTRO=two; select_connections'
   STATIC_IP_ACL=yes ACL_ROUTER_DIGEST=sha256:$(printf '%064d' 2) ACL_API_DIGEST=sha256:$(printf '%064d' 3)
+  rejects check_acl_cli
+  (astroctl() { [ "$1" = capabilities ] && echo static-ip-acl/v1; }; check_acl_cli)
   export SERVER_2_IP_ACL_PATH=managed SERVER_3_IP_ACL_PATH=managed SERVER_3_EDGE_CIDR=198.51.100.0/24
   rejects eval 'ACL_API_DIGEST=unsafe; acl_plan'
   rejects eval 'SERVER_1_IP_ACL_PATH=managed; acl_plan'
@@ -410,6 +412,12 @@ if grep -q playit-agent "$tmp/direct.json"; then fail 'an agent of Playit is lef
   check_acl_image
   rejects eval 'capability=old; check_acl_image'
   check_acl_site
+  save_acl
+  # Simulate a crash before the first create and recover the exact previewed binding.
+  first=${ACL_BINDING[moon]}
+  unset SERVER_2_IP_ACL_PATH
+  acl_plan
+  [ "${ACL_BINDING[moon]}" = "$first" ] || fail 'binding changed on initial retry'
   seed_acl
   jq -e '.server_id=="mars" and .listener_port==8779 and .mode=="allowlist" and .entries==[] and .desired_revision==1 and .replays==[]' "$tmp/astro-router-acl-mars" >/dev/null
   [ "$(stat -c %a "$WORK/acl.env")" = 600 ] || fail 'ACL assignments readable'

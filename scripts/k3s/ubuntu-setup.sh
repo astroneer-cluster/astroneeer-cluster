@@ -149,6 +149,7 @@ messages_en() {
     [acl_new]='{1} · An empty allowlist blocks everyone. Verify original sources and use HTTPS to admit players.'
     [acl_edge]='{1} · The edge filter admits only {2} even after ACL changes.'
     [acl_ready]='{1} · ACL applied. External access unverified.'
+    [acl_cli]='Add a compatible version to PATH before setup. Check that astroctl capabilities includes static-ip-acl/v1.'
     [acl_skip]='{1} · Player IP rules unsupported. Filter before translation.'
     [manual_rule]='{1} · Open the router administration page, select port forwarding, add UDP {2} → {3}:{2} and save. Reserve this LAN address. Test from outside the LAN. Public access is unverified.'
     [ask_public_ip]='Public IPv4 address that players use to reach this computer'
@@ -366,6 +367,7 @@ messages_ko() {
     [acl_new]='{1} · 빈 허용 목록은 모두를 차단합니다. 원본 주소가 유지되는지 확인하고 HTTPS로 플레이어를 허용하세요.'
     [acl_edge]='{1} · ACL 변경 후에도 외부 필터는 {2} 범위만 통과시킵니다.'
     [acl_ready]='{1} · ACL 적용을 확인했습니다. 외부 접속은 확인되지 않았습니다.'
+    [acl_cli]='설치 전에 호환되는 astroctl을 PATH에 추가하세요. astroctl capabilities 결과에 static-ip-acl/v1 항목이 있는지 확인하세요.'
     [acl_skip]='{1} · 플레이어 IP 규칙을 지원하지 않습니다. 주소 변환 전에 필터를 적용하세요.'
     [manual_rule]='{1} · 공유기 관리자 페이지의 포트 포워딩 메뉴에서 UDP {2} → {3}:{2} 규칙을 추가하고 저장하세요. LAN 주소를 고정하고 외부에서 접속을 시험하세요. 외부 접속은 확인되지 않았습니다.'
     [ask_public_ip]='플레이어가 이 컴퓨터에 접속할 때 쓸 공인 IPv4 주소'
@@ -583,6 +585,7 @@ messages_ja() {
     [acl_new]='{1} · 空の許可リストは全員を遮断します。送信元が保持されることを確認し、HTTPS でプレイヤーを許可してください。'
     [acl_edge]='{1} · ACL の変更後も外側のフィルターを通過できるのは {2} の範囲だけです。'
     [acl_ready]='{1} · ACL の適用を確認しました。外部からの接続は未確認です。'
+    [acl_cli]='セットアップ前に対応する astroctl を PATH に追加してください。astroctl capabilities に static-ip-acl/v1 があることを確認してください。'
     [acl_skip]='{1} · プレイヤー IP ルールには非対応です。変換前にフィルターを適用してください。'
     [manual_rule]='{1} · ルーター管理画面のポート転送メニューで UDP {2} → {3}:{2} を追加して保存してください。LAN アドレスを固定し、外部から接続を確認してください。外部接続は未確認です。'
     [ask_public_ip]='プレイヤーがこのコンピューターに接続するためのグローバル IPv4 アドレス'
@@ -1312,6 +1315,7 @@ install_node() {
 }
 
 install_astroctl() {
+  if acl_enabled; then check_acl_cli; return; fi
   local have; have=$(astroctl --version 2>/dev/null || true)
   # Keep a newer version that is already installed.
   if [ -n "$have" ] && dpkg --compare-versions "$have" ge "$ASTROCTL_VERSION"; then return; fi
@@ -1494,6 +1498,7 @@ persist_host() {
 
 # The confirmed bindings survive interruptions separately from servers.env and the live policy.
 acl_enabled() { [ "${STATIC_IP_ACL:-no}" = yes ]; }
+check_acl_cli() { astroctl capabilities 2>/dev/null | grep -x 'static-ip-acl/v1' >/dev/null || die acl_cli; }
 declare -A ACL_PATH=() ACL_BINDING=() ACL_EDGE=() ACL_NEW=()
 acl_saved() { sed -n "s/^$1=//p" "$WORK/acl.env" 2>/dev/null || true; }
 acl_plan() {
@@ -1666,7 +1671,6 @@ audit_acl_ingress() {
 # New state is create-only. Never include the mutable ConfigMaps in apply or pruning.
 seed_acl() {
   local id n
-  save_acl
   for ((n=1; n<=SERVER_COUNT; n++)); do
     id=${SERVERS[n-1]}
     [ "${ACL_NEW[$id]:-}" = yes ] || continue
@@ -2926,6 +2930,7 @@ main() {
 
   say plan
   acl_plan
+  if acl_enabled; then check_acl_cli; fi
   if [ -n "$NODE2_NAME" ]; then note plan_nodes "$NODE1_NAME" "$NODE2_NAME"; else note plan_node "$NODE1_NAME"; fi
   for ((n = 1; n <= SERVER_COUNT; n++)); do
     show "${SERVERS[n - 1]}: $(setting "$n" IP):$(setting "$n" PORT) → $(setting "$n" ORIGIN)"
@@ -2940,6 +2945,8 @@ main() {
   check_deployed
   check_placement
   check_acl_site
+  # Persist enrollment before writing any new server IDs so a retry cannot treat them as legacy.
+  if acl_enabled; then save_acl; fi
   save_servers
   install_astroctl
   persist_host
