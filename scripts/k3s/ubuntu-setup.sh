@@ -1148,9 +1148,16 @@ find_ports() {
   local n port next=8777
   local -A taken=()
   for ((n = 1; n <= SERVER_COUNT; n++)); do
-    [ -n "$(setting "$n" IP)" ] || printf -v "SERVER_${n}_IP" %s "$PUBLIC_IP"
-    [ -n "$(setting "$n" ORIGIN)" ] || printf -v "SERVER_${n}_ORIGIN" %s "$RELAY_IP"
     port=$(setting "$n" PORT)
+    # A tunnel must be complete before allocating any direct ports in a mixed site.
+    if [ "$(connection "$n")" = playit ]; then
+      valid_ip "$(setting "$n" IP)" || die value_invalid "SERVER_${n}_IP"
+      valid_port "$port" || die value_invalid "SERVER_${n}_PORT"
+      valid_ip "$(setting "$n" ORIGIN)" || die value_invalid "SERVER_${n}_ORIGIN"
+    else
+      [ -n "$(setting "$n" IP)" ] || printf -v "SERVER_${n}_IP" %s "$PUBLIC_IP"
+      [ -n "$(setting "$n" ORIGIN)" ] || printf -v "SERVER_${n}_ORIGIN" %s "$RELAY_IP"
+    fi
     [ -z "$port" ] || taken[$port]=yes
   done
   for ((n = 1; n <= SERVER_COUNT; n++)); do

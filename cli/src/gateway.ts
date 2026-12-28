@@ -237,8 +237,15 @@ function liveTarget(t: Target, run: Run, context: string) {
   const spec = relay.spec.template.spec
   const container = spec.containers.find((c: { name: string }) => c.name === 'relay')
   if (
+    relay.metadata.deletionTimestamp ||
+    !Number.isSafeInteger(relay.metadata.generation) ||
+    relay.status.observedGeneration !== relay.metadata.generation ||
     relay.spec.replicas !== 1 ||
+    relay.status.replicas !== 1 ||
+    relay.status.updatedReplicas !== 1 ||
+    relay.status.readyReplicas !== 1 ||
     relay.status.availableReplicas !== 1 ||
+    (relay.status.terminatingReplicas ?? 0) !== 0 ||
     !container.ports.some(
       (p: { name: string; hostPort: number; containerPort: number; protocol: string }) =>
         p.name === t.server && p.hostPort === t.port && p.containerPort === t.port && p.protocol === 'UDP',

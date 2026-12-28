@@ -356,12 +356,16 @@ if grep -q playit-agent "$tmp/direct.json"; then fail 'an agent of Playit is lef
   k() { return 1; }
   curl() { fail 'unexpected lookup'; }
   select_connections
+  rejects eval 'unset SERVER_1_PORT; find_tunnels; find_ports; API_HOST=astro.example.test; check_values'
+  rejects eval 'unset SERVER_1_ORIGIN; find_tunnels; find_ports; API_HOST=astro.example.test; check_values'
   save_servers
   grep -qx 'CONNECTION_moon=server' "$WORK/network.env" || fail 'server-only mode lost'
   if grep -q CONNECTION "$WORK/servers.env"; then fail 'connection in strict inventory'; fi
   unset SERVER_1_CONNECTION SERVER_2_CONNECTION SERVER_3_CONNECTION
   select_connections
   [ "$(connection 2)" = server ] || fail 'existing mixed mode lost'
+  (PLAYIT=no; select_connections; [ "$(connection 1)" = playit ] && [ "$(connection 2)" = server ]) || fail 'legacy defaults changed a recorded choice'
+  (SERVER_1_CONNECTION=router; select_connections; direct && [ "$(connection 2)" = server ]) || fail 'explicit transition changed another server'
   stage_site > "$tmp/mixed.log"; cp "$RUN/site.json" "$tmp/mixed.json"
   check mixed '[.[] | .. | objects | select(has("hostPort")) | .hostPort] == [8778,8779]'
   check mixed '[.[] | select(.kind == "NetworkPolicy" and .metadata.name == "relay-from-outside") | .spec.ingress[].ports[].port] == ["moon","mars"]'

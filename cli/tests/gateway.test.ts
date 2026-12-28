@@ -36,6 +36,8 @@ function gateway() {
     target: ip,
     workload: 'base-1',
     managed: false,
+    observed: 3,
+    replicas: 1,
     wan,
   }
   const run = vi.fn((command: string, args: string[]) => {
@@ -57,7 +59,14 @@ function gateway() {
         })
       if (resource.startsWith('deployment/'))
         return JSON.stringify({
-          status: { availableReplicas: 1 },
+          metadata: { generation: 3 },
+          status: {
+            observedGeneration: state.observed,
+            replicas: state.replicas,
+            updatedReplicas: 1,
+            readyReplicas: 1,
+            availableReplicas: 1,
+          },
           spec: {
             replicas: 1,
             template: {
@@ -185,6 +194,15 @@ it('never exposes an unverified managed listener or a WSL gateway', async () => 
   expect((await offerMapping(home, 'base', { run, confirm: async () => true }, 'astro-wsl')).status).toBe(
     'manual',
   )
+  expect(run.mock.calls.filter(([file]) => file === 'upnpc')).toHaveLength(0)
+})
+it('waits for the relay rollout to complete before offering a rule', async () => {
+  const { state, offer, run } = gateway()
+  state.observed = 2
+  expect((await offer()).status).toBe('manual')
+  state.observed = 3
+  state.replicas = 2
+  expect((await offer()).status).toBe('manual')
   expect(run.mock.calls.filter(([file]) => file === 'upnpc')).toHaveLength(0)
 })
 it('requires the original workload and reserved port on cleanup retry', async () => {
