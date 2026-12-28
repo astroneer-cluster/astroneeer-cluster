@@ -10,7 +10,7 @@ import { acl, describe } from './acl.js'
 import type { Intent } from './acl-policy.js'
 import { setAdmin } from './admin.js'
 import { deleteServer } from './delete.js'
-import { consent, offerMapping, retryCleanup } from './gateway.js'
+import { consent, gatewaySources, offerMapping, retryCleanup } from './gateway.js'
 import { agentFiles } from './agent-files.js'
 import { bootstrap, deploy, install, playit, upgrade } from './deploy.js'
 import { layout, text } from './help.js'
@@ -307,6 +307,10 @@ apply(cli.command('admin <server> <profile>'))
   })
 // The installer checks support for managed gateway and retirement safeguards before enrollment.
 cli.command('capabilities', { hidden: true }).action(() => print(['static-ip-acl/v1'], 'static-ip-acl/v1'))
+cli.command('gateway-sources <lan> <wan> <port>', { hidden: true }).action((lan, wan, port) => {
+  const sources = gatewaySources(lan, wan, Number(port))
+  print(sources, sources)
+})
 target(cli.command('gateway <server>'))
   .description(text.gateway)
   .option('--cleanup', text.cleanup)

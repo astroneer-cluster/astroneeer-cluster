@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { connection, offerMapping, cleanupMapping, retryCleanup } from '../src/gateway.js'
+import { connection, offerMapping, cleanupMapping, retryCleanup, gatewaySources } from '../src/gateway.js'
 
 let home: string
 const ip = '192.168.0.9'
@@ -128,6 +128,100 @@ ${state.entry ? ` 1 UDP  8777->${state.target}:8777  '${state.entry}' '' 0` : ''
   const cleanup = (yes = true) => cleanupMapping(home, saved(), { run, confirm: async () => yes })
   return { state, run, offer, cleanup, saved }
 }
+function nativeRoute() {
+  const fixture = gateway()
+  const defaults = [{ dst: 'default', gateway: fixture.state.gateway, dev: 'enp3s0' }]
+  const connected = [{ dst: '192.168.0.0/23', protocol: 'kernel', scope: 'link', prefsrc: ip }]
+  const physical = { path: '/sys/devices/pci0000:00/0000:00:03.0' }
+  function run(command: string, args: string[]) {
+    if (command === 'readlink') return physical.path
+    if (command === 'ip' && args.includes('default')) return JSON.stringify(defaults)
+    if (command === 'ip' && args.includes('link')) return JSON.stringify(connected)
+    return fixture.run(command, args).replace('dev eth0', 'dev enp3s0')
+  }
+  const read = () => gatewaySources(ip, wan, 8777, run)
+  return { ...fixture, run, defaults, connected, physical, read }
+}
+it('derives the exact physical LAN prefix and checks the WAN at the selected IGD without changing it', () => {
+  const f = nativeRoute()
+  expect(f.read()).toEqual('192.168.0.9 198.51.100.7 192.168.0.0/23 enp3s0 192.168.0.1')
+  expect(f.state.writes).toEqual([])
+})
+it('rejects ambiguous, virtual and disconnected routes, stale LAN and WAN, and overbroad prefixes', () => {
+  for (const change of [
+    (f: ReturnType<typeof nativeRoute>) => f.defaults.push(f.defaults[0]),
+    (f: ReturnType<typeof nativeRoute>) => (f.defaults[0].dev = 'tun0'),
+    (f: ReturnType<typeof nativeRoute>) => (f.physical.path = '/sys/devices/virtual/net/tun0'),
+    (f: ReturnType<typeof nativeRoute>) => (f.connected[0].prefsrc = '192.168.0.8'),
+    (f: ReturnType<typeof nativeRoute>) => (f.connected[0].dst = '192.168.0.0/15'),
+    (f: ReturnType<typeof nativeRoute>) => (f.connected[0].dst = '192.168.0.8/30'),
+    (f: ReturnType<typeof nativeRoute>) => f.connected.push(f.connected[0]),
+    (f: ReturnType<typeof nativeRoute>) => (f.state.wan = '198.51.100.8'),
+    (f: ReturnType<typeof nativeRoute>) => (f.state.gateway = '192.168.0.2'),
+  ]) {
+    const f = nativeRoute()
+    change(f)
+    expect(f.read).toThrow()
+    expect(f.state.writes).toEqual([])
+  }
+})
+it.each(['unchanged', 'other source', 'new prefix', 'lost facts'])(
+  'rechecks the bootstrap entries and route across UPnP consent with %s',
+  async (change) => {
+    const f = nativeRoute()
+    f.state.managed = true
+    const binding = '11111111-1111-4111-8111-111111111111'
+    const path = join(home, 'setup/acl.env')
+    writeFileSync(path, 'BINDING_base=' + binding + '\nSOURCES_base=' + f.read() + '\n', { mode: 0o600 })
+    const check = async () => ({
+      server_id: 'base',
+      listener_port: 8777,
+      binding_id: binding,
+      desired_revision: 1,
+      applied_revision: 1,
+      status: 'applied',
+      mode: 'allowlist',
+      entries: [
+        { entry_id: '22222222-2222-4222-8222-222222222222', cidr: wan + '/32', expires_at: null },
+        {
+          entry_id: '33333333-3333-4333-8333-333333333333',
+          cidr: change === 'other source' ? '192.168.0.0/16' : '192.168.0.0/23',
+          expires_at: null,
+        },
+      ],
+    })
+    const confirm = async () => {
+      if (change === 'new prefix') f.connected[0].dst = '192.168.0.0/24'
+      if (change === 'lost facts') rmSync(path)
+      return true
+    }
+    const result = await offerMapping(home, 'base', { run: f.run, check, confirm }, 'astroneer')
+    expect(result.status).toBe(change === 'unchanged' ? 'verified' : 'manual')
+    expect(f.state.writes).toEqual(change === 'unchanged' ? ['add'] : [])
+  },
+)
+it('rejects a changed policy during gateway consent even if the later revision is applied', async () => {
+  const f = nativeRoute()
+  f.state.managed = true
+  const view = {
+    server_id: 'base',
+    listener_port: 8777,
+    binding_id: '11111111-1111-4111-8111-111111111111',
+    desired_revision: 1,
+    applied_revision: 1,
+    status: 'applied',
+    mode: 'allowlist',
+    entries: [],
+  }
+  const check = vi
+    .fn(async () => view)
+    .mockResolvedValueOnce(view)
+    .mockResolvedValueOnce({ ...view, desired_revision: 2, applied_revision: 2, mode: 'open' })
+  expect(
+    (await offerMapping(home, 'base', { run: f.run, check, confirm: async () => true }, 'astroneer')).status,
+  ).toBe('manual')
+  expect(f.state.writes).toEqual([])
+})
 it('creates only with consent, verifies the exact rule, and never duplicates a mapping', async () => {
   const { state, offer, saved } = gateway()
   expect((await offer(false)).status).toBe('manual')

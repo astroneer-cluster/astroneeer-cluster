@@ -7,6 +7,7 @@ import { createInterface } from 'node:readline/promises'
 import { join } from 'node:path'
 import { isDeepStrictEqual as equal } from 'node:util'
 import { z } from 'zod'
+import { network, parsePolicy } from './acl-policy.js'
 import { serverId } from './contract.js'
 import { messages } from './messages/index.js'
 import { current, transport } from './profile.js'
@@ -37,7 +38,8 @@ type RecordView = Target & { owned: boolean; record?: Entry }
 const runLocal: Run = (file, args) =>
   execFileSync(file, args, {
     encoding: 'utf8',
-    timeout: 8000,
+    // Ubuntu miniupnpc may take eight seconds for discovery alone.
+    timeout: file === 'upnpc' ? 16000 : 8000,
     maxBuffer: 128 * 1024,
     stdio: ['ignore', 'pipe', 'pipe'],
   })
@@ -193,7 +195,95 @@ function inspect(t: Target, run: Run) {
     if (mapping || row[7]) throw Error(text.invalid)
     mapping = { lan: row[4], port: Number(row[5]), marker: row[6], lease: Number(row[8]) }
   }
-  return { root, control, mapping }
+  return { root, control, mapping, via, dev: one(route, /\bdev ([a-zA-Z0-9_.-]{1,15})(?=\s|$)/g) }
+}
+
+// The prefix comes from the kernel's connected route for the verified source.
+// A gateway discovery alone cannot establish how the gateway translates packets.
+export function gatewaySources(lan: string, wan: string, port: number, run: Run = runLocal) {
+  const target = { server: '', lan, wan, port }
+  if (
+    !available(target) ||
+    (run === runLocal && (process.platform !== 'linux' || /microsoft/i.test(release())))
+  )
+    throw Error(text.invalid)
+  return sourceFacts(target, run, inspect(target, run))
+}
+
+function sourceFacts({ lan, wan }: Target, run: Run, { dev, via }: ReturnType<typeof inspect>) {
+  const routes = (...args: string[]) => JSON.parse(run('ip', ['-j', '-4', 'route', 'show', ...args]))
+  const defaults = routes('default')
+  if (
+    !Array.isArray(defaults) ||
+    defaults.length !== 1 ||
+    defaults[0].gateway !== via ||
+    defaults[0].dev !== dev ||
+    defaults[0].nexthops ||
+    dev === '.' ||
+    dev === '..'
+  )
+    throw Error(text.invalid)
+  const path = run('readlink', ['-e', '/sys/class/net/' + dev + '/device']).trim()
+  if (!path.startsWith('/sys/devices/') || path.includes('/virtual/')) throw Error(text.invalid)
+  const connected = z
+    .array(
+      z.object({
+        dst: z.string(),
+        protocol: z.string().optional(),
+        prefsrc: z.string().optional(),
+        gateway: z.string().optional(),
+        scope: z.string().optional(),
+        flags: z.array(z.string()).optional(),
+      }),
+    )
+    .parse(routes('dev', dev, 'scope', 'link'))
+    .filter((r) => r.prefsrc === lan)
+  if (connected.length !== 1) throw Error(text.invalid)
+  const r = connected[0]
+  const bits = Number(r.dst.split('/')[1])
+  const min = lan.startsWith('10.') ? 8 : lan.startsWith('172.') ? 12 : 16
+  if (
+    r.protocol !== 'kernel' ||
+    r.gateway ||
+    (r.scope && r.scope !== 'link') ||
+    r.flags?.includes('linkdown') ||
+    bits < min ||
+    bits > 30 ||
+    via === lan ||
+    network(lan + '/' + bits) !== r.dst ||
+    network(via + '/' + bits) !== r.dst
+  )
+    throw Error(text.invalid)
+  for (const ip of [lan, via]) {
+    const host = ip.split('.').reduce((n, b) => n * 256 + Number(b), 0) % 2 ** (32 - bits)
+    if (host === 0 || host === 2 ** (32 - bits) - 1) throw Error(text.invalid)
+  }
+  return [lan, wan, r.dst, dev, via].join(' ')
+}
+
+function verifiedGateway(home: string, t: Target, run: Run, live: Awaited<ReturnType<typeof liveTarget>>) {
+  const gateway = inspect(t, run)
+  const saved = read(join(home, 'setup/acl.env'), true)
+  const facts = setting(saved, 'SOURCES_' + t.server)
+  if (facts) {
+    const policy = live.policy
+    if (
+      !policy ||
+      policy.binding_id !== setting(saved, 'BINDING_' + t.server) ||
+      facts !== sourceFacts(t, run, gateway)
+    )
+      throw Error(text.invalid)
+    if (policy.desired_revision === 1) {
+      const cidrs = [t.wan + '/32', facts.split(' ')[2]]
+      if (
+        policy.mode !== 'allowlist' ||
+        policy.entries.length !== 2 ||
+        !policy.entries.every((e) => e.expires_at === null && cidrs.includes(e.cidr))
+      )
+        throw Error(text.invalid)
+    }
+  }
+  return { ...gateway, facts }
 }
 
 function exact(g: ReturnType<typeof inspect>, e: Entry) {
@@ -268,24 +358,19 @@ async function liveTarget(t: Target, run: Run, context: string, check: () => Pro
     ![undefined, 'legacy', 'managed'].includes(route.ip_acl_path)
   )
     throw Error(text.invalid)
+  let policy
   if (route.ip_acl_path === 'managed') {
-    const policy = z
-      .object({
-        binding_id: z.uuid(),
-        server_id: z.literal(t.server),
-        listener_port: z.literal(t.port),
-        desired_revision: z.int().positive(),
-        applied_revision: z.int().positive(),
-        status: z.literal('applied'),
-        mode: z.enum(['open', 'allowlist']),
-      })
-      .parse(await check())
-    if (policy.binding_id !== route.ip_acl_binding_id || policy.applied_revision !== policy.desired_revision)
+    policy = parsePolicy(t.server, await check())
+    if (
+      policy.status !== 'applied' ||
+      policy.binding_id !== route.ip_acl_binding_id ||
+      policy.listener_port !== t.port
+    )
       throw Error(text.invalid)
   }
   const workload = get('astro-servers', 'statefulset/' + t.server).metadata.uid
   if (typeof workload !== 'string' || !workload) throw Error(text.invalid)
-  return workload
+  return { workload, policy }
 }
 
 export async function offerMapping(
@@ -300,15 +385,16 @@ export async function offerMapping(
   let started = false
   try {
     return await locked(home, async () => {
-      const workload = await liveTarget(t, run, context, check)
-      const before = inspect(t, run)
+      const initial = await liveTarget(t, run, context, check)
+      const { workload } = initial
+      const before = verifiedGateway(home, t, run, initial)
       if (t.record && t.record.workload === workload && t.owned && exact(before, t.record))
         return report(t, 'verified')
       if (before.mapping || t.record || !(await confirm(text.add(describe(t).rule)))) return manual
       if (
         !equal(active(home, server), t) ||
-        (await liveTarget(t, run, context, check)) !== workload ||
-        !equal(inspect(t, run), before)
+        !equal(verifiedGateway(home, t, run, initial), before) ||
+        !equal(await liveTarget(t, run, context, check), initial)
       )
         return manual
       const { lan, wan, port } = t
