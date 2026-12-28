@@ -147,6 +147,9 @@ messages_en() {
     [missing_lan]='{1} · Cannot verify the LAN target. Set SERVER_{2}_LAN to the reachable host address before forwarding UDP {3}. In WSL verify the Windows network first.'
     [acl_error]='Cannot verify the ACL profile for {1}. Check the assignment, image digests and live policies. Keep the relay fenced until recovery.'
     [acl_new]='{1} · An empty allowlist blocks everyone. Verify original sources and use HTTPS to admit players.'
+    [acl_sources]='{1} · IGD {2} reports WAN {3}. Linux route on {4} uses {5}. Allow sources {3}/32 and {6} only. All clients sharing a source are included. Translation can hide original addresses.'
+    [acl_confirm]='Have you verified original sources and reply routing, and do you approve these two networks?'
+    [acl_fenced]='{1} · Cannot confirm network and policy. Check the physical route and UPnP on native Ubuntu. For translated sources, filter before translation. Review via astroctl acl list {1}.'
     [acl_edge]='{1} · The edge filter admits only {2} even after ACL changes.'
     [acl_ready]='{1} · ACL applied. External access unverified.'
     [acl_cli]='Add a compatible version to PATH before setup. Check that astroctl capabilities includes static-ip-acl/v1.'
@@ -365,6 +368,9 @@ messages_ko() {
     [missing_lan]='{1} · LAN 대상을 확인하지 못했습니다. UDP {3} 포워딩 전에 연결 가능한 호스트 주소를 SERVER_{2}_LAN에 지정하세요. WSL에서는 먼저 Windows 네트워크를 확인하세요.'
     [acl_error]='{1}의 ACL 구성을 확인하지 못했습니다. 할당, 이미지 다이제스트와 적용 중인 정책을 확인하고 복구할 때까지 릴레이를 차단하세요.'
     [acl_new]='{1} · 빈 허용 목록은 모두를 차단합니다. 원본 주소가 유지되는지 확인하고 HTTPS로 플레이어를 허용하세요.'
+    [acl_sources]='{1} · 공유기 {2}의 공인 주소는 {3}입니다. Linux 경로는 {4}의 {5}를 씁니다. 출발지 {3}/32와 {6}만 허용합니다. 같은 주소를 공유하면 모두 허용되며 주소 변환 시 원래 출발지가 보이지 않을 수 있습니다.'
+    [acl_confirm]='원본 출발지 유지와 응답 경로를 확인했고 두 허용 규칙에 동의하시나요?'
+    [acl_fenced]='{1} · 네트워크와 정책을 확인할 수 없습니다. Ubuntu의 물리 네트워크 경로와 UPnP를 확인하세요. 주소가 변환되면 변환 전에 필터링하세요. 정책 조회 명령은 astroctl acl list {1}입니다.'
     [acl_edge]='{1} · ACL 변경 후에도 외부 필터는 {2} 범위만 통과시킵니다.'
     [acl_ready]='{1} · ACL 적용을 확인했습니다. 외부 접속은 확인되지 않았습니다.'
     [acl_cli]='설치 전에 호환되는 astroctl을 PATH에 추가하세요. astroctl capabilities 결과에 static-ip-acl/v1 항목이 있는지 확인하세요.'
@@ -583,6 +589,9 @@ messages_ja() {
     [missing_lan]='{1} · LAN 宛先を確認できません。UDP {3} を転送する前に SERVER_{2}_LAN に到達できるホストのアドレスを指定してください。WSL では先に Windows ネットワークを確認してください。'
     [acl_error]='{1} の ACL 構成を確認できません。割り当て、イメージのダイジェストとポリシーを確認し、復旧するまでリレーを遮断してください。'
     [acl_new]='{1} · 空の許可リストは全員を遮断します。送信元が保持されることを確認し、HTTPS でプレイヤーを許可してください。'
+    [acl_sources]='{1} · ルーター {2} の WAN は {3} です。Linux の経路は {4} の {5} を使います。送信元 {3}/32 と {6} のみ許可します。アドレスを共有する全員が対象です。変換で元の送信元が隠れる場合があります。'
+    [acl_confirm]='元の送信元の保持と応答経路を確認し、この 2 つのルールを許可しますか？'
+    [acl_fenced]='{1} · ネットワークとポリシーを確認できません。Ubuntu の物理経路と UPnP を確認してください。アドレス変換前にフィルターを適用してください。確認コマンドは astroctl acl list {1} です。'
     [acl_edge]='{1} · ACL の変更後も外側のフィルターを通過できるのは {2} の範囲だけです。'
     [acl_ready]='{1} · ACL の適用を確認しました。外部からの接続は未確認です。'
     [acl_cli]='セットアップ前に対応する astroctl を PATH に追加してください。astroctl capabilities に static-ip-acl/v1 があることを確認してください。'
@@ -1499,8 +1508,34 @@ persist_host() {
 # The confirmed bindings survive interruptions separately from servers.env and the live policy.
 acl_enabled() { [ "${STATIC_IP_ACL:-no}" = yes ]; }
 check_acl_cli() { astroctl capabilities 2>/dev/null | grep -x 'static-ip-acl/v1' >/dev/null || die acl_cli; }
-declare -A ACL_PATH=() ACL_BINDING=() ACL_EDGE=() ACL_NEW=()
+declare -A ACL_PATH=() ACL_BINDING=() ACL_EDGE=() ACL_NEW=() ACL_SOURCES=() ACL_INITIAL=()
 acl_saved() { sed -n "s/^$1=//p" "$WORK/acl.env" 2>/dev/null || true; }
+
+acl_sources() {
+  if ! command -v upnpc >/dev/null; then
+    sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends miniupnpc >&2 || return 1
+  fi
+  astroctl gateway-sources "$(setting "$1" LAN)" "$(setting "$1" IP)" "$(setting "$1" PORT)"
+}
+
+approve_sources() {
+  local n=$1 id=$2 facts lan wan prefix dev via
+  [ "$WSL" = no ] && [ "$ASSUME_YES" = no ] || die acl_fenced "$id"
+  facts=$(acl_sources "$n") || die acl_fenced "$id"
+  read -r lan wan prefix dev via <<< "$facts"
+  [[ $lan = "$(setting "$n" LAN)" && $wan = "$(setting "$n" IP)" && -n $prefix && -n $via ]] || die acl_fenced "$id"
+  note acl_sources "$id" "$via" "$wan" "$dev" "$lan" "$prefix"
+  confirm acl_confirm || die acl_fenced "$id"
+  ACL_SOURCES[$id]=$facts
+}
+
+check_sources() {
+  local id=$1 facts
+  [ -n "${ACL_SOURCES[$id]:-}" ] || return 0
+  [ "$WSL" = no ] && facts=$(acl_sources "$(number_of "$id")") &&
+    [ "$facts" = "${ACL_SOURCES[$id]}" ] || die acl_fenced "$id"
+}
+
 acl_plan() {
   local id n choice old edge stored binding
   if ! acl_enabled; then
@@ -1517,6 +1552,7 @@ acl_plan() {
     id=${SERVERS[n-1]}
     choice=$(setting "$n" IP_ACL_PATH) edge=$(setting "$n" EDGE_CIDR)
     old=$(acl_saved "PATH_$id") binding=$(acl_saved "BINDING_$id") stored=$(acl_saved "EDGE_$id")
+    ACL_SOURCES[$id]=$(acl_saved "SOURCES_$id")
     if [ -n "$old" ]; then
       choice=${choice:-$old}
       [[ $old = "$choice" || $old = legacy && $choice = managed ]] || die acl_error "$id"
@@ -1524,7 +1560,8 @@ acl_plan() {
     if [ "$(connection "$n")" = playit ]; then
       choice=${choice:-upstream}
       [ "$choice" = upstream ] && [ -z "$edge$stored" ] || die acl_error "$id"
-    elif [ -z "$choice" ] && [ -n "$(saved "PORT_$id")" ]; then choice=legacy; fi
+    elif [ -z "$choice" ] && [ -n "$(saved "PORT_$id")" ]; then choice=legacy
+    elif [ -z "$choice" ] && [ "$(connection "$n")" = router ]; then choice=managed; fi
     [[ $choice =~ ^(managed|upstream|legacy)$ ]] || die acl_error "$id"
     edge=${edge:-$stored}
     if [ -n "$edge" ]; then
@@ -1541,7 +1578,11 @@ acl_plan() {
         binding=$(node -p "require('crypto').randomUUID()")
         ACL_NEW[$id]=yes
       fi
-      if [ "${ACL_NEW[$id]:-}" = yes ]; then note acl_new "$id"; fi
+      if [ "${ACL_NEW[$id]:-}" = yes ]; then
+        if [ "$(connection "$n")" = router ] && { [ -z "$(saved "PORT_$id")" ] || [ -n "${ACL_SOURCES[$id]}" ]; }; then
+          approve_sources "$n" "$id"
+        else note acl_new "$id"; fi
+      fi
     else
       [ -z "$binding" ] || die acl_error "$id"
       note acl_skip "$id"
@@ -1562,6 +1603,7 @@ save_acl() {
       echo "BINDING_$id=${ACL_BINDING[$id]}"
       echo "NEW_$id=${ACL_NEW[$id]:-no}"
       echo "EDGE_$id=${ACL_EDGE[$id]}"
+      if [ -n "${ACL_SOURCES[$id]:-}" ]; then echo "SOURCES_$id=${ACL_SOURCES[$id]}"; fi
     done
   } > "$next"
   mv "$next" "$WORK/acl.env"
@@ -1571,12 +1613,14 @@ acl_applied() { # id port binding
   curl --silent --fail --max-time 8 --cacert "$PKI/ingress-ca.crt" \
     -H @<(printf 'Authorization: Bearer %s\n' "$(cat "$PKI/operator.token")") \
     "https://$API_HOST/api/$1/ip-acl" | node -e '
-      const [id, port, binding] = process.argv.slice(1)
+      const [id, port, binding, initial] = process.argv.slice(1)
       const p = JSON.parse(require("fs").readFileSync(0,"utf8"))
       if (p.status !== "applied" || p.binding_id !== binding || p.server_id !== id ||
           p.listener_port !== Number(port) || !Number.isSafeInteger(p.desired_revision) ||
           p.desired_revision < 1 || p.desired_revision !== p.applied_revision) process.exit(1)
-    ' "$@"
+      if (initial && (p.mode !== "allowlist" || p.desired_revision !== 1 ||
+          !require("util").isDeepStrictEqual(p.entries,JSON.parse(initial)))) process.exit(1)
+    ' "$@" "${ACL_INITIAL[$1]:-}"
 }
 
 verify_acl() {
@@ -1584,7 +1628,11 @@ verify_acl() {
   for ((n=1; n<=SERVER_COUNT; n++)); do
     id=${SERVERS[n-1]}
     [ "${ACL_PATH[$id]}" = managed ] || continue
-    wait_for 90 "IP ACL $id" acl_applied "$id" "$(setting "$n" PORT)" "${ACL_BINDING[$id]}"
+    check_sources "$id"
+    wait_for 90 "IP ACL $id (astroctl acl list $id)" acl_applied "$id" "$(setting "$n" PORT)" "${ACL_BINDING[$id]}"
+    if [ -n "${ACL_SOURCES[$id]:-}" ] && [ -z "${ACL_INITIAL[$id]:-}" ]; then
+      astroctl acl list "$id" || die acl_fenced "$id"
+    fi
     note acl_ready "$id"
   done
 }
@@ -1670,12 +1718,22 @@ audit_acl_ingress() {
 
 # New state is create-only. Never include the mutable ConfigMaps in apply or pruning.
 seed_acl() {
-  local id n
+  local id n entries wan prefix
   for ((n=1; n<=SERVER_COUNT; n++)); do
     id=${SERVERS[n-1]}
     [ "${ACL_NEW[$id]:-}" = yes ] || continue
+    entries='[]'
+    if [ -n "${ACL_SOURCES[$id]:-}" ]; then
+      check_sources "$id"
+      read -r _ wan prefix _ <<< "${ACL_SOURCES[$id]}"
+      entries=$(node -e '
+        const {randomUUID}=require("node:crypto")
+        console.log(JSON.stringify(process.argv.slice(1).map(cidr => ({entry_id: randomUUID(),cidr,expires_at:null}))))
+      ' "$wan/32" "$prefix") || die acl_fenced "$id"
+      ACL_INITIAL[$id]=$entries
+    fi
     k -n astro-router create configmap "astro-router-acl-$id" \
-      --from-literal=acl.json="{\"server_id\":\"$id\",\"binding_id\":\"${ACL_BINDING[$id]}\",\"listener_port\":$(setting "$n" PORT),\"mode\":\"allowlist\",\"entries\":[],\"desired_revision\":1,\"replays\":[]}"
+      --from-literal=acl.json="{\"server_id\":\"$id\",\"binding_id\":\"${ACL_BINDING[$id]}\",\"listener_port\":$(setting "$n" PORT),\"mode\":\"allowlist\",\"entries\":$entries,\"desired_revision\":1,\"replays\":[]}" || die acl_error "$id"
     ACL_NEW[$id]=no
   done
   save_acl
@@ -2623,6 +2681,7 @@ deploy() {
   if acl_enabled; then
     audit_acl_ingress
     k -n astro-router rollout status deploy/astro-router-control --timeout=300s
+    for s in "${SERVERS[@]}"; do check_sources "$s"; done
     k -n astro-router scale deployment/astro-router-relay --replicas=1
   fi
   for s in astro-api astro-router-control astro-router-relay playit-agent ${NODE2_NAME:+playit-agent-2}; do
@@ -2764,6 +2823,10 @@ start_games() {
   local s
   say start
   for s in "$@"; do
+    if [ -n "${ACL_SOURCES[$s]:-}" ]; then
+      check_sources "$s"
+      acl_applied "$s" "$(setting "$(number_of "$s")" PORT)" "${ACL_BINDING[$s]}" || die acl_fenced "$s"
+    fi
     if astroctl status "$s" 2>/dev/null | grep -q '"state": "ready"'; then note started "$s"; continue; fi
     astroctl start "$s" --wait --timeout 1500 >/dev/null || die start_failed "$s"
     show "$s: ready"
@@ -2839,6 +2902,10 @@ summary() {
     if [ -z "$lan" ]; then note missing_lan "$id" "$n" "$port"; continue; fi
     if [ "$WSL" = no ] && [ "$ASSUME_YES" = no ] && [ "$START" = yes ] &&
        astroctl gateway --help >/dev/null 2>&1; then
+      if [ -n "${ACL_SOURCES[$id]:-}" ]; then
+        check_sources "$id"
+        acl_applied "$id" "$port" "${ACL_BINDING[$id]}" || die acl_fenced "$id"
+      fi
       if ! command -v upnpc >/dev/null; then
         sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends miniupnpc >/dev/null || true
       fi

@@ -16,6 +16,41 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 for tool in node jq kubectl openssl; do command -v $tool >/dev/null || fail "$tool is required"; done
 rejects() { if ("$@") >/dev/null 2>&1; then fail "accepted: $*"; fi; }
 
+# Only a fresh native router assignment may be initialized from confirmed network facts.
+(
+  WORK=$tmp/first; mkdir "$WORK"
+  SERVERS=(base) SERVER_COUNT=1 SERVER_1_CONNECTION=router
+  export SERVER_1_LAN=192.168.0.9
+  SERVER_1_PORT=8777 SERVER_1_IP=198.51.100.7 WSL=no ASSUME_YES=no
+  STATIC_IP_ACL=yes ACL_ROUTER_DIGEST=sha256:$(printf '%064d' 2) ACL_API_DIGEST=sha256:$(printf '%064d' 3)
+  sample_sources='192.168.0.9 198.51.100.7 192.168.0.0/23 enp3s0 192.168.0.1'
+  acl_sources() { echo "$sample_sources"; }
+  confirm() { [ "$1" = acl_confirm ] && [ "${yes:-yes}" = yes ]; }
+  k() { [ "$4" = configmap ] && printf '%s' "${6#*=acl.json=}" > "$tmp/initial"; }
+  rejects eval 'WSL=yes; acl_plan'
+  rejects eval 'ASSUME_YES=yes; acl_plan'
+  rejects eval 'yes=no; acl_plan'
+  rejects eval 'acl_sources() { return 1; }; acl_plan'
+  acl_plan
+  [ "${ACL_PATH[base]}" = managed ] || fail 'router default not managed'
+  rejects eval 'sample_sources="${sample_sources/23/24}"; seed_acl'
+  [ ! -e "$tmp/initial" ] || fail 'changed route created a policy'
+  seed_acl
+  jq -e '.mode=="allowlist" and .desired_revision==1 and [.entries[].cidr]==["198.51.100.7/32","192.168.0.0/23"] and ([.entries[].entry_id]|unique|length)==2 and all(.entries[];.expires_at==null)' "$tmp/initial" >/dev/null
+  API_HOST=astro.example.test PKI=$tmp/first
+  touch "$PKI/operator.token"
+  curl() { jq ".status=\"applied\"|.applied_revision=1|${edit:-.}" "$tmp/initial"; }
+  acl_applied base 8777 "${ACL_BINDING[base]}"
+  rejects eval 'edit=".mode=\"open\""; acl_applied base 8777 "${ACL_BINDING[base]}"'
+  rejects eval 'edit=".entries=[]"; acl_applied base 8777 "${ACL_BINDING[base]}"'
+  rejects eval 'edit=".applied_revision=2"; start_games base'
+  rejects eval 'sample_sources="${sample_sources/23/24}"; start_games base'
+  save_servers
+  acl_sources() { fail 'reseeded existing assignment'; }
+  acl_plan
+  [ "${ACL_NEW[base]}" = no ] || fail 'reset assignment on rerun'
+)
+
 # Retired IDs and ports survive an installer rerun, including removal of the last server.
 (
   WORK=$tmp/retired
