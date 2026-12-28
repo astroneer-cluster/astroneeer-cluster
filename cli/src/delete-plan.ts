@@ -1,4 +1,5 @@
 import { isDeepStrictEqual as equal } from 'node:util'
+import { join } from 'node:path'
 import { serverId } from './contract.js'
 import { installer } from './delete-install.js'
 import {
@@ -16,19 +17,25 @@ import {
 } from './delete-kube.js'
 import { INVENTORY, owned, parse, type Resource } from './inventory-pool.js'
 import { messages } from './messages/index.js'
-import { current } from './profile.js'
+import { current, privateFile } from './profile.js'
 import { cluster, folderOf } from './world-pod.js'
 import { guests, usable, type Ports } from './world-server.js'
 
 const uidLabel = group + '/registration-uid'
 const roleType = 'roles.rbac.authorization.k8s.io'
-function withoutServer(role: Resource, ids: string[], server: string, resources: string[]) {
+function withoutServer(
+  role: Resource,
+  ids: string[],
+  server: string,
+  resources: string[],
+  configPrefix = 'astro-router-state-',
+) {
   const updated = structuredClone(role)
   ensure(updated.rules.length === resources.length)
   for (const resource of resources) {
     const rule = only<Resource>(updated.rules.filter((r: Resource) => equal(r.resources, [resource])))
     const name = (id: string) =>
-      resource === 'pods' ? id + '-0' : resource === 'configmaps' ? 'astro-router-state-' + id : id
+      resource === 'pods' ? id + '-0' : resource === 'configmaps' ? configPrefix + id : id
     ensure(equal([...rule.resourceNames].sort(), ids.map(name).sort()))
     rule.resourceNames = rule.resourceNames.filter((n: string) => n !== name(server))
   }
@@ -146,6 +153,7 @@ export async function inspect(home: string, server: string, k: Kube) {
   let endpoint: string, gamePort: number, slotId: string | undefined
   let install: (() => void) | undefined, origin: Resource | undefined, port: Resource | undefined
   let state: Resource
+  let acl: Resource | undefined
   if (dynamic) {
     ensure(inventory && !inventory.metadata.deletionTimestamp && config.provisioning)
     await k.supportsRetirement(deployments[1])
@@ -190,6 +198,36 @@ export async function inspect(home: string, server: string, k: Kube) {
     // A provisioning overlay with legacy reservations has a different static inventory.
     ensure(!inventory && !config.provisioning)
     const route = routes.servers.find((r: Resource) => r.server_id === server)
+    if (route.ip_acl_path === 'managed') {
+      const managed = routes.servers.filter((r: Resource) => r.ip_acl_path === 'managed')
+      const grants = await track(roleType, 'astro-router-acl', router)
+      ensure(equal(grants.rules?.[0]?.verbs, ['get', 'update']))
+      roles.push(
+        withoutServer(
+          grants,
+          managed.map((r: Resource) => r.server_id),
+          server,
+          ['configmaps'],
+          'astro-router-acl-',
+        ),
+      )
+      acl = await track('configmaps', 'astro-router-acl-' + server, router)
+      const policy = json(acl, 'acl.json')
+      const saved = privateFile(join(home, 'setup/acl.env'), 65536).split('\n')
+      const setting = (key: string) =>
+        only(saved.filter((line) => line.startsWith(key + '_' + server + '='))).split('=')[1]
+      ensure(
+        !acl.immutable &&
+          setting('PATH') === 'managed' &&
+          setting('NEW') === 'no' &&
+          setting('PORT') === String(route.listener_port) &&
+          setting('BINDING') === policy.binding_id &&
+          /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(policy.binding_id) &&
+          policy.binding_id === route.ip_acl_binding_id &&
+          policy.server_id === server &&
+          policy.listener_port === route.listener_port,
+      )
+    }
     gamePort = route.game_service_port
     endpoint = route.endpoint
     install = installer(home, server, routes.servers)
@@ -261,6 +299,7 @@ export async function inspect(home: string, server: string, k: Kube) {
     claim,
     volume,
     registration,
+    acl,
     state,
     registry,
     routes,
@@ -281,6 +320,7 @@ export function receipt(plan: Plan) {
     endpoint: plan.endpoint,
     slot: plan.slotId,
     routeRevision: plan.registration?.status.routeRevision,
+    aclBinding: plan.acl && json(plan.acl, 'acl.json').binding_id,
     replicas: plan.deployments.map((d) => ({
       name: d.metadata.name,
       uid: d.metadata.uid,

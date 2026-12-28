@@ -305,6 +305,8 @@ apply(cli.command('admin <server> <profile>'))
     const result = await setAdmin(server, profile, o, { api: client, note: progress })
     print(result.data, result.text)
   })
+// The installer checks support for managed gateway and retirement safeguards before enrollment.
+cli.command('capabilities', { hidden: true }).action(() => print(['static-ip-acl/v1'], 'static-ip-acl/v1'))
 target(cli.command('gateway <server>'))
   .description(text.gateway)
   .option('--cleanup', text.cleanup)

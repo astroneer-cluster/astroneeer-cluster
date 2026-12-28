@@ -154,7 +154,7 @@ run_as() (  # what the steps do
   export HOME=$tmp/user TMPDIR=$tmp/runs
   # shellcheck source=scripts/k3s/ubuntu-setup.sh
   source "$script"
-  for step in preflight collect install_node find_tunnels ask_game check_values install_k3s check_deployed check_placement install_astroctl persist_host stage_site make_pki \
+  for step in preflight collect install_node find_tunnels ask_game check_values install_k3s check_deployed check_placement check_acl_site install_astroctl persist_host stage_site make_pki \
     server_certificates renew_certificates create_secrets restart_services join_node2 deploy restart_checkers login write_agent_files configure_game start_games autostart summary; do eval "$step() { :; }"; done
   id() { echo 1000; }
   stage_site() { echo site > "$RUN/site.yaml"; [ "$(stat -c %a "$RUN")" = 700 ] || fail 'other users can read the working files'; }
@@ -372,6 +372,86 @@ if grep -q playit-agent "$tmp/direct.json"; then fail 'an agent of Playit is lef
   check mixed '[.[] | select(.kind == "NetworkPolicy" and .metadata.name == "relay-from-playit") | .spec.ingress[].ports[].port] == ["factory"]'
   check mixed '[.[] | select(.kind == "NetworkPolicy" and .metadata.name == "playit-egress") | .spec.egress[0].ports[].port] == ["factory"]'
   rejects eval 'NODE2_DISTRO=two; select_connections'
+  STATIC_IP_ACL=yes ACL_ROUTER_DIGEST=sha256:$(printf '%064d' 2) ACL_API_DIGEST=sha256:$(printf '%064d' 3)
+  rejects check_acl_cli
+  (astroctl() { [ "$1" = capabilities ] && echo static-ip-acl/v1; }; check_acl_cli)
+  export SERVER_2_IP_ACL_PATH=managed SERVER_3_IP_ACL_PATH=managed SERVER_3_EDGE_CIDR=198.51.100.0/24
+  rejects eval 'ACL_API_DIGEST=unsafe; acl_plan'
+  rejects eval 'SERVER_1_IP_ACL_PATH=managed; acl_plan'
+  rejects eval 'SERVER_3_EDGE_CIDR=0.0.0.0/0; acl_plan'
+  acl_plan
+  stage_site > "$tmp/acl.log"; cp "$RUN/site.json" "$tmp/acl.json"
+  check acl "[${registry}[].ip_acl_path] == [\"upstream\",\"managed\",\"managed\"]"
+  check acl '[.[] | select(.kind=="Role" and .metadata.name=="astro-router-acl") | .rules[]] == [{apiGroups:[""],resources:["configmaps"],resourceNames:["astro-router-acl-moon","astro-router-acl-mars"],verbs:["get","update"]}]'
+  check acl '[.[] | select(.kind=="Service" and .metadata.name=="astro-router-control") | .spec.ports[].port] == [8443,8445]'
+  check acl '[.[] | select(.kind=="NetworkPolicy" and .metadata.name=="relay-from-game-ingress") | .spec.ingress[]?] == []'
+  check acl '[.[] | select(.kind=="NetworkPolicy" and .metadata.name=="relay-from-outside") | .spec.ingress[] | [.ports[0].port,.from[0].ipBlock.cidr]] == [["moon","0.0.0.0/0"],["mars","198.51.100.0/24"]]'
+  check acl '[.[] | select(.kind=="Deployment") | .spec.template.spec.containers[].env[]? | select(.name=="ROUTER_STATIC_IP_ACL_ENABLED") | .value] == ["true","true"]'
+  check acl '[.[] | select(.kind=="Deployment" and .metadata.name=="astro-router-relay") | .spec.template.spec | .automountServiceAccountToken==false and ([.containers[].env[].name] | contains(["ROUTER_POD_UID","ROUTER_POD_NAME","ROUTER_RELAY_CLIENT_CERT_FILE"]))] == [true]'
+  check acl '[.[] | select(.kind=="ConfigMap" and (.metadata.name|startswith("astro-router-acl-")))] == []'
+  check acl '[.[]|select(.kind=="Deployment" and .metadata.name=="astro-router-relay") | .spec.replicas] == [0]'
+  check acl '[.[]|select(.kind=="NetworkPolicy" and .metadata.name=="control-from-relay")|.spec.ingress[].ports[]] == [{protocol:"TCP",port:8445}]'
+  check acl '[.[]|select(.kind=="Role" and .metadata.name=="astro-router-relay-identity")|.rules[]] == [{apiGroups:[""],resources:["pods"],verbs:["get"]}]'
+  check acl '[.[]|select(.kind=="Deployment")|.spec.template.spec.containers[].image|select(contains("astro-router@"))] | length==2'
+  # Synthetic Kubernetes state is private to this render. Never use the host context here.
+  k() {
+    case $* in
+      *'get networkpolicies'*) jq --arg ns "$2" '{items:[.items[] | select(.kind=="NetworkPolicy" and .metadata.namespace==$ns)]}' "$tmp/live-policies" ;;
+      *'get deployment astro-router-relay'*) echo astro-router-registry-hash ;;
+      *'get configmap astro-router-registry-hash'*) cat "$tmp/live-registry" ;;
+      *'get configmap astroctl-retired-'*) : ;;
+      *'get configmap astro-router-acl-'*) if [ -s "$tmp/$5" ]; then jq -Rs '{metadata:{},data:{"acl.json":.}}' "$tmp/$5"; fi ;;
+      *'create configmap astro-router-acl-'*) [ ! -e "$tmp/$5" ] || fail 'ACL overwrite'; printf '%s' "${6#*=}" | sed 's/^acl.json=//' > "$tmp/$5" ;;
+      *'run acl-check-'*|*'wait --for='*|*'delete --ignore-not-found pod/acl-check-'*) : ;;
+      *'logs acl-check-'*) echo "${capability:-static-ip-acl/v1}" ;;
+      *) fail "unexpected cluster call $*" ;;
+    esac
+  }
+  cp "$tmp/acl.json" "$tmp/live-policies"
+  jq ".items | $registry | {servers:.}" "$tmp/mixed.json" > "$tmp/live-registry"
+  check_acl_image
+  rejects eval 'capability=old; check_acl_image'
+  check_acl_site
+  save_acl
+  # Simulate a crash before the first create and recover the exact previewed binding.
+  first_binding=${ACL_BINDING[moon]}
+  unset SERVER_2_IP_ACL_PATH
+  acl_plan
+  [ "${ACL_BINDING[moon]}" = "$first_binding" ] || fail 'binding changed on initial retry'
+  seed_acl
+  jq -e '.server_id=="mars" and .listener_port==8779 and .mode=="allowlist" and .entries==[] and .desired_revision==1 and .replays==[]' "$tmp/astro-router-acl-mars" >/dev/null
+  [ "$(stat -c %a "$WORK/acl.env")" = 600 ] || fail 'ACL assignments readable'
+  jq ".items | $registry | {servers:.}" "$tmp/acl.json" > "$tmp/live-registry"
+  # An API policy edit must survive reinstall and an interrupted seed response.
+  jq '.desired_revision=7 | .mode="open"' "$tmp/astro-router-acl-moon" > "$tmp/changed"
+  cp "$tmp/changed" "$tmp/astro-router-acl-moon"
+  sed -i 's/^NEW_moon=no/NEW_moon=yes/' "$WORK/acl.env"
+  unset SERVER_2_IP_ACL_PATH SERVER_3_IP_ACL_PATH SERVER_3_EDGE_CIDR
+  acl_plan
+  [ "${ACL_EDGE[mars]}" = 198.51.100.0/24 ] || fail 'edge silently broadened'
+  check_acl_site
+  seed_acl
+  cmp "$tmp/changed" "$tmp/astro-router-acl-moon" || fail 'operator edit replaced'
+  rejects eval 'STATIC_IP_ACL=no; acl_plan'
+  rejects eval 'SERVER_2_IP_ACL_PATH=legacy; acl_plan'
+  rejects eval 'SERVER_3_EDGE_CIDR=198.51.0.0/16; acl_plan'
+  audit_acl_ingress
+  jq '(.items[] | select(.metadata.name=="relay-from-playit").spec.ingress[0].ports) += [{"protocol":"UDP","port":"mars"}]' "$tmp/acl.json" > "$tmp/live-policies"
+  rejects audit_acl_ingress
+  jq '.items+=[{kind:"NetworkPolicy",metadata:{name:"other",namespace:"astro-router"},spec:{ingress:[{}]}}]' "$tmp/acl.json" > "$tmp/live-policies"
+  rejects check_acl_site
+  cp "$tmp/acl.json" "$tmp/live-policies"
+  mv "$tmp/astro-router-acl-mars" "$tmp/mars-missing"
+  rejects check_acl_site
+  cp "$tmp/changed" "$tmp/astro-router-acl-mars"
+  rejects check_acl_site
+  # Fresh certificates and the upgrade path use a CA that cannot authorize an API caller.
+  make_pki "$tmp/acl-pki" astro.example.test >/dev/null
+  (cd "$tmp/acl-pki"; own_certificate router-relay relay-client-ca; ! own_certificate router-relay control-client-ca) || fail 'relay CA not isolated'
+  PKI=$tmp/acl-pki
+  curl() { printf '{"server_id":"moon","binding_id":"%s","listener_port":8778,"status":"applied","desired_revision":7,"applied_revision":%s}' "${ACL_BINDING[moon]}" "${revision:-7}"; }
+  acl_applied moon 8778 "${ACL_BINDING[moon]}"
+  rejects eval 'revision=6; acl_applied moon 8778 "${ACL_BINDING[moon]}"'
 )
 (
   WORK=$tmp/local; mkdir "$WORK"

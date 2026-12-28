@@ -96,6 +96,7 @@ async function withdraw(k: Kube, plan: Plan) {
     routes.servers = routes.servers.filter((r: Resource) => r.server_id !== server)
     registry.data['registry.json'] = JSON.stringify(routes)
     ensure(equal((await k.replace(registry)).data, registry.data))
+    if (plan.acl) await k.remove('configmaps', plan.acl)
     config.servers = config.servers.filter((r: Resource) => r.id !== server)
     ensure(origin && port)
     if (origin.spec.ports.length === 1) await k.remove('services', origin)
@@ -254,6 +255,7 @@ export async function deleteServer(
         ensure((await k.replace(adjusted)).spec.replicas === 0)
       }
       await k.drained(deployments, true)
+      if (plan.acl) await pause(15_000) // Outlive any policy lease issued before draining the singleton.
       await operationsIdle(k, plan)
       await recheck(k, plan)
       await noWriters(k, claim)

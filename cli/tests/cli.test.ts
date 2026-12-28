@@ -11,6 +11,7 @@ it('explains K3s offline from any home and supports structured output', () => {
   expect(doc.namespaces.map((n: any) => n.name)).toContain('astro-servers')
   expect(doc.paths.join(' ')).toContain('8444')
   expect(cli('--version').trim()).toBe(JSON.parse(readFileSync('package.json', 'utf8')).version)
+  expect(cli('capabilities').trim().split('\n')).toContain('static-ip-acl/v1')
 })
 it('initializes a separate installation without modifying a profile', () => {
   const home = mkdtempSync(join(tmpdir(), 'astroctl-'))
