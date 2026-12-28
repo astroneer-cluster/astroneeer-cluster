@@ -96,7 +96,8 @@ Language
 Setting keys
   PLAYIT                yes uses Playit tunnels. no lets players connect to this computer directly.
   SERVER_1_CONNECTION   playit, router or server (no forwarding setup). Repeat for each server.
-  STATIC_IP_ACL         yes with ACL_API_DIGEST and ACL_ROUTER_DIGEST on one node
+  STATIC_IP_ACL         required for a new router server, enabled automatically on one node
+  ACL_API_DIGEST        reviewed API sha256 digest, also set ACL_ROUTER_DIGEST for the router
   SERVER_1_IP_ACL_PATH  managed (verified source), upstream (translated), legacy (open)
   SERVER_1_EDGE_CIDR    optional outer IPv4 network per direct port
   SERVER_1_LAN          reachable address of the relay host in router mode (Windows host on WSL)
@@ -317,7 +318,8 @@ usage_ko() {
 설정 키
   PLAYIT                yes이면 Playit 터널을 씁니다. no이면 플레이어가 이 컴퓨터에 직접 접속합니다.
   SERVER_1_CONNECTION   서버별로 playit, router 또는 server(포트 포워딩 설정 생략)를 선택합니다.
-  STATIC_IP_ACL         단일 노드에서 yes, ACL_API_DIGEST 및 ACL_ROUTER_DIGEST 지정
+  STATIC_IP_ACL         새 공유기 연결 서버에 필수이며 단일 노드에서 자동 활성화
+  ACL_API_DIGEST        검토한 API sha256 다이제스트. 라우터의 ACL_ROUTER_DIGEST도 지정
   SERVER_1_IP_ACL_PATH  managed(원본 주소 확인), upstream(주소 변환), legacy(개방)
   SERVER_1_EDGE_CIDR    직접 연결 포트별 외부 IPv4 네트워크 제한(선택)
   SERVER_1_LAN          공유기에서 연결 가능한 릴레이 호스트 주소(WSL에서는 Windows 호스트)
@@ -538,7 +540,8 @@ usage_ja() {
 設定キー
   PLAYIT                yes なら Playit トンネルを使います。no ならプレイヤーがこのコンピューターに直接接続します。
   SERVER_1_CONNECTION   サーバーごとに playit、router、server（転送設定なし）から選択します。
-  STATIC_IP_ACL         単一ノードで yes、ACL_API_DIGEST と ACL_ROUTER_DIGEST を指定
+  STATIC_IP_ACL         新しいルーター接続に必須。単一ノードで自動的に有効化
+  ACL_API_DIGEST        確認済み API の sha256 ダイジェスト。ルーターの ACL_ROUTER_DIGEST も指定
   SERVER_1_IP_ACL_PATH  managed（送信元を確認済み）、upstream（変換あり）、legacy（開放）
   SERVER_1_EDGE_CIDR    直接接続ポートごとに外側の IPv4 ネットワークを制限（任意）
   SERVER_1_LAN          ルーターから到達できるリレーホストのアドレス（WSL では Windows ホスト）
@@ -1034,7 +1037,9 @@ select_connections() {
       fi
     fi
     printf -v "SERVER_${n}_CONNECTION" %s "$choice"
-    ask_valid "SERVER_${n}_CONNECTION" "$(msg connection "$id")" 3 connection_problem
+    local method=3
+    if [ "$WSL" = no ] && [ "$default" != yes ]; then method=2; fi
+    ask_valid "SERVER_${n}_CONNECTION" "$(msg connection "$id")" "$method" connection_problem
     case $(setting "$n" CONNECTION) in
       1|playit) choice=playit; tunnel=yes ;;
       2|router) choice=router; router=yes ;;
@@ -1324,7 +1329,6 @@ install_node() {
 }
 
 install_astroctl() {
-  if acl_enabled; then check_acl_cli; return; fi
   local have; have=$(astroctl --version 2>/dev/null || true)
   # Keep a newer version that is already installed.
   if [ -n "$have" ] && dpkg --compare-versions "$have" ge "$ASTROCTL_VERSION"; then return; fi
@@ -1512,6 +1516,9 @@ declare -A ACL_PATH=() ACL_BINDING=() ACL_EDGE=() ACL_NEW=() ACL_SOURCES=() ACL_
 acl_saved() { sed -n "s/^$1=//p" "$WORK/acl.env" 2>/dev/null || true; }
 
 acl_sources() {
+  if ! astroctl gateway-sources --help >/dev/null 2>&1; then
+    install_astroctl >&2 || return 1
+  fi
   if ! command -v upnpc >/dev/null; then
     sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends miniupnpc >&2 || return 1
   fi
@@ -1538,6 +1545,15 @@ check_sources() {
 
 acl_plan() {
   local id n choice old edge stored binding
+  if [ -f "$WORK/acl.env" ]; then STATIC_IP_ACL=${STATIC_IP_ACL:-yes}; fi
+  for ((n=1; n<=SERVER_COUNT; n++)); do
+    id=${SERVERS[n-1]}
+    if [ "$(connection "$n")" = router ] && [ -z "$(saved "PORT_$id")" ]; then
+      STATIC_IP_ACL=${STATIC_IP_ACL:-yes}
+      choice=$(setting "$n" IP_ACL_PATH)
+      acl_enabled && [ "${choice:-managed}" = managed ] || die acl_fenced "$id"
+    fi
+  done
   if ! acl_enabled; then
     [ "${STATIC_IP_ACL:-no}" = no ] && [ ! -e "$WORK/acl.env" ] && [ -z "${ACL_ROUTER_DIGEST:-}${ACL_API_DIGEST:-}" ] || die acl_error "STATIC_IP_ACL"
     for ((n=1; n<=SERVER_COUNT; n++)); do
@@ -1546,7 +1562,7 @@ acl_plan() {
     return 0
   fi
   [[ -z ${NODE2_NAME:-} && ${ACL_ROUTER_DIGEST:-} =~ ^sha256:[0-9a-f]{64}$ && ${ACL_API_DIGEST:-} =~ ^sha256:[0-9a-f]{64}$ ]] ||
-    die acl_error "STATIC_IP_ACL"
+    die acl_error "STATIC_IP_ACL / ACL_API_DIGEST / ACL_ROUTER_DIGEST"
   API_DIGEST=$ACL_API_DIGEST ROUTER_DIGEST=$ACL_ROUTER_DIGEST
   for ((n=1; n<=SERVER_COUNT; n++)); do
     id=${SERVERS[n-1]}
@@ -1561,7 +1577,8 @@ acl_plan() {
       choice=${choice:-upstream}
       [ "$choice" = upstream ] && [ -z "$edge$stored" ] || die acl_error "$id"
     elif [ -z "$choice" ] && [ -n "$(saved "PORT_$id")" ]; then choice=legacy
-    elif [ -z "$choice" ] && [ "$(connection "$n")" = router ]; then choice=managed; fi
+    elif [ -z "$choice" ] && [ "$(connection "$n")" = router ]; then choice=managed
+    elif [ -z "$choice" ] && [ "$(connection "$n")" = server ]; then choice=legacy; fi
     [[ $choice =~ ^(managed|upstream|legacy)$ ]] || die acl_error "$id"
     edge=${edge:-$stored}
     if [ -n "$edge" ]; then
@@ -2997,7 +3014,7 @@ main() {
 
   say plan
   acl_plan
-  if acl_enabled; then check_acl_cli; fi
+  if acl_enabled; then install_astroctl; check_acl_cli; fi
   if [ -n "$NODE2_NAME" ]; then note plan_nodes "$NODE1_NAME" "$NODE2_NAME"; else note plan_node "$NODE1_NAME"; fi
   for ((n = 1; n <= SERVER_COUNT; n++)); do
     show "${SERVERS[n - 1]}: $(setting "$n" IP):$(setting "$n" PORT) → $(setting "$n" ORIGIN)"
@@ -3015,7 +3032,7 @@ main() {
   # Persist enrollment before writing any new server IDs so a retry cannot treat them as legacy.
   if acl_enabled; then save_acl; fi
   save_servers
-  install_astroctl
+  if ! acl_enabled; then install_astroctl; fi
   persist_host
   stage_site
   make_pki "$PKI" "$API_HOST"

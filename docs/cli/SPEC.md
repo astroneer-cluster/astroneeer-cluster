@@ -46,7 +46,7 @@ Use a 30-second deadline by default, adjustable with `--timeout SECONDS`. For li
 
 ### Gateway consent
 
-Before enrolling a static site, the Ubuntu installer checks that the local `astroctl capabilities` output includes `static-ip-acl/v1`. This covers the applied-policy check and managed deletion safeguards. Verify the live binding against private `setup/acl.env` and the registered port before retirement. Remove only the named grant and delete the ConfigMap with UID and resource version preconditions after draining the relay and waiting out its lease.
+Before enrolling a static site, the Ubuntu installer checks that the local `astroctl capabilities` output includes `static-ip-acl/v1`. This covers the applied-policy check and managed deletion safeguards. Enable enrollment by default for fresh router assignments. Fail before deployment if the matching CLI or compatible pinned images are missing. Verify the live binding against private `setup/acl.env` and the registered port before retirement. Remove only the named grant and delete the ConfigMap with UID and resource version preconditions after draining the relay and waiting out its lease.
 
 For the [planned connection choices](../SPEC.md#source-and-setup), preview existing assignments and preserve other servers. Only router mode offers a UPnP change. Show the exact external UDP port and verified LAN address and port. Require explicit, default-no consent for creation. Refuse conflicts and never adopt a manual rule. Read back the rule and record the gateway identity, server binding, protocol, endpoints, lease and ownership evidence privately for retry. Check for an existing match before retrying. Report mapping verification separately from public connectivity.
 
