@@ -33,6 +33,9 @@ function gateway() {
     writes: [] as string[],
     badReadback: false,
     gateway: '192.168.0.1',
+    extraRoot: '',
+    footer: '',
+    control: address + '/control',
     target: ip,
     workload: 'base-1',
     managed: false,
@@ -114,13 +117,13 @@ function gateway() {
       expect(args.slice(-3)).toEqual(['-d', '8777', 'UDP'])
       state.entry = ''
     }
-    return ` desc: ${address}/root.xml
-Found valid IGD : ${address}/control
+    return `${state.extraRoot ? ' desc: ' + state.extraRoot + '\n' : ''} desc: ${address}/root.xml
+Found valid IGD : ${state.control}
 Local LAN ip address : ${ip}
 ExternalIPAddress = ${state.wan}
  i protocol exPort->inAddr:inPort description remoteHost leaseTime
  0 UDP  8778->192.168.0.11:8778  'another' '' 0
-${state.entry ? ` 1 UDP  8777->${state.target}:8777  '${state.entry}' '' 0` : ''}
+${state.entry ? ` 1 UDP  8777->${state.target}:8777  '${state.entry}' '' 0\n` : ''}${state.footer}
 `
   })
   const saved = () => connection(home, 'base', wan + ':8777')!
@@ -146,6 +149,47 @@ it('derives the exact physical LAN prefix and checks the WAN at the selected IGD
   const f = nativeRoute()
   expect(f.read()).toEqual('192.168.0.9 198.51.100.7 192.168.0.0/23 enp3s0 192.168.0.1')
   expect(f.state.writes).toEqual([])
+})
+const endOfTable = 'GetGenericPortMappingEntry() returned 713 (SpecifiedArrayIndexInvalid)'
+it('uses the native Ubuntu kernel /22 with a DHCP gateway host route and a second IGD responder', () => {
+  const f = nativeRoute()
+  f.state.extraRoot = 'http://192.168.0.90:46825/rootDesc.xml'
+  f.state.footer = endOfTable
+  f.connected[0].dst = '192.168.0.0/22'
+  f.connected.push({ dst: f.state.gateway, protocol: 'dhcp', scope: 'link', prefsrc: ip })
+  expect(f.read()).toEqual('192.168.0.9 198.51.100.7 192.168.0.0/22 enp3s0 192.168.0.1')
+  f.connected[1].dst = '192.168.0.2'
+  expect(f.read).toThrow()
+  expect(f.state.writes).toEqual([])
+})
+it('targets only the gateway root and verifies existing mappings before the 713 terminator', async () => {
+  const { state, offer, cleanup } = gateway()
+  state.extraRoot = 'http://192.168.0.90:46825/rootDesc.xml'
+  state.footer = endOfTable
+  state.entry = 'existing mapping'
+  expect((await offer()).status).toBe('manual')
+  expect(state.writes).toEqual([])
+  state.entry = ''
+  expect((await offer()).status).toBe('verified')
+  retire()
+  expect((await cleanup()).status).toBe('removed')
+  expect(state.writes).toEqual(['add', 'delete'])
+})
+it('refuses ambiguous roots, unrelated control URLs and incomplete mapping tables before consent', async () => {
+  for (const change of [
+    { extraRoot: address + '/other.xml' },
+    { control: 'http://192.168.0.90/control', extraRoot: 'http://192.168.0.90/root.xml' },
+    { footer: endOfTable.replace('713', '714') },
+    { footer: endOfTable + '\n 1 UDP 8777->192.168.0.11:8777  \'another\' \'\' 0' },
+    { footer: 'invalid row\n' + endOfTable },
+  ]) {
+    const { state, run } = gateway()
+    Object.assign(state, change)
+    const confirm = vi.fn(async () => true)
+    expect((await offerMapping(home, 'base', { run, confirm }, 'astroneer')).status).toBe('manual')
+    expect(confirm).not.toHaveBeenCalled()
+    expect(state.writes).toEqual([])
+  }
 })
 it('rejects ambiguous, virtual and disconnected routes, stale LAN and WAN, and overbroad prefixes', () => {
   for (const change of [
