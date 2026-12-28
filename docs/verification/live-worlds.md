@@ -50,6 +50,7 @@ Record the following independently for each world. The verifier removes terminal
 | Progress and isolation | Confirm both constructions and access settings after A starts and again after the separate Pod replacement. Record which player saw which world and when, using anonymous test labels. |
 | Launcher and relay | Match the current startup and Service EndpointSlice to a timestamped external UDP round trip through the assigned relay before ready. Confirm no direct bypass. Retain the external and local results separately if only one check succeeds. |
 | PlayFab and Steam | Verify both registrations remain active at their assigned endpoints. Record overlapping join and departure intervals from two independent Steam clients and confirm the intended worlds. |
-| Stopped and unregistered attempts | For each state, record the observation window, client attempt, first packet at ingress, retries and eventual result. Distinguish no traffic observed from missing capture. Record authenticated start and retry timing for [router #10](https://github.com/astroneer-cluster/astro-router/issues/10). |
+
+When diagnosing a failed join, record the server state, PlayFab registration, capture window, packets at ingress and retries. Distinguish no traffic observed from missing capture. See the [previous stopped-server observation](../design/server-addresses.md#verification-results-and-remaining-tests).
 
 Share only sanitized summaries with the issue. Keep raw logs, credentials, player identities, saves and private deployment details outside the repository.
