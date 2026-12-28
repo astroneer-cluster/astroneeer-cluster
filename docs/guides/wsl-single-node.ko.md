@@ -23,7 +23,7 @@ Steam 클라이언트
 | Node.js, astroctl | 24.24.0, 0.2.0 |
 | 서비스 이미지 | astro-api, astro-router, astro-checker v0.1.0 |
 
-표는 2026-12-24에 검증한 버전입니다. 아래 명령은 설치 스크립트와 같은 astroctl 0.13.0, astro-router v0.2.2, astro-api와 astro-checker v0.2.0을 설치합니다. 이 조합으로 문서 전체를 다시 따라 해 보지는 않았습니다.
+표는 2026-12-24에 검증한 버전입니다. 아래 명령은 설치 스크립트와 같은 astroctl 0.14.0, astro-router v0.3.0, astro-api v0.3.0와 astro-checker v0.2.0을 설치합니다. 이 조합으로 문서 전체를 다시 따라 해 보지는 않았습니다.
 
 | 확인 항목 | 상태 |
 | --- | --- |
@@ -117,7 +117,7 @@ f=$(awk '/linux-x64\.tar\.xz$/{print $2}' SHASUMS256.txt)
 curl -fsS "$base/$f" -o "$f"
 grep " $f\$" SHASUMS256.txt | sha256sum -c -
 sudo tar -xJf "$f" -C /usr/local --strip-components=1 --no-same-owner
-sudo npm install -g @mirolab/astroctl@0.13.0
+sudo npm install -g @mirolab/astroctl@0.14.0
 echo "export ASTROCTL_LANG=ko" >> ~/.bashrc   # 한국어로 표시
 export ASTROCTL_LANG=ko
 astroctl --version
@@ -169,10 +169,10 @@ cat >> "$site/kustomization.yaml" <<'YAML'
 images:
   - name: astro-api
     newName: ghcr.io/astroneer-cluster/astro-api
-    digest: sha256:37fc9b74214e5fd4772286fabf45c6b848e441dca3e0d8757555b0cfb3e0cf29
+    digest: sha256:1ae957a51c54f62657fe7e057d24f1b042685aa0ab829851c76483d980f3559d
   - name: astro-router
     newName: ghcr.io/astroneer-cluster/astro-router
-    digest: sha256:583db6da7a4d1dd492e604b219c8973891774e73fbd643d6c1241e638e6e6041
+    digest: sha256:2515ae0a79ca7d1a8a9c83f1ec261f9a469321cd04530506cfc2fd3bc433b56a
   - name: astro-checker
     newName: ghcr.io/astroneer-cluster/astro-checker
     digest: sha256:7cc15aaa3ac55abbb5d7c5e28b334373b739736a95ce8e1dac33da9c0bf7febc
