@@ -9,10 +9,12 @@ Provide one management API to provision, monitor, start, and stop multiple Astro
 - **Operators** authenticate to the HTTPS management API, list their server grants, check readiness, start or stop a selected server, and request game actions. Creating servers also requires a cluster-level grant and an enabled provisioning deployment.
 - **Cluster administrators** select a K3s context to inspect namespaces, network exposure, workloads and storage. They manage installation separately from game access.
 - **Read-only users** can view status, connected players, and saved games for servers they are authorized to access.
-- **Players** connect to the game UDP address assigned to their server. A stopped server does not start on connection, because the tested Steam client sends no packets while the server is offline.
+- **Players** connect to the game UDP address assigned to their server. Joining does not start a stopped server. A running server stays up when the last player leaves.
 - **Coding assistants** (Claude Code, Codex, Antigravity) install, manage and remove servers for their owner with the manual and the files that `astroctl init` prepares. They ask before they stop a server or change a world.
 
 ## Scope and Acceptance Criteria
+
+Connection-triggered startup and idle shutdown are out of scope. Operators control the server through authenticated requests or the always-on policy.
 
 | ID | Requirement | Acceptance criteria |
 | --- | --- | --- |
@@ -39,5 +41,3 @@ Provide one management API to provision, monitor, start, and stop multiple Astro
 - P-5 is open in [#42](https://github.com/astroneer-cluster/astroneeer-cluster/issues/42).
 - P-6 works on isolated single-node clusters and stays disabled in production ([#8](https://github.com/astroneer-cluster/astroneeer-cluster/issues/8)).
 - P-7 to P-15 are released in astroctl. P-15 and the part of P-14 about installing and removing need version 0.11.0 or later. The installation page lists [what is not tested yet](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md#supported-environments).
-
-Servers start through authenticated requests or the always-on policy.

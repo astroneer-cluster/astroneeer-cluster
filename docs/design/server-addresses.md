@@ -1,4 +1,4 @@
-# Server addresses and connection-triggered startup
+# Server addresses and game traffic
 
 This page explains why each server needs its own public address or port, and why a connection does not start a stopped server. The [router SPEC](https://github.com/astroneer-cluster/astro-router/blob/main/docs/SPEC.md) describes how servers start, stop and recover.
 
@@ -41,13 +41,11 @@ Both game Pods keep `8777` in `Engine.ini`, and both game Services use `8777`. T
 
 In a simulated loopback test, the same UDP port on distinct IPs forwarded traffic through different router listener ports to two separate backends. Each client received the correct backend's response from the same IP and port it had contacted.
 
-## Startup on connection and idle shutdown
+## Server lifecycle
 
-- **A connection does not start a server.** In the live test, Steam showed the stopped server as offline with **Join** disabled, and the client sent no packet. A UDP listener therefore has nothing to react to. Start servers with an authenticated request or the always-on policy. The launcher registers a new PlayFab lobby only after the game process has started. [Launcher registration](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/dedicatedserver.py#L767-L846)
+Start servers with an authenticated request or the always-on policy. A connection attempt cannot start a stopped server, even if a datagram reaches the relay. A running server stays up when no players are connected. See the [lifecycle contract](../SPEC.md#single-controller-lifecycle).
 
-- **If a later client sends packets to a stopped server,** the router could keep the public `IP:port` and accept them as start requests. That needs one start for all requests to the same server, rate limits by source and server, and a test that client retries succeed once the game is ready. The waiting message of `mc-router` uses the Minecraft Java protocol and has no counterpart here. [mc-router behavior during startup](https://github.com/itzg/mc-router/blob/6db9de729ce9db0da2cfb5676f6bfedaf938964c/README.md#docker-auto-scale-updown) · [Open question](https://github.com/astroneer-cluster/astro-router/issues/10)
-
-- **Idle shutdown.** Disable this by default. On servers where it is enabled, count idle time only while successive fresh checker `GET /players` responses return an empty array. Reset the timer when a query fails or a new start request arrives. Recheck players and in-flight management commands immediately before stopping. The router must be able to pause new incoming connections to handle players joining between the final check and shutdown. Before production use, verify that a graceful Compose stop updates the save files and that a restart restores the world. A successful RCON `shutdown_server` operation means the RCON connection closed. Compose manages intentional container stops. [RCON reference](https://github.com/astroneer-cluster/astro-checker/blob/main/docs/rcon-reference.md)
+In the live test, Steam showed the stopped server as offline with **Join** disabled, and the client sent no packet. The launcher registers a new PlayFab lobby only after the game process has started. [Launcher registration](https://github.com/birdhimself/AstroTuxLauncher/blob/b9529fd8b9178991dc6e48a7f66238d15ab71d48/astro/dedicatedserver.py#L767-L846)
 
 ## Verification results and remaining tests
 

@@ -52,14 +52,13 @@ kubectl --context "$TEST_CONTEXT" -n astro-router exec -i udp-test -- \
 
 Stop only the simulated `factory` backend and repeat with `astroctl lab verify-relay --factory-down` to check that its datagrams receive no replies while the `second` route works. Restore the first backend and repeat the normal check. Record startup packet loss during Pod and endpoint replacement. Repeat as soon as the game Service endpoint is available and confirm the checker can still report `starting` while UDP flows. To exercise one shared IP, add a test ClusterIP Service selecting the same relay with UDP 8777 targeting `factory` and UDP 8778 targeting `second`. Run with `astroctl lab verify-relay --shared <test-service-name>`.
 
-Before a public rollout, verify the launcher's network probe while the game loads, fresh checker readiness, simultaneous PlayFab registrations, and two Steam clients entering the correct worlds. Record when a stopped server first receives a datagram and whether the client retries. Use authenticated or always-on startup. The tested Steam client sends no traffic to a stopped server. [Results](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/design/server-addresses.md#verification-results-and-remaining-tests)
+Before a public rollout, verify the launcher's network probe while the game loads, fresh checker readiness, simultaneous PlayFab registrations, and two Steam clients entering the correct worlds. Use authenticated or always-on startup. Game traffic cannot start a stopped server, and a quiet relay does not stop a running game. [Results](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/design/server-addresses.md#verification-results-and-remaining-tests)
 
 For each public test, record the game, launcher and Steam builds, both approved IPv4 addresses and the intended world for each address. Record the following events with a common time reference.
 
 | Observation | Evidence |
 | --- | --- |
 | Known running world | An external Steam connection reaches the expected world. The received UDP source is the assigned `IP:8777`. This establishes that the test capture sees client traffic. |
-| Stopped or unregistered world | Confirm the server's state and current PlayFab registration status. Begin observation before requesting a join. Record the first datagram and subsequent attempts or the observation window with no datagram. Run separately with a retained listing if the client can still select one. |
 | Manual start and join | Record the authenticated start, backend endpoint, first successful launcher probe, current checker readiness, PlayFab registration and external Steam retry. Record whether the retry was automatic or operator-initiated and whether it reached the intended world. Check that the other registration and world stay available. |
 
-Record observation timestamps and outcomes in [cluster #5](https://github.com/astroneer-cluster/astroneeer-cluster/issues/5) and link the stopped or unregistered test in [router #10](https://github.com/astroneer-cluster/astro-router/issues/10). Keep client captures and test credentials outside Git.
+Record observation timestamps and outcomes in [cluster #5](https://github.com/astroneer-cluster/astroneeer-cluster/issues/5). Keep client captures and test credentials outside Git.
