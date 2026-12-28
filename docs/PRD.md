@@ -33,6 +33,8 @@ Connection-triggered startup and idle shutdown are out of scope. Operators contr
 | P-13 | [Lag diagnosis](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/operate.md#find-the-cause-of-lag) | One read-only command reports server ticks, the internal path, the external latency and the host temperature, and says which values it could not measure. |
 | P-14 | [Instructions for coding assistants](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/assistant.md) | A coding assistant can install, manage and remove everything with the manual. It asks for all missing information first, and keys and passwords go only into a private file. `astroctl init` installs rules and skills. An update refreshes them and keeps files that the user changed. |
 | P-15 | [Nodes and storage](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/cluster.md) | The user can add and remove Ubuntu nodes, create new worlds on `local-path`, Longhorn or OpenEBS, and move a world with its settings between them. |
+| P-16 | [Direct game access](SPEC.md#static-game-access) | An operator can change the sources admitted to one static UDP listener over HTTPS or astroctl, even with the game stopped. Active flows lose access upon revocation or expiry. Verify two independent worlds, authenticated recovery, setup choices and separate consent for gateway changes. |
+| P-17 | [Restricted game traffic](SPEC.md#restricted-game-egress) | A prepared world starts, accepts a Steam player, saves and reconnects while prohibited outbound connections from the game Pod fail. Verify rollback and the retained world on disposable infrastructure. |
 
 ## Status
 
@@ -41,3 +43,4 @@ Connection-triggered startup and idle shutdown are out of scope. Operators contr
 - P-5 is open in [#42](https://github.com/astroneer-cluster/astroneeer-cluster/issues/42).
 - P-6 works on isolated single-node clusters and stays disabled in production ([#8](https://github.com/astroneer-cluster/astroneeer-cluster/issues/8)).
 - P-7 to P-15 are released in astroctl. P-15 and the part of P-14 about installing and removing need version 0.11.0 or later. The installation page lists [what is not tested yet](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md#supported-environments).
+- P-16 and P-17 are design targets in [orchestrator #38](https://github.com/astroneer-cluster/orchestrator/issues/38). They have separate rollout and acceptance gates.
