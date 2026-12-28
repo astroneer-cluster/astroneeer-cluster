@@ -93,7 +93,7 @@ The installer looks up the public addresses and ports with the key. A server kee
 
 ### Connect without Playit
 
-From version 0.13.0 you can answer `no` to the question about Playit. Players then connect to a UDP port of this computer. Joining from Steam in this way is not tested yet.
+From version 0.13.0 you can answer `no` to the question about Playit. In router mode, a new setup checks the gateway WAN address and connected LAN prefix, then asks before applying them as the initial allowlist. The installer verifies the applied policy before starting the world and asks separately before UPnP mapping. A same-LAN Steam join through the public address was tested. Off-LAN access remains unverified.
 
 - The first server gets UDP port 8777, the next one 8778 and so on. The installer skips ports that another program uses. A server keeps its port when you run the installer again.
 - Behind a router, forward each UDP port to the same port of this computer. At the end, the installer shows the ports and the address of this computer in your network. Give the computer a fixed address in the router.
@@ -103,6 +103,12 @@ From version 0.13.0 you can answer `no` to the question about Playit. Players th
 - Everybody on the internet can reach the open ports, so set a password to join. Playit has a firewall for this, a port of your computer does not.
 - In WSL, other computers cannot reach the ports without your own changes to the network of Windows. This is not tested. Use Playit there.
 - Two nodes set up by the installer need Playit.
+
+### Restrict a new router connection
+
+On a single Ubuntu host with a physical LAN interface, choose router forwarding to start with two sources. Check the gateway WAN address (/32) and the LAN prefix calculated from the local route. Confirm only if you have verified that the relay sees the original sources and replies return through the same UDP port. Everyone sharing an address is included. A gateway that rewrites sources requires filtering before translation. WSL and unattended setup cannot confirm this policy.
+
+The installer checks that the allowlist is applied before starting the game and asks separately before adding a UPnP mapping. Check the policy with `astroctl acl list factory`. To allow a friend, use their public IPv4 address with `astroctl acl add factory 203.0.113.7 --apply`. The installer preserves your edits on a rerun. Test access from outside your LAN separately.
 
 ## 3. Install
 
@@ -204,7 +210,7 @@ The games start one after the other, so many servers take a long time. A setup w
 | 1 | Check the computer, install the needed Ubuntu packages and Node.js 24 | |
 | 2 | Look up the Playit tunnels or choose the UDP ports, show a summary and ask for confirmation | |
 | 3 | Install K3s v1.35.5 | `~/.kube/config`, `~/.astroneer/storage` |
-| 4 | Install astroctl 0.13.0 | `/usr/local/bin/astroctl`, the host name of the management API in `/etc/hosts`. In WSL also `generateHosts=false` in `/etc/wsl.conf` |
+| 4 | Install astroctl 0.14.0 | `/usr/local/bin/astroctl`, the host name of the management API in `/etc/hosts`. In WSL also `generateHosts=false` in `/etc/wsl.conf` |
 | 5 | Create deployment files, certificates and tokens | `~/.astroneer/site`, `~/.astroneer/pki` |
 | 6 | Connect node 2 if you use two nodes | Bridge `astro-br0`, namespace `astro-node2` |
 | 7 | Deploy the services and, if you use it, the Playit agent, sign in to the management API, prepare the files for coding assistants | Namespaces `astro-router` and `astro-servers` |
@@ -224,7 +230,7 @@ All files for installation and operation are in `~/.astroneer`.
 | `backup` | Backups of the worlds |
 | `pki` | Certificates and management tokens. Back them up separately and do not share them. |
 | `site` | Deployment files of the installer |
-| `setup` | `servers.env` with the IDs and ports of your servers, which the next run needs, and `apply.log` of the last deployment. Versions up to 0.10.0 also leave working files such as `site.json` and downloads here. Version 0.11.0 and later keep only the working files of a failed run, in `failed-run`, until the installer runs again. From version 0.13.0 `network.env` keeps your choice about Playit. You can delete everything except `servers.env` and `network.env`. |
+| `setup` | `servers.env` with the IDs and ports of your servers, which the next run needs, and `apply.log` of the last deployment. Versions up to 0.10.0 also leave working files such as `site.json` and downloads here. Version 0.11.0 and later keep only the working files of a failed run, in `failed-run`, until the installer runs again. From version 0.13.0 `network.env` keeps your choice about Playit. You can delete everything except `servers.env`, `network.env` and `acl.env`. Managed router ACL bindings and source facts are kept in the private `acl.env`. Keep this file alongside `servers.env` and `network.env`. |
 | `.agents`, `.claude` | Optional files for [coding assistants](operate.md#manage-servers-with-a-coding-assistant), written by `astroctl init`. Keep `.agents/astroctl.sha256`. It shows which of these files you changed. |
 
 Do not move or change files in `storage` while a server runs. Worlds from installers up to 0.6.0 can be in `/var/lib/rancher/k3s/storage`.
@@ -255,7 +261,7 @@ A running server keeps its current settings. The installer does not change the g
 
 Earlier installers created `~/astro-setup`, `~/astro-pki`, `~/astro-site` and `~/astro-backup`. Another run moves them to `~/.astroneer`, so do not move or delete them yourself. Do not use an older copy of the script after that.
 
-To use a specific version, replace `latest/download` in the address with, for example, `download/astroctl-v0.13.0`.
+To use a specific version, replace `latest/download` in the address with, for example, `download/astroctl-v0.14.0`.
 
 ## 4. Join the game
 
