@@ -107,6 +107,8 @@ export function transport(config: Profile) {
 }
 
 type RequestOptions = {
+  method?: 'POST' | 'DELETE' | 'PUT'
+  ifMatch?: string
   key?: string
   body?: unknown
   timeout?: number
@@ -119,18 +121,19 @@ export function exchange(config: Profile) {
   const ca = config.ca ? readFileSync(config.ca) : undefined
   return async function send(
     path: string,
-    { key, body, timeout = 10000 }: RequestOptions = {},
+    { method, ifMatch, key, body, timeout = 10000 }: RequestOptions = {},
   ): Promise<{ status: number; data: unknown }> {
     const payload = body === undefined ? undefined : JSON.stringify(body)
     const headers: Record<string, string> = { Authorization: 'Bearer ' + token, Accept: 'application/json' }
     if (key) headers['Idempotency-Key'] = key
+    if (ifMatch) headers['If-Match'] = ifMatch
     if (payload !== undefined) headers['Content-Type'] = 'application/json'
     const limit = /\/(players|saves)$/.test(path) ? 524288 : 65536
     return new Promise((resolve, reject) => {
       const req = request(
         config.url + path,
         {
-          method: key ? 'POST' : 'GET',
+          method: method ?? (key ? 'POST' : 'GET'),
           headers,
           ca,
           rejectUnauthorized: true,
@@ -154,7 +157,9 @@ export function exchange(config: Profile) {
             }
             parts.push(part)
           })
-          res.on('error', () => reject(Error(messages.profile.interrupted)))
+          res.on('error', () =>
+            reject(Object.assign(Error(messages.profile.interrupted), { transient: true })),
+          )
           res.on('end', () => {
             try {
               const data = JSON.parse(Buffer.concat(parts).toString('utf8'))
@@ -166,7 +171,7 @@ export function exchange(config: Profile) {
           })
         },
       )
-      req.on('error', () => reject(Error(messages.profile.connection)))
+      req.on('error', () => reject(Object.assign(Error(messages.profile.connection), { transient: true })))
       req.end(payload)
     })
   }

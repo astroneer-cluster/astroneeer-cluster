@@ -6,6 +6,8 @@ import { join, resolve } from 'node:path'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { connect, login, logout, type Options } from './api.js'
 import { failed } from './contract.js'
+import { acl, describe } from './acl.js'
+import type { Intent } from './acl-policy.js'
 import { setAdmin } from './admin.js'
 import { deleteServer } from './delete.js'
 import { consent, offerMapping, retryCleanup } from './gateway.js'
@@ -164,6 +166,31 @@ write(cli.command('whitelist <server> <setting>'))
     if (!['on', 'off'].includes(v)) throw Error(messages.cli.onOff)
     return game(s, o, { type: 'set_whitelist', enabled: v === 'on' })
   })
+const rules = cli.command('acl').description(messages.acl.title)
+const deadline = (cmd: Command) => cmd.option('--timeout <seconds>', text.timeout, seconds, 30)
+const change = (cmd: Command) => deadline(cmd).option('--apply', text.apply)
+async function policy(server: string, opts: { timeout: number; apply?: boolean }, intent?: Intent) {
+  const r = await acl(home(), server, intent, opts, (plan) => {
+    if (cli.opts().json) progress(JSON.stringify({ plan: describe(plan, false, true) }))
+    else console.log(describe(plan, false))
+  })
+  if (r.status !== 'applied') process.exitCode = 1
+  print(r, describe(r) + (r.preview ? '\n' + messages.acl.preview : ''))
+}
+deadline(rules.command('list <server>'))
+  .description(messages.acl.list)
+  .action((server, opts) => policy(server, opts))
+change(rules.command('add <server> <ipv4-or-cidr>'))
+  .description(messages.acl.add)
+  .option('--expires-at <utc>', messages.acl.expiry)
+  .action((server, value, opts) => policy(server, opts, { action: 'add', value, expiresAt: opts.expiresAt }))
+change(rules.command('remove <server> <entry-id>'))
+  .description(messages.acl.remove)
+  .action((server, value, opts) => policy(server, opts, { action: 'remove', value }))
+change(rules.command('mode <server> <mode>'))
+  .description(messages.acl.mode)
+  .action((server, value, opts) => policy(server, opts, { action: 'mode', value }))
+
 const world = cli.command('world').description(text.world)
 write(world.command('create <server> <name>'))
   .addOption(
