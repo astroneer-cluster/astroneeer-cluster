@@ -25,7 +25,7 @@ export ASTROCTL_LANG
 export LC_ALL=C.UTF-8
 
 K3S_VERSION='v1.35.5+k3s1'
-ASTROCTL_VERSION='0.14.0'
+ASTROCTL_VERSION='0.14.1'
 if grep -qi microsoft /proc/sys/kernel/osrelease; then WSL=yes CTX=astro-wsl; else WSL=no CTX=astroneer; fi
 # The home folder of astroctl also holds the files of this installer.
 # WORK keeps the answers for the next run and the log of the last deployment. RUN holds the working files of this run.
@@ -1516,9 +1516,8 @@ declare -A ACL_PATH=() ACL_BINDING=() ACL_EDGE=() ACL_NEW=() ACL_SOURCES=() ACL_
 acl_saved() { sed -n "s/^$1=//p" "$WORK/acl.env" 2>/dev/null || true; }
 
 acl_sources() {
-  if ! astroctl gateway-sources --help >/dev/null 2>&1; then
-    install_astroctl >&2 || return 1
-  fi
+  # Older versions recognize the command but cannot parse all supported gateways.
+  install_astroctl >&2 || return 1
   if ! command -v upnpc >/dev/null; then
     sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends miniupnpc >&2 || return 1
   fi

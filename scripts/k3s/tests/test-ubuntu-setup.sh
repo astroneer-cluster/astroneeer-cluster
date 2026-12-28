@@ -18,6 +18,21 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 for tool in node jq kubectl openssl; do command -v $tool >/dev/null || fail "$tool is required"; done
 rejects() { if ("$@") >/dev/null 2>&1; then fail "accepted: $*"; fi; }
 
+# An older CLI already understands the hidden command but cannot parse this gateway.
+(
+  version=0.14.0
+  SERVER_1_LAN=192.168.0.9 SERVER_1_IP=198.51.100.7 SERVER_1_PORT=8777
+  upnpc() { fail 'the mock CLI should handle discovery'; }
+  astroctl() {
+    case $1 in
+      --version) echo "$version" ;;
+      gateway-sources) [[ $2 = --help || $version = "$ASTROCTL_VERSION" ]] || fail 'discovery used the old CLI' ;;
+    esac
+  }
+  sudo() { version=$ASTROCTL_VERSION; }
+  acl_sources 1
+)
+
 # Only a fresh native router assignment may be initialized from confirmed network facts.
 (
   WORK=$tmp/first; mkdir "$WORK"

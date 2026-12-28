@@ -173,14 +173,14 @@ function inspect(t: Target, run: Run) {
   const via = one(route, /\bvia ([0-9.]+)\b/g)
   if (!isIPv4(via) || one(route, /\bsrc ([0-9.]+)\b/g) !== t.lan) throw Error(text.invalid)
   const result = run('upnpc', ['-m', t.lan, '-l'])
-  const roots = new Set([...result.matchAll(/^\s*desc: (\S+)$/gm)].map((match) => match[1]))
+  const onGateway = (url: string) =>
+    /^http:\/\/[0-9.]+(:\d+)?\/[A-Za-z0-9._/-]+$/.test(url) && new URL(url).hostname === via
+  const roots = new Set([...result.matchAll(/^\s*desc: (\S+)$/gm)].map((match) => match[1]).filter(onGateway))
   const root = [...roots][0]
   const control = one(result, /^Found valid IGD : (\S+)$/gm)
   if (
     roots.size !== 1 ||
-    ![root, control].every(
-      (url) => /^http:\/\/[0-9.]+(:\d+)?\/[A-Za-z0-9._/-]+$/.test(url) && new URL(url).hostname === via,
-    ) ||
+    !onGateway(control) ||
     one(result, /^Local LAN ip address : (\S+)$/gm) !== t.lan ||
     one(result, /^ExternalIPAddress\s*=\s*(\S+)$/gm) !== t.wan
   )
@@ -188,7 +188,9 @@ function inspect(t: Target, run: Run) {
   const table = result.split(/^ +i protocol exPort->inAddr:inPort description remoteHost leaseTime\s*$/m)
   if (table.length !== 2) throw Error(text.invalid)
   let mapping: { lan: string; port: number; marker: string; lease: number } | undefined
-  for (const [index, line] of table[1].trim().split('\n').filter(Boolean).entries()) {
+  const rows = table[1].trim().split('\n').filter(Boolean)
+  if (rows.at(-1) === 'GetGenericPortMappingEntry() returned 713 (SpecifiedArrayIndexInvalid)') rows.pop()
+  for (const [index, line] of rows.entries()) {
     const row = /^\s*(\d+)\s+(TCP|UDP)\s+(\d+)->([\d.]+):(\d+)\s+'([^']*)' '([^']*)' (\d+)$/.exec(line)
     if (!row || Number(row[1]) !== index) throw Error(text.invalid)
     if (row[2] !== 'UDP' || Number(row[3]) !== t.port) continue
@@ -238,6 +240,8 @@ function sourceFacts({ lan, wan }: Target, run: Run, { dev, via }: ReturnType<ty
     )
     .parse(routes('dev', dev, 'scope', 'link'))
     .filter((r) => r.prefsrc === lan)
+    // Ubuntu can add a link-scoped DHCP host route for the gateway itself.
+    .filter((r) => !(r.protocol === 'dhcp' && r.dst === via && !r.gateway && !r.flags?.includes('linkdown')))
   if (connected.length !== 1) throw Error(text.invalid)
   const r = connected[0]
   const bits = Number(r.dst.split('/')[1])
