@@ -45,6 +45,7 @@ Verify two projects can share one build with separate world data, sockets, opera
 | `POST /api/servers` | Submit a new server provisioning operation to `astro-api` |
 | `GET /api/{server}/status` · `/players` · `/saves` | Read API on the selected checker |
 | `POST /api/{server}/start` · `/stop` | Start or stop the server through the router control API |
+| [Planned `/api/{server}/ip-acl` routes](#ip-acl-management) | Read and change one static listener's policy through router control |
 | `POST /api/{server}/actions` | Submit a supported RCON action to the selected checker |
 | `GET /api/{server}/operations/{id}` | Retrieve the result from the service that owns the operation |
 
@@ -151,6 +152,115 @@ The Ubuntu installer decides how traffic reaches the services from outside the c
 - Router control, checker, RCON and the plain HTTP port of `astro-api` stay inside the cluster.
 
 Acceptance criteria: a client outside the cluster gets every UDP reply from the right server and the relay sees its address. `GET /api/me` at the address of the computer verifies against `ingress-ca.crt` and returns 401 without a token. Ports 8080, 8443, 8444, 8445 and 1234 of the computer are closed. The first criteria passed on K3s v1.35.5 with echo programs in place of the games. Joining from Steam at a direct public address is open in [#5](https://github.com/astroneer-cluster/astroneeer-cluster/issues/5).
+
+## Static game access
+
+This is the target contract for [#152](https://github.com/astroneer-cluster/astroneeer-cluster/issues/152). The [current installer](#access-from-outside-k3s-to-installed-servers) remains compatible. Keep dynamic provisioning disabled. An IP access control list (ACL) applies only to game UDP. Player-name whitelists, HTTPS management, private checker probes and loopback RCON keep their own authorization. Operators must be able to recover a locked listener through HTTPS while the world is stopped.
+
+### Source and setup
+
+For [#157](https://github.com/astroneer-cluster/astroneeer-cluster/issues/157), select a connection method for each new server ID before network changes. Keep private per-server endpoint and ownership records separate from strict `servers.env`. Preserve the installation-wide `PLAYIT=yes` or `no` settings of old servers as Playit or direct with unknown mapping ownership. Never repeat external changes on restart or silently switch other worlds. Render mixed installations by port. Only direct listeners have a host port, and only tunnel ports admit the agent. If a combination cannot preserve isolation, stop before changes and explain the conflict.
+
+1. **Playit** selects a validated existing UDP tunnel and matching local target. Keep keys private. Show the selected address, port and status. Leave tunnel creation, removal and upstream filtering to its owner.
+2. **Router port forwarding** preserves an available assigned UDP port end to end. Show the proposed WAN address and the reachable LAN address of the relay host on node 1. Check the route to that host, including the Windows boundary on WSL and the relay placement on multi-node sites. Allow correction or reselection when discovery is unreliable, including double NAT and CGNAT. Never map a WSL guest or remote game node by assumption. Require a separate off-LAN test for reachability.
+3. **Server only** uses a local or explicit address and assigned game port. Skip tunnel, public address and gateway discovery, router changes and forwarding guidance. Report only server details and status. Existing exposure can persist.
+
+Only router mode may offer UPnP IGD. Never enable it. Follow the [operator consent and deletion rules](cli/SPEC.md#gateway-consent). For a managed listener, verify application of the initial policy before creating a mapping. Never forward management, checker, RCON or Kubernetes ports.
+
+The relay can enforce per-source rules only where it observes the original address. Verify this with two distinguishable external clients and replies from the correct port through direct DNAT or a source-preserving VPS with a working return route. Test LAN hairpin separately. A shared NAT address represents all users behind it. Require filtering before translation on SNAT, rewritten hairpin or Playit paths. Report these paths as unsupported for per-player IP control. Never enroll a proxy as a substitute. Audit additive NetworkPolicies and every alternate path to the game. Scope edge rules to the correct ports and peers. Remove overlapping broad grants when using edge restrictions. A stricter edge filter can still block admitted packets. Report such limits separately and never infer external reachability from an ACL acknowledgement.
+
+### IP ACL management
+
+The [API](https://github.com/astroneer-cluster/astro-api/blob/main/docs/SPEC.md) authenticates exactly one bearer credential, resolves a static registration and requires `operate` even for reads. It maps `/api/{server}/ip-acl` to `/servers/{id}/ip-acl` on the [router control](https://github.com/astroneer-cluster/astro-router/blob/main/docs/SPEC.md) mTLS connection on 8443. Keep the same method and suffix. Supply only trusted [delegation headers](#management-transport), typed arguments and mutation preconditions. Reject caller overrides. Never forward a bearer token, query Kubernetes from this API handler, consult the checker or change game state. Set `Cache-Control: no-store` on all responses. Keep source addresses, bodies, keys and credentials out of ordinary logs and metrics.
+
+| Method and suffix relative to either base | Request |
+| --- | --- |
+| `GET` | No body. Also used for polling. |
+| `POST /entries` | `{"cidr":"203.0.113.7","expires_at":"2030-01-02T00:00:00Z"}` |
+| `DELETE /entries/{entry_id}` | No body. Remove only this entry. |
+| `PUT /mode` | `{"mode":"allowlist"}` or `{"mode":"open"}`. Preserve entries. |
+
+Reject query strings. Require `application/json` with optional UTF-8 charset and strict JSON objects without extra or duplicate fields for POST and PUT. Limit requests to 4096 bytes and responses to 64 KiB. Use canonical lowercase hyphenated UUIDs for the binding and stable entry IDs. Parse dotted-decimal IPv4 with an optional decimal prefix 1–32, without leading zeroes or whitespace. Treat a bare address as /32, mask host bits and return network CIDR. Reject IPv6 and /0. Allow overlap between distinct networks. Accept at most 256 unique normalized networks. Omitted or null expiry means permanent. Otherwise require a future UTC timestamp in `YYYY-MM-DDTHH:MM:SSZ` on new additions. Router control checks expiry. An entry stops granting access at that instant, without changing revision. Keep expired rows visible and counted until removed.
+
+For every mutation require one [lifecycle-format](#single-controller-lifecycle) `Idempotency-Key` and one `If-Match` value constructed from the last read of the desired policy. Include the double quotes. For example, to add a permanent host after reading revision 6 of the fixture binding, send these headers and body over authenticated HTTPS.
+
+```http
+POST /api/factory/ip-acl/entries HTTP/1.1
+Host: astro.example.test
+Authorization: Bearer <token>
+Content-Type: application/json
+Idempotency-Key: fixture-add
+If-Match: "11111111-1111-4111-8111-111111111111:6"
+
+{"cidr":"203.0.113.7"}
+```
+
+GET returns 200. A durable mutation returns 200 when applied or 202 while pending or failed. Poll the same base resource, without an operation ID. Every success has the same shape.
+
+```json
+{
+  "server_id": "factory",
+  "binding_id": "11111111-1111-4111-8111-111111111111",
+  "listener_port": 8777,
+  "mode": "allowlist",
+  "entries": [
+    {"entry_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "cidr": "203.0.113.7/32", "expires_at": null}
+  ],
+  "desired_revision": 7,
+  "applied_revision": null,
+  "status": "pending"
+}
+```
+
+Only `applied` has an `applied_revision`, equal to the desired revision. Null means current enforcement is unconfirmed. Report `pending` for incomplete acknowledgements and `failed` after 15 seconds of observed incomplete coverage of this revision. Reset the interval on full coverage, revision change or controller restart. For a registered legacy or rewritten path return `unsupported`, its ID and listener port, empty entries and null binding, mode and revisions. Reject writes. Return no ETag for this changing observation. Validate response identity, fields and status before reporting success.
+
+Return only `{"code":"…"}` on errors.
+
+| HTTP | Code |
+| --- | --- |
+| 400 | `invalid_acl_request` for input or malformed precondition, `invalid_idempotency_key` for missing or invalid key |
+| 401, 403 | `unauthenticated` with bearer challenge, `forbidden` for inadequate delegation or grant |
+| 404 | `not_found` for missing static registration or entry |
+| 405 | `method_not_allowed` with the allowed method in `Allow` |
+| 409 | `acl_conflict` for duplicate network or full policy, `idempotency_conflict` for changed input, `acl_unsupported` for unsupported writes |
+| 412, 428 | `stale_revision` for a different binding or revision, `precondition_required` for missing If-Match |
+| 413, 503 | `payload_too_large`, `upstream_unavailable` for storage, replay capacity, timeout, failed trust or invalid response |
+
+### Policy storage and delivery
+
+For [#155](https://github.com/astroneer-cluster/astroneeer-cluster/issues/155), set `ROUTER_STATIC_IP_ACL_ENABLED=true` on control and relay. Require `ip_acl_path` on every static registry row. Use `managed` with a fresh `ip_acl_binding_id` for each source-preserving assignment, `upstream` for rewritten paths or `legacy` for explicit unmanaged open compatibility. Reject missing or inconsistent configuration. Never interpret a lost policy as a legacy listener. Keep old unconfigured deployments compatible.
+
+Precreate one protected ConfigMap `astro-router-acl-{id}` in `astro-router` for each managed assignment. Seed `data["acl.json"]` with the response's server, binding, listener, mode, entries and desired revision, plus `replays: []`. Omit status and applied revision. Start at revision 1. Control alone gets `get` and `update` by resource name. Use a conditional `resourceVersion` update for both policy and replay records, preserving unrelated metadata and keys. Increment once per change up to 9007199254740991. Never wrap. A same-mode PUT records the retry without incrementing. Ignore installer defaults on rerun. Keep live state outside apply and pruning. Missing, corrupt or mismatched data blocks use of that assignment.
+
+For 24 hours remember up to 512 successful mutations per binding keyed by verified actor and key. Compare method, canonical target, normalized input and original precondition before revalidating expiry or checking for a removed entry. A matching retry returns the current view only at the recorded result revision. A later revision yields 412. A different request using the key yields 409. Refuse new writes if the replay window is full. Reread after storage conflicts and ambiguous writes. Never rebase a mutation silently.
+
+Use the [relay mTLS identity](https://github.com/astroneer-cluster/astro-router/blob/main/docs/SPEC.md#single-node-route-delivery) on private TCP 8445 independently of dynamic routes and statistics. Allow only relay Pods, issue a dedicated client certificate, verify Service DNS and use the downward API for Pod name and UID. Control needs namespaced Pod `get`. Verify the live UID, peer IP, relay label, ServiceAccount, node placement against `ROUTER_SINGLE_NODE_HOSTNAME` and matching UDP host and container ports. Use one Recreate replica pinned to node 1 for this static profile. Keep the relay free of Kubernetes credentials. A ready Service endpoint alone cannot prove host port coverage.
+
+1. Fetch `GET /internal/relay/ip-acls` with a five-second timeout. Return `snapshot_id`, one-use `receipt`, `ttl_ms` of 15000 and a complete `policies` array. Each policy carries `server_id`, `binding_id`, `listener_port`, `game_service_port`, `endpoint`, `mode`, `entries` and `desired_revision`. Match the approved route exactly. Omit unavailable policies to withdraw those listeners. Reject stale or malformed snapshots. Renew before expiry. Count the lease from before the request using monotonic time. On a transient outage retain at most the unexpired lease.
+2. For managed listeners deny on cold start, withdrawal, invalid data or expiry, including cached open mode. Within a valid lease, `open` admits any source. In `allowlist`, require at least one live matching entry. An empty list admits nobody. Test each datagram before flow lookup, allocation or forwarding, including startup traffic. Recheck queued sends and replies. Invalidate revoked flows, discard queues, stop workers and release permits before acknowledging. Expire grants locally even without refresh. Preserve unrelated worlds and still-authorized flows.
+3. Send `POST /internal/relay/ip-acls/{snapshot_id}/ack` with `{"receipt":"<receipt>"}` after application. Accept once with 204 for that authenticated instance, current snapshot and unexpired receipt. Bound ACK freshness by the lease minus request timeout. Require fresh coverage from every eligible serving instance and at least one ready relay. Invalidate on replacement, lost coverage or controller restart. Wait out old 15-second leases on controller restart or relay identity change before reporting applied. No stale receipt can restore coverage.
+
+Preview and confirm new restricted listeners explicitly. Seed an empty allowlist, fence exposure until the first application and use [astroctl](cli/SPEC.md#game-ip-access) to admit the intended sources. Preserve existing open installations on upgrade. During migration or rollback, fence ingress and drain incompatible relays before changing binaries or bindings. Restore verified state with compatible binaries or leave the listener closed. Before deletion or port reuse, withdraw access, drain the old route and leases, retire its binding and verify ownership before cleanup. Never import a previous server's grants.
+
+Use the [two-world vectors](../scripts/k3s/fixtures/ip-acl.json) as independent scenarios under a fixed clock. Verify both API-to-CLI and CLI-to-API edits, denied viewer and cross-world operations, restart recovery, partial delivery and revocation in both directions. Correlate aggregate relay counters with zero unauthorized backend packets and zero replies after enforced revocation.
+
+### Restricted game egress
+
+Apply this independent opt-in control to the entire static direct game Pod. The [runtime SPEC](https://github.com/astroneer-cluster/astro-game-server/blob/main/docs/SPEC.md) and [traffic inventory](https://github.com/astroneer-cluster/astro-game-server/issues/14) supply the evidence for [#153](https://github.com/astroneer-cluster/astroneeer-cluster/issues/153). These requirements do not establish a complete runtime allowlist.
+
+| Phase and origin | Required path and enforcement |
+| --- | --- |
+| Installation and updates | Only a separate preparation workload may contact the approved Steam download and version services. Verify and publish an immutable [build](#shared-steam-builds-on-static-multi-node-k3s) without world credentials. Init containers share game Pod networking and receive no download exception. |
+| Cold and warm launch | Mount the verified build read-only with a private writable Saved mount. Use offline `preflight`, then `start` with `AutoUpdateServer=false` and a configured address. Fail invalid builds before settings changes or downloads. Preserve standalone `serve` behavior. |
+| Name resolution | Permit only scoped UDP and TCP 53 to an approved filtering resolver. Limit names, validate address changes and expire old grants. Deny direct external DNS. |
+| Launcher and Windows server | Launcher health, login and lobby checks need `5ea1.playfabapi.com` on TCP 443. Verify startup fails without it. Measure game login, refresh, Steam join and reconnect independently. Authorize only confirmed destinations and protocols through a policy engine or mediated egress that checks the destination identity and prevents bypass, including shared hosts. No general HTTPS exception. |
+| Gameplay, save and stop | Permit stateful replies to admitted relay UDP and private checker mTLS requests. Keep RCON on loopback and saves on the world PVC. Check reconnect, last saved change and restart independently. |
+| Optional features | Disable public IP lookup, diagnostic services, webhooks and status posts by default. Require separate approval and narrowly scoped policy for each destination. |
+| Other outbound traffic | Default deny. Exercise other worlds, management and Kubernetes Services, node addresses, LAN, metadata, arbitrary Internet and alternate resolvers with controlled endpoints. Include IPv6 or prove it disabled. |
+
+Enforce Pod isolation with egress NetworkPolicy and audit all additive grants and Service translations. Standard NetworkPolicy cannot filter hostnames or isolate same-Pod containers. Require independently verified host or dataplane controls for local node and host-network paths. Include every eligible node, both IP families and the game and checker together in the trust boundary. Stop strict setup before exposing or starting a world if any required control, runtime measurement or negative test is missing.
+
+Stage with synthetic data and a stopped, backed-up world. Verify controls before scale-up and before switching another world. On failure, stop, retain claims and restore the previous verified build and restrictive rules together. Require explicit operator approval to relax protection. For [#156](https://github.com/astroneer-cluster/astroneeer-cluster/issues/156), record sanitized image references, policy versions, probe counters, save integrity and rollback. Distinguish mocks, rendered resources, effective K3s denials, external UDP and real Steam sessions.
 
 ## Dynamic Server Provisioning
 
