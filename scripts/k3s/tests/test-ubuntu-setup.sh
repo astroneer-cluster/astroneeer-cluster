@@ -57,6 +57,11 @@ rejects() { if ("$@") >/dev/null 2>&1; then fail "accepted: $*"; fi; }
   acl_sources() { fail 'reseeded existing assignment'; }
   acl_plan
   [ "${ACL_NEW[base]}" = no ] || fail 'reset assignment on rerun'
+  # A retry has no in-memory copy of the newly allocated entry IDs.
+  ACL_INITIAL=()
+  acl_applied base 8777 "${ACL_BINDING[base]}"
+  rejects eval 'edit=".entries=[]"; acl_applied base 8777 "${ACL_BINDING[base]}"'
+  (edit='.entries=[] | .desired_revision=2 | .applied_revision=2'; acl_applied base 8777 "${ACL_BINDING[base]}")
 )
 
 # Retired IDs and ports survive an installer rerun, including removal of the last server.

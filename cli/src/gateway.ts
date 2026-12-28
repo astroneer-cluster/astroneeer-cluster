@@ -283,7 +283,7 @@ function verifiedGateway(home: string, t: Target, run: Run, live: Awaited<Return
         throw Error(text.invalid)
     }
   }
-  return gateway
+  return { ...gateway, facts }
 }
 
 function exact(g: ReturnType<typeof inspect>, e: Entry) {

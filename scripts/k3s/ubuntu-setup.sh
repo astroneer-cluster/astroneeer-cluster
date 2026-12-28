@@ -1630,14 +1630,19 @@ acl_applied() { # id port binding
   curl --silent --fail --max-time 8 --cacert "$PKI/ingress-ca.crt" \
     -H @<(printf 'Authorization: Bearer %s\n' "$(cat "$PKI/operator.token")") \
     "https://$API_HOST/api/$1/ip-acl" | node -e '
-      const [id, port, binding, initial] = process.argv.slice(1)
+      const [id, port, binding, initial, sources] = process.argv.slice(1)
       const p = JSON.parse(require("fs").readFileSync(0,"utf8"))
       if (p.status !== "applied" || p.binding_id !== binding || p.server_id !== id ||
           p.listener_port !== Number(port) || !Number.isSafeInteger(p.desired_revision) ||
           p.desired_revision < 1 || p.desired_revision !== p.applied_revision) process.exit(1)
       if (initial && (p.mode !== "allowlist" || p.desired_revision !== 1 ||
           !require("util").isDeepStrictEqual(p.entries,JSON.parse(initial)))) process.exit(1)
-    ' "$@" "${ACL_INITIAL[$1]:-}"
+      if (!initial && sources && p.desired_revision === 1) {
+        const [,wan,prefix] = sources.split(" ")
+        if (p.mode !== "allowlist" || p.entries.length !== 2 ||
+            ![wan+"/32", prefix].every(cidr => p.entries.some(e => e.cidr === cidr && e.expires_at === null))) process.exit(1)
+      }
+    ' "$@" "${ACL_INITIAL[$1]:-}" "${ACL_SOURCES[$1]:-}"
 }
 
 verify_acl() {

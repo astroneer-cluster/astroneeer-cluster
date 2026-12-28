@@ -165,6 +165,41 @@ it('rejects ambiguous, virtual and disconnected routes, stale LAN and WAN, and o
     expect(f.state.writes).toEqual([])
   }
 })
+it.each(['unchanged', 'other source', 'new prefix', 'lost facts'])(
+  'rechecks the bootstrap entries and route across UPnP consent with %s',
+  async (change) => {
+    const f = nativeRoute()
+    f.state.managed = true
+    const binding = '11111111-1111-4111-8111-111111111111'
+    const path = join(home, 'setup/acl.env')
+    writeFileSync(path, 'BINDING_base=' + binding + '\nSOURCES_base=' + f.read() + '\n', { mode: 0o600 })
+    const check = async () => ({
+      server_id: 'base',
+      listener_port: 8777,
+      binding_id: binding,
+      desired_revision: 1,
+      applied_revision: 1,
+      status: 'applied',
+      mode: 'allowlist',
+      entries: [
+        { entry_id: '22222222-2222-4222-8222-222222222222', cidr: wan + '/32', expires_at: null },
+        {
+          entry_id: '33333333-3333-4333-8333-333333333333',
+          cidr: change === 'other source' ? '192.168.0.0/16' : '192.168.0.0/23',
+          expires_at: null,
+        },
+      ],
+    })
+    const confirm = async () => {
+      if (change === 'new prefix') f.connected[0].dst = '192.168.0.0/24'
+      if (change === 'lost facts') rmSync(path)
+      return true
+    }
+    const result = await offerMapping(home, 'base', { run: f.run, check, confirm }, 'astroneer')
+    expect(result.status).toBe(change === 'unchanged' ? 'verified' : 'manual')
+    expect(f.state.writes).toEqual(change === 'unchanged' ? ['add'] : [])
+  },
+)
 it('rejects a changed policy during gateway consent even if the later revision is applied', async () => {
   const f = nativeRoute()
   f.state.managed = true
