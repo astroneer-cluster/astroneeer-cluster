@@ -414,10 +414,10 @@ if grep -q playit-agent "$tmp/direct.json"; then fail 'an agent of Playit is lef
   check_acl_site
   save_acl
   # Simulate a crash before the first create and recover the exact previewed binding.
-  first=${ACL_BINDING[moon]}
+  first_binding=${ACL_BINDING[moon]}
   unset SERVER_2_IP_ACL_PATH
   acl_plan
-  [ "${ACL_BINDING[moon]}" = "$first" ] || fail 'binding changed on initial retry'
+  [ "${ACL_BINDING[moon]}" = "$first_binding" ] || fail 'binding changed on initial retry'
   seed_acl
   jq -e '.server_id=="mars" and .listener_port==8779 and .mode=="allowlist" and .entries==[] and .desired_revision==1 and .replays==[]' "$tmp/astro-router-acl-mars" >/dev/null
   [ "$(stat -c %a "$WORK/acl.env")" = 600 ] || fail 'ACL assignments readable'
