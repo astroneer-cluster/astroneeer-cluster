@@ -37,7 +37,7 @@ astroctl start factory --wait --timeout 1500      # 起動
 astroctl updates --context "$ctx"
 ```
 
-[確認結果](astroctl.md#更新の確認)を読み、サービスを更新する場合はメンテナンス中に[インストーラーを再実行](install.md#再実行と更新)します。このリリースのインストーラーはコントローラーとリレーの両方に [astro-router v0.2.2](https://github.com/astroneer-cluster/astro-router/releases/tag/v0.2.2) を使います。更新後に同じコマンドで両方を確認してください。
+[確認結果](astroctl.md#更新の確認)を読み、サービスを更新する場合はメンテナンス中に[インストーラーを再実行](install.md#再実行と更新)します。このリリースのインストーラーはコントローラーとリレーの両方に [astro-router v0.3.0](https://github.com/astroneer-cluster/astro-router/releases/tag/v0.3.0) を使います。更新後に同じコマンドで両方を確認してください。
 
 `ghcr.io/astroneer-cluster/astro-router@sha256:2515ae0a79ca7d1a8a9c83f1ec261f9a469321cd04530506cfc2fd3bc433b56a`
 

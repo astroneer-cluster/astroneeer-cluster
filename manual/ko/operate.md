@@ -37,7 +37,7 @@ astroctl start factory --wait --timeout 1500      # 시작
 astroctl updates --context "$ctx"
 ```
 
-[조회 결과](astroctl.md#업데이트-확인)를 확인하고 서비스를 업데이트할 때는 점검 시간에 [설치 스크립트를 다시 실행](install.md#다시-실행하기와-업데이트)하세요. 이번 설치 스크립트는 컨트롤러와 릴레이에 모두 [astro-router v0.2.2](https://github.com/astroneer-cluster/astro-router/releases/tag/v0.2.2)를 사용합니다. 업데이트 뒤 같은 명령으로 두 항목을 확인하세요.
+[조회 결과](astroctl.md#업데이트-확인)를 확인하고 서비스를 업데이트할 때는 점검 시간에 [설치 스크립트를 다시 실행](install.md#다시-실행하기와-업데이트)하세요. 이번 설치 스크립트는 컨트롤러와 릴레이에 모두 [astro-router v0.3.0](https://github.com/astroneer-cluster/astro-router/releases/tag/v0.3.0)를 사용합니다. 업데이트 뒤 같은 명령으로 두 항목을 확인하세요.
 
 `ghcr.io/astroneer-cluster/astro-router@sha256:2515ae0a79ca7d1a8a9c83f1ec261f9a469321cd04530506cfc2fd3bc433b56a`
 

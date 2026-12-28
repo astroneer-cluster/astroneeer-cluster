@@ -36,7 +36,7 @@ To remove players, use the whitelist or switch worlds, see [astroctl commands](a
 astroctl updates --context "$ctx"
 ```
 
-Review [the results](astroctl.md#check-for-updates) and [rerun the installer](install.md#run-it-again-and-update) in a maintenance window for service updates. The installer in this release uses [astro-router v0.2.2](https://github.com/astroneer-cluster/astro-router/releases/tag/v0.2.2) for both control and relay. After updating, check both with the same command.
+Review [the results](astroctl.md#check-for-updates) and [rerun the installer](install.md#run-it-again-and-update) in a maintenance window for service updates. The installer in this release uses [astro-router v0.3.0](https://github.com/astroneer-cluster/astro-router/releases/tag/v0.3.0) for both control and relay. After updating, check both with the same command.
 
 `ghcr.io/astroneer-cluster/astro-router@sha256:2515ae0a79ca7d1a8a9c83f1ec261f9a469321cd04530506cfc2fd3bc433b56a`
 
