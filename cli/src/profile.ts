@@ -100,21 +100,40 @@ function httpError(code: number) {
   return Object.assign(Error(`HTTP ${code} · ${reasons[code] ?? messages.profile.http}`), { status: code })
 }
 export function transport(config: Profile) {
+  const request = exchange(config)
+  return async function send(path: string, key?: string, body?: unknown, timeout = 10000) {
+    return (await request(path, { key, body, timeout })).data
+  }
+}
+
+type RequestOptions = {
+  method?: 'POST' | 'DELETE' | 'PUT'
+  ifMatch?: string
+  key?: string
+  body?: unknown
+  timeout?: number
+}
+
+export function exchange(config: Profile) {
   const token = privateFile(config.tokenFile, 258).replace(/\r?\n$/, '')
   if (token.length < 32 || token.length > 256 || !/^[a-zA-Z0-9._~+/-]+=*$/.test(token))
     throw Error(messages.profile.token)
   const ca = config.ca ? readFileSync(config.ca) : undefined
-  return async function send(path: string, key?: string, body?: unknown, timeout = 10000): Promise<unknown> {
+  return async function send(
+    path: string,
+    { method, ifMatch, key, body, timeout = 10000 }: RequestOptions = {},
+  ): Promise<{ status: number; data: unknown }> {
     const payload = body === undefined ? undefined : JSON.stringify(body)
     const headers: Record<string, string> = { Authorization: 'Bearer ' + token, Accept: 'application/json' }
     if (key) headers['Idempotency-Key'] = key
+    if (ifMatch) headers['If-Match'] = ifMatch
     if (payload !== undefined) headers['Content-Type'] = 'application/json'
     const limit = /\/(players|saves)$/.test(path) ? 524288 : 65536
     return new Promise((resolve, reject) => {
       const req = request(
         config.url + path,
         {
-          method: key ? 'POST' : 'GET',
+          method: method ?? (key ? 'POST' : 'GET'),
           headers,
           ca,
           rejectUnauthorized: true,
@@ -138,19 +157,21 @@ export function transport(config: Profile) {
             }
             parts.push(part)
           })
-          res.on('error', () => reject(Error(messages.profile.interrupted)))
+          res.on('error', () =>
+            reject(Object.assign(Error(messages.profile.interrupted), { transient: true })),
+          )
           res.on('end', () => {
             try {
               const data = JSON.parse(Buffer.concat(parts).toString('utf8'))
               if (JSON.stringify(data).includes(token)) throw Error()
-              resolve(data)
+              resolve({ status: res.statusCode!, data })
             } catch {
               reject(Error(messages.profile.json))
             }
           })
         },
       )
-      req.on('error', () => reject(Error(messages.profile.connection)))
+      req.on('error', () => reject(Object.assign(Error(messages.profile.connection), { transient: true })))
       req.end(payload)
     })
   }

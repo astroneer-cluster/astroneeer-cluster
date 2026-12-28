@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 import { createServer } from 'node:https'
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
+import { promisify } from 'node:util'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,7 +18,7 @@ const op = 'router-12345678-abcd-1234-9876-123456789abc'
 const receipt = { server_id: 'factory', operation_id: op, action: 'stop', state: 'queued', reason: null }
 let url = ''
 let replies: [number, unknown][] = []
-let requests: { url: string; method: string; body: string; key?: string; auth?: string }[] = []
+let requests: { url: string; method: string; body: string; key?: string; tag?: string; auth?: string }[] = []
 let server: ReturnType<typeof createServer>
 beforeAll(async () => {
   execFileSync(
@@ -50,8 +51,10 @@ beforeAll(async () => {
       body,
       key: req.headers['idempotency-key'] as string,
       auth: req.headers.authorization,
+      tag: req.headers['if-match'],
     })
     const [status, data] = replies.shift() ?? [500, {}]
+    if (!status) return res.destroy()
     res.writeHead(status, { 'content-type': 'application/json', location: url + '/do-not-follow' })
     res.end(JSON.stringify(data))
   })
@@ -239,4 +242,182 @@ it('read output only includes public response fields', async () => {
   expect(await api.read('factory', 'status')).toEqual(status)
   expect(await api.read('factory', 'players')).toEqual([{ id: 'abc', name: 'Pilot', category: null }])
   expect(await api.read('factory', 'saves')).toEqual({ active_save_name: null, game_list: [] })
+})
+
+const vectors = JSON.parse(readFileSync('scripts/k3s/fixtures/ip-acl.json', 'utf8'))
+const [factory, second] = vectors.worlds
+const [alice, network] = factory.entries
+const added = { ...second, entries: [network], desired_revision: 2, applied_revision: 2 }
+const pending = { ...added, applied_revision: null, status: 'pending' }
+const add = ['add', 'second', '198.51.100.11/29', '--expires-at', network.expires_at]
+const acl = async (...args: string[]) => {
+  try {
+    return {
+      code: 0,
+      ...(await promisify(execFile)(
+        process.execPath,
+        ['dist/index.js', '--home', home, '--json', 'acl', ...args],
+        {
+          env: { ...process.env, PATH: '', ASTROCTL_LANG: 'en' },
+        },
+      )),
+    }
+  } catch (e) {
+    return e as Error & { code: number; stderr: string; stdout: string }
+  }
+}
+
+it('lists each world over authenticated HTTPS and previews the normalized change without writing', async () => {
+  replies = [
+    [200, factory],
+    [200, second],
+  ]
+  const list = await acl('list', 'factory')
+  expect(list.code).toBe(0)
+  expect(JSON.parse(list.stdout)).toMatchObject({ ...factory, applied_mode: 'allowlist' })
+  const preview = await acl(...add)
+  expect(preview.code).toBe(0)
+  expect(JSON.parse(preview.stdout)).toMatchObject({
+    ...second,
+    preview: true,
+    change: { action: 'add', cidr: network.cidr, expires_at: network.expires_at },
+    active_entries: 0,
+    proposed_active_entries: 1,
+  })
+  expect(requests).toMatchObject(
+    ['factory', 'second'].map((id) => ({
+      method: 'GET',
+      url: '/api/' + id + '/ip-acl',
+      auth: 'Bearer ' + secret,
+    })),
+  )
+})
+
+it.each([0, 503])(
+  'retries a lost write (%i) exactly once with the original key and revision, then confirms delivery',
+  async (status) => {
+    replies = [
+      [200, second],
+      [status, {}],
+      [202, pending],
+      [200, added],
+    ]
+    const result = await acl(...add, '--apply')
+    expect(result.code).toBe(0)
+    expect(result.stderr).toContain('second')
+    expect(result.stderr).not.toContain(secret)
+    expect(result.stderr).not.toContain(network.cidr)
+    expect(JSON.parse(result.stdout)).toMatchObject({ ...added, applied_mode: 'allowlist', preview: false })
+    const [, first, retry] = requests
+    expect(requests.map((r) => r.method)).toEqual(['GET', 'POST', 'POST', 'GET'])
+    expect(first).toMatchObject({
+      url: vectors.mutations[0].path,
+      tag: vectors.mutations[0].headers['If-Match'],
+      key: expect.any(String),
+    })
+    expect(JSON.parse(first.body)).toEqual({ cidr: network.cidr, expires_at: network.expires_at })
+    expect(retry).toEqual(first)
+  },
+)
+it('reports exactly the unexpired overlapping grants during removal preview', async () => {
+  const range = { ...network, cidr: '203.0.113.0/24', expires_at: null }
+  const expired = { ...factory.entries[2], cidr: '203.0.113.0/28', expires_at: '2000-01-01T00:00:00Z' }
+  replies = [[200, { ...factory, entries: [alice, range, expired] }]]
+  const result = await acl('remove', 'factory', alice.entry_id)
+  expect(result.code).toBe(0)
+  expect(JSON.parse(result.stdout)).toMatchObject({
+    overlapping_entries: [range.entry_id],
+    proposed_active_entries: 1,
+  })
+  expect(requests).toHaveLength(1)
+})
+it('removes by ID and warns before an explicit open mode recovery', async () => {
+  const removed = {
+    ...factory,
+    entries: factory.entries.slice(1),
+    desired_revision: 10,
+    applied_revision: 10,
+  }
+  replies = [
+    [200, factory],
+    [200, removed],
+    [200, second],
+    [200, { ...second, mode: 'open', desired_revision: 2, applied_revision: 2 }],
+  ]
+  expect((await acl('remove', 'factory', alice.entry_id, '--apply')).code).toBe(0)
+  const open = await acl('mode', 'second', 'open', '--apply')
+  expect(open.code).toBe(0)
+  expect(open.stderr).toContain('everyone')
+  expect(JSON.parse(open.stdout).applied_mode).toBe('open')
+  expect(requests[1]).toMatchObject({
+    url: vectors.mutations[2].path,
+    method: 'DELETE',
+    tag: vectors.mutations[2].headers['If-Match'],
+    body: '',
+  })
+  expect(requests[3]).toMatchObject({
+    url: '/api/second/ip-acl/mode',
+    method: 'PUT',
+    body: '{"mode":"open"}',
+  })
+})
+it.each([401, 403, 404, 302])(
+  'refuses %i without exposing error data or trying another route',
+  async (status) => {
+    replies = [[status, { debug: secret }]]
+    const result = await acl(...add, '--apply')
+    expect(result.code).toBe(1)
+    expect(result.stderr).toContain(String(status))
+    expect(result.stderr).not.toContain(secret)
+    expect(result.stderr).not.toContain(network.cidr)
+    expect(requests).toHaveLength(1)
+  },
+)
+it.each([409, 412])('requires a fresh review on HTTP %i without rebasing', async (status) => {
+  replies = [
+    [200, second],
+    [status, {}],
+  ]
+  const result = await acl(...add, '--apply')
+  expect(result.code).toBe(1)
+  expect(result.stderr).toMatch(/refresh/i)
+  expect(requests).toHaveLength(2)
+})
+it('refuses unsupported rewritten paths and duplicate networks before mutation', async () => {
+  replies = [
+    [200, vectors.rewritten.get],
+    [200, factory],
+  ]
+  const result = await acl('mode', 'factory', 'open', '--apply')
+  expect(result.code).toBe(1)
+  expect(JSON.parse(result.stdout).status).toBe('unsupported')
+  expect((await acl('add', 'factory', '198.51.100.9/29', '--apply')).code).toBe(1)
+  expect(requests.map((r) => r.method)).toEqual(['GET', 'GET'])
+})
+it('never confirms a superseded, contradictory or unrelated receipt', async () => {
+  for (const invalid of [
+    factory,
+    { ...added, binding_id: factory.binding_id },
+    { ...added, listener_port: 8777 },
+    { ...added, desired_revision: 3, applied_revision: 3 },
+    { ...added, entries: [] },
+    { ...added, applied_revision: null },
+    { ...added, mode: 'open' },
+  ]) {
+    replies = [
+      [200, second],
+      [202, pending],
+      [200, invalid],
+    ]
+    expect((await acl(...add, '--apply')).code).toBe(1)
+  }
+}, 15000)
+it('returns a nonzero structured pending or failed result without claiming an applied mode', async () => {
+  for (const status of ['pending', 'failed']) {
+    const unresolved = { ...pending, status }
+    replies = [[200, second], [202, unresolved], ...Array(20).fill([200, unresolved])]
+    const result = await acl(...add, '--apply', '--timeout', '1')
+    expect(result.code).toBe(1)
+    expect(JSON.parse(result.stdout)).toMatchObject({ ...unresolved, applied_mode: null })
+  }
 })

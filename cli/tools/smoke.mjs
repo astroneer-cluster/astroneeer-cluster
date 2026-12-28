@@ -86,6 +86,8 @@ try {
   }
   assert.match(run('lab', 'verify-management', '--help'), /--operator/)
   assert.match(run('auth', 'login', '--help'), /--token-file/)
+  assert.match(run('acl', 'add', '--help'), /--expires-at/)
+  assert.match(run('acl', 'mode', '--help'), /--apply/)
   console.log(
     `Verified ${plan.name}@${plan.version} · ${plan.files.length} packaged files · ${plan.integrity}`,
   )
