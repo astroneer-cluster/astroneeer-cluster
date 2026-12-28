@@ -96,6 +96,7 @@ messages_en() {
     [node2_wrong]='{1} is not a distribution with node 2.'
 
     [plan]='This will be deleted'
+    [manual_remove]='{1} · After uninstalling, check the router and remove only the manual rule UDP {2} → {3}:{2} if it still belongs to this server.'
     [plan_k3s]='K3s and everything in it'
     [plan_saved]='World {1} ({2}), after a backup'
     [plan_lost]='World {1} ({2}), permanently and without a backup'
@@ -189,6 +190,7 @@ messages_ko() {
     [node2_wrong]='노드 2가 있는 배포판이 아닙니다: {1}'
 
     [plan]='삭제할 항목'
+    [manual_remove]='{1} · 삭제 후 공유기에서 수동 규칙 UDP {2} → {3}:{2}가 여전히 이 서버용인지 확인한 뒤 해당 규칙만 삭제하세요.'
     [plan_k3s]='K3s와 그 안의 모든 데이터'
     [plan_saved]='월드 {1} ({2}): 백업한 뒤 삭제'
     [plan_lost]='월드 {1} ({2}): 백업 없이 영구 삭제'
@@ -282,6 +284,7 @@ messages_ja() {
     [node2_wrong]='ノード 2 のあるディストリビューションではありません: {1}'
 
     [plan]='削除する項目'
+    [manual_remove]='{1} · アンインストール後、ルーターの手動設定 UDP {2} → {3}:{2} がまだこのサーバー用であることを確認し、その規則だけを削除してください。'
     [plan_k3s]='K3s とその中のすべてのデータ'
     [plan_saved]='ワールド {1} ({2}): バックアップ後に削除'
     [plan_lost]='ワールド {1} ({2}): バックアップせず完全に削除'
@@ -774,6 +777,20 @@ leftovers() {
   if containers_run; then echo containerd-shim; fi
 }
 
+manual_rules() {
+  local network=$ROOT/setup/network.env servers=$ROOT/setup/servers.env line id lan port
+  local byte='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+  [[ ! -L $ROOT/setup && -f $network && ! -L $network && -f $servers && ! -L $servers ]] || return 0
+  while IFS= read -r line; do
+    [[ $line =~ ^FORWARD_([a-z][a-z0-9-]{0,14})=manual$ ]] || continue
+    id=${BASH_REMATCH[1]}
+    lan=$(sed -n "s/^LAN_$id=//p" "$network")
+    port=$(sed -nE "s/^(PORT|RETIRED)_$id=//p" "$servers")
+    [[ $port =~ ^[1-9][0-9]{0,4}$ && $port -le 65535 && $lan =~ ^($byte\.){3}$byte$ ]] || continue
+    note manual_remove "$id" "$port" "$lan"
+  done < "$network"
+}
+
 main() {
   local items left has_second=no
   while [ $# -gt 0 ]; do
@@ -804,6 +821,7 @@ main() {
   if [ -z "$items" ]; then note nothing; return; fi
   say plan
   printf '%s\n' "$items"
+  manual_rules
   if [ -e "$ROOT/cluster" ] || [ -L "$ROOT/cluster" ]; then note cluster_stays "$ROOT/cluster"; fi
   if [ "$CLUSTER" = stopped ]; then note k3s_stopped; fi
   confirm ask_continue || { note cancelled; return; }

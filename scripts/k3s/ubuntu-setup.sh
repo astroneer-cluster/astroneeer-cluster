@@ -25,7 +25,7 @@ export ASTROCTL_LANG
 export LC_ALL=C.UTF-8
 
 K3S_VERSION='v1.35.5+k3s1'
-ASTROCTL_VERSION='0.14.1'
+ASTROCTL_VERSION='0.15.0'
 if grep -qi microsoft /proc/sys/kernel/osrelease; then WSL=yes CTX=astro-wsl; else WSL=no CTX=astroneer; fi
 # The home folder of astroctl also holds the files of this installer.
 # WORK keeps the answers for the next run and the log of the last deployment. RUN holds the working files of this run.
@@ -72,6 +72,7 @@ ASSUME_YES=no
 START=yes
 CONFIG=
 SERVERS=()
+declare -A FORWARDING=()
 
 # ---------------------------------------------------------------- messages
 
@@ -140,6 +141,11 @@ messages_en() {
 
     [connection]='{1} · Choose 1 Playit, 2 router port forwarding or 3 server only'
     [connection_error]='{1} requires playit, router or server.'
+    [forward_method]='{1} · Choose 1 UPnP or 2 manual port forwarding'
+    [forward_error]='Choose 1 or 2.'
+    [manual_wan]='{1} · Check the WAN IPv4 on router {2}. It must match {3}.'
+    [manual_confirm]='Did you verify the same public IPv4 on the router?'
+    [manual_sources]='{1} · Manual forwarding via {2}. Linux route on {4} uses {5}. Allow sources {3}/32 and {6} only. All clients sharing a source are included. Translation can hide original addresses.'
     [mixed_nodes]='A second Playit agent cannot share a relay pinned to one node. Use one relay.'
     [pick_tunnel]='{1} · Choose a Playit UDP port from {2}'
     [nat_warning]='The WAN address may be behind another router or CGNAT. Check the public address or choose another connection method.'
@@ -150,7 +156,7 @@ messages_en() {
     [acl_new]='{1} · An empty allowlist blocks everyone. Verify original sources and use HTTPS to admit players.'
     [acl_sources]='{1} · IGD {2} reports WAN {3}. Linux route on {4} uses {5}. Allow sources {3}/32 and {6} only. All clients sharing a source are included. Translation can hide original addresses.'
     [acl_confirm]='Have you verified original sources and reply routing, and do you approve these two networks?'
-    [acl_fenced]='{1} · Cannot confirm network and policy. Check the physical route and UPnP on native Ubuntu. For translated sources, filter before translation. Review via astroctl acl list {1}.'
+    [acl_fenced]='{1} · Cannot confirm network and policy. Check the physical route on native Ubuntu, the router WAN address and UPnP if selected. For translated sources, filter before translation. Review via astroctl acl list {1}.'
     [acl_edge]='{1} · The edge filter admits only {2} even after ACL changes.'
     [acl_ready]='{1} · ACL applied. External access unverified.'
     [acl_cli]='Add a compatible version to PATH before setup. Check that astroctl capabilities includes static-ip-acl/v1.'
@@ -362,6 +368,11 @@ messages_ko() {
 
     [connection]='{1} · 접속 방식 선택 1 Playit, 2 공유기 포트 포워딩, 3 서버만 실행'
     [connection_error]='{1}에는 playit, router 또는 server를 입력하세요.'
+    [forward_method]='{1} · 포트 포워딩 방식 선택 1 UPnP, 2 수동 설정'
+    [forward_error]='1 또는 2를 입력하세요.'
+    [manual_wan]='{1} · 공유기 {2}의 관리 화면에서 WAN IPv4가 {3}과 일치하는지 확인하세요.'
+    [manual_confirm]='공유기에서 같은 공인 IPv4 주소를 확인하셨나요?'
+    [manual_sources]='{1} · 공유기 {2}에 수동으로 설정합니다. Linux 경로는 {4}의 {5}를 씁니다. 출발지 {3}/32와 {6}만 허용합니다. 같은 주소를 공유하면 모두 허용되며 주소 변환 시 원래 출발지가 보이지 않을 수 있습니다.'
     [mixed_nodes]='한 노드에 고정한 릴레이와 두 번째 Playit 에이전트는 함께 쓸 수 없습니다. 릴레이 한 대만 사용하세요.'
     [pick_tunnel]='{1} · Playit UDP 포트를 선택하세요 {2}'
     [nat_warning]='WAN 주소가 다른 공유기나 CGNAT 뒤에 있을 수 있습니다. 공인 주소를 확인하거나 다른 접속 방식을 선택하세요.'
@@ -372,7 +383,7 @@ messages_ko() {
     [acl_new]='{1} · 빈 허용 목록은 모두를 차단합니다. 원본 주소가 유지되는지 확인하고 HTTPS로 플레이어를 허용하세요.'
     [acl_sources]='{1} · 공유기 {2}의 공인 주소는 {3}입니다. Linux 경로는 {4}의 {5}를 씁니다. 출발지 {3}/32와 {6}만 허용합니다. 같은 주소를 공유하면 모두 허용되며 주소 변환 시 원래 출발지가 보이지 않을 수 있습니다.'
     [acl_confirm]='원본 출발지 유지와 응답 경로를 확인했고 두 허용 규칙에 동의하시나요?'
-    [acl_fenced]='{1} · 네트워크와 정책을 확인할 수 없습니다. Ubuntu의 물리 네트워크 경로와 UPnP를 확인하세요. 주소가 변환되면 변환 전에 필터링하세요. 정책 조회 명령은 astroctl acl list {1}입니다.'
+    [acl_fenced]='{1} · 네트워크와 정책을 확인할 수 없습니다. Ubuntu의 물리 네트워크 경로와 공유기 WAN 주소를 확인하세요. UPnP를 선택했다면 해당 설정도 확인하세요. 주소가 변환되면 변환 전에 필터링하세요. 정책 조회 명령은 astroctl acl list {1}입니다.'
     [acl_edge]='{1} · ACL 변경 후에도 외부 필터는 {2} 범위만 통과시킵니다.'
     [acl_ready]='{1} · ACL 적용을 확인했습니다. 외부 접속은 확인되지 않았습니다.'
     [acl_cli]='설치 전에 호환되는 astroctl을 PATH에 추가하세요. astroctl capabilities 결과에 static-ip-acl/v1 항목이 있는지 확인하세요.'
@@ -584,6 +595,11 @@ messages_ja() {
 
     [connection]='{1} · 接続方法を選択 1 Playit、2 ルーターのポート転送、3 サーバーのみ'
     [connection_error]='{1} に playit、router または server を指定してください。'
+    [forward_method]='{1} · ポート転送方法を選択 1 UPnP、2 手動設定'
+    [forward_error]='1 または 2 を入力してください。'
+    [manual_wan]='{1} · ルーター {2} の管理画面で WAN IPv4 が {3} と一致するか確認してください。'
+    [manual_confirm]='ルーターで同じグローバル IPv4 アドレスを確認しましたか？'
+    [manual_sources]='{1} · ルーター {2} に手動で設定します。Linux の経路は {4} の {5} を使います。送信元 {3}/32 と {6} のみ許可します。アドレスを共有する全員が対象です。変換で元の送信元が隠れる場合があります。'
     [mixed_nodes]='一つのノードに固定したリレーは二つ目の Playit エージェントと併用できません。リレーを一つにしてください。'
     [pick_tunnel]='{1} · Playit の UDP ポートを選んでください {2}'
     [nat_warning]='WAN アドレスが別のルーターまたは CGNAT の背後にある可能性があります。公開アドレスを確認するか、別の接続方法を選んでください。'
@@ -594,7 +610,7 @@ messages_ja() {
     [acl_new]='{1} · 空の許可リストは全員を遮断します。送信元が保持されることを確認し、HTTPS でプレイヤーを許可してください。'
     [acl_sources]='{1} · ルーター {2} の WAN は {3} です。Linux の経路は {4} の {5} を使います。送信元 {3}/32 と {6} のみ許可します。アドレスを共有する全員が対象です。変換で元の送信元が隠れる場合があります。'
     [acl_confirm]='元の送信元の保持と応答経路を確認し、この 2 つのルールを許可しますか？'
-    [acl_fenced]='{1} · ネットワークとポリシーを確認できません。Ubuntu の物理経路と UPnP を確認してください。アドレス変換前にフィルターを適用してください。確認コマンドは astroctl acl list {1} です。'
+    [acl_fenced]='{1} · ネットワークとポリシーを確認できません。Ubuntu の物理経路とルーターの WAN アドレスを確認してください。UPnP を選択した場合はその設定も確認してください。アドレス変換前にフィルターを適用してください。確認コマンドは astroctl acl list {1} です。'
     [acl_edge]='{1} · ACL の変更後も外側のフィルターを通過できるのは {2} の範囲だけです。'
     [acl_ready]='{1} · ACL の適用を確認しました。外部からの接続は未確認です。'
     [acl_cli]='セットアップ前に対応する astroctl を PATH に追加してください。astroctl capabilities に static-ip-acl/v1 があることを確認してください。'
@@ -911,7 +927,7 @@ save_servers() {
     # Preserve recovery evidence when another server is added after a deletion.
     while read -r retired; do
       id=${retired#RETIRED_}; id=${id%=*}
-      for key in CONNECTION ADDRESS LAN; do
+      for key in CONNECTION ADDRESS LAN FORWARD; do
         echo "${key}_$id=$(saved "${key}_$id")"
       done
     done < <(grep -E '^RETIRED_[a-z0-9-]+=[0-9]+$' "$WORK/servers.env" || true)
@@ -919,6 +935,8 @@ save_servers() {
       echo "CONNECTION_${SERVERS[n - 1]}=$(connection "$n")"
       echo "ADDRESS_${SERVERS[n - 1]}=$(setting "$n" IP)"
       echo "LAN_${SERVERS[n - 1]}=$(setting "$n" LAN)"
+      id=${SERVERS[n - 1]}
+      if [ -n "${FORWARDING[$id]:-}" ]; then echo "FORWARD_$id=${FORWARDING[$id]}"; fi
     done
   } > "$next"
   mv "$next" "$WORK/network.env"
@@ -987,6 +1005,7 @@ node2_problem() {
   if [ -z "$1" ] && k -n astro-router get deployment playit-agent-2 >/dev/null 2>&1; then msg node2_missing; fi
 }
 connection_problem() { [[ $1 =~ ^(playit|router|server|[123])$ ]] || msg connection_error "$2"; }
+forwarding_problem() { [[ $1 =~ ^[12]$ ]] || msg forward_error; }
 public_ip_problem() { valid_ip "$1" && [[ ! $1 =~ ^(0|127|22[4-9]|2[3-5][0-9])\. ]] || msg public_ip_format "$2"; }
 text_problem() { [[ $1 =~ ^[\ -~]*$ ]] || msg ascii_only "$2"; }
 players_problem() { [[ $1 =~ ^[1-8]$ ]] || msg players_range "$2"; }
@@ -1014,6 +1033,21 @@ ask_servers() {
   done
 }
 
+select_forwarding() {
+  local id=$1 forwarding='' previous enrolled
+  previous=$(saved "FORWARD_$id")
+  enrolled=$(acl_saved "FORWARD_$id")
+  if [[ -n $previous && -n $enrolled && $previous != "$enrolled" ]]; then die acl_error "$id"; fi
+  previous=${previous:-$enrolled}
+  if [ -n "$previous" ]; then
+    [[ $previous = upnp || $previous = manual ]] || die acl_error "$id"
+    FORWARDING[$id]=$previous
+  elif [ "$WSL" = no ] && [ "$ASSUME_YES" = no ] && [ -z "$(saved "PORT_$id")" ]; then
+    ask_valid forwarding "$(msg forward_method "$id")" 1 forwarding_problem
+    if [ "$forwarding" = 2 ]; then FORWARDING[$id]=manual; else FORWARDING[$id]=upnp; fi
+  fi
+}
+
 # Classify each listener before looking up any external address or agent.
 select_connections() {
   local n id choice previous default suggested lan='' tunnel=no router=no local_only=no target
@@ -1022,6 +1056,7 @@ select_connections() {
   if [ -z "$default" ] && [ -n "${PLAYIT_KEY_1:-}" ]; then default=yes; fi
   suggested=$default
   MIXED=no
+  FORWARDING=()
   for ((n = 1; n <= SERVER_COUNT; n++)); do
     id=${SERVERS[n - 1]}
     previous=$(saved "CONNECTION_$id")
@@ -1046,6 +1081,9 @@ select_connections() {
       3|server) choice=server; local_only=yes ;;
     esac
     printf -v "SERVER_${n}_CONNECTION" %s "$choice"
+    if [ "$choice" != router ] && [[ $(saved "FORWARD_$id") = manual || $(acl_saved "FORWARD_$id") = manual ]]; then
+      die acl_fenced "$id"
+    fi
     if [ "$choice" != playit ]; then
       if [ -z "$lan" ]; then lan=$(host_ip); fi
       if [ "$choice" = server ] && [ -z "$(setting "$n" IP)" ]; then
@@ -1058,6 +1096,7 @@ select_connections() {
         if [ "$ASSUME_YES" = no ] || [ -n "$target" ] || [ -n "$(setting "$n" LAN)" ]; then
           ask_valid "SERVER_${n}_LAN" "$(msg lan_target "$id")" "$target" public_ip_problem
         fi
+        select_forwarding "$id"
       fi
     fi
   done
@@ -1073,6 +1112,11 @@ select_connections() {
       if [ -z "$suggested" ] || private_ip "$suggested"; then note nat_warning; fi
     fi
     ask_valid PUBLIC_IP "$(msg ask_public_ip)" "$suggested" public_ip_problem
+    if valid_ip "$suggested" && [ "$suggested" != "$PUBLIC_IP" ]; then
+      for id in "${SERVERS[@]}"; do
+        [ "${FORWARDING[$id]:-}" != manual ] || die acl_fenced "$id"
+      done
+    fi
     if private_ip "$PUBLIC_IP"; then note nat_warning; fi
   fi
 }
@@ -1516,27 +1560,46 @@ declare -A ACL_PATH=() ACL_BINDING=() ACL_EDGE=() ACL_NEW=() ACL_SOURCES=() ACL_
 acl_saved() { sed -n "s/^$1=//p" "$WORK/acl.env" 2>/dev/null || true; }
 
 acl_sources() {
+  local id=${SERVERS[$1-1]:-}
   # Older versions recognize the command but cannot parse all supported gateways.
   install_astroctl >&2 || return 1
-  if ! command -v upnpc >/dev/null; then
+  local options=()
+  if [ -n "$id" ] && [ "${FORWARDING[$id]:-}" = manual ]; then
+    options+=(--manual)
+  elif ! command -v upnpc >/dev/null; then
     sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends miniupnpc >&2 || return 1
   fi
-  astroctl gateway-sources "$(setting "$1" LAN)" "$(setting "$1" IP)" "$(setting "$1" PORT)"
+  astroctl gateway-sources "$(setting "$1" LAN)" "$(setting "$1" IP)" "$(setting "$1" PORT)" "${options[@]}"
+}
+
+confirm_manual_wan() {
+  note manual_wan "$1" "$2" "$3"
+  confirm manual_confirm || die acl_fenced "$1"
 }
 
 approve_sources() {
   local n=$1 id=$2 facts lan wan prefix dev via
   [ "$WSL" = no ] && [ "$ASSUME_YES" = no ] || die acl_fenced "$id"
   facts=$(acl_sources "$n") || die acl_fenced "$id"
+  # A retry can find a pending enrollment before the inventory was saved.
+  [[ -z ${ACL_SOURCES[$id]:-} || ${ACL_SOURCES[$id]} = "$facts" ]] || die acl_fenced "$id"
   read -r lan wan prefix dev via <<< "$facts"
   [[ $lan = "$(setting "$n" LAN)" && $wan = "$(setting "$n" IP)" && -n $prefix && -n $via ]] || die acl_fenced "$id"
-  note acl_sources "$id" "$via" "$wan" "$dev" "$lan" "$prefix"
+  if [ "${FORWARDING[$id]:-}" = manual ]; then
+    confirm_manual_wan "$id" "$via" "$wan"
+    note manual_sources "$id" "$via" "$wan" "$dev" "$lan" "$prefix"
+  else
+    note acl_sources "$id" "$via" "$wan" "$dev" "$lan" "$prefix"
+  fi
   confirm acl_confirm || die acl_fenced "$id"
   ACL_SOURCES[$id]=$facts
 }
 
 check_sources() {
   local id=$1 facts
+  if [ "${FORWARDING[$id]:-}" = manual ]; then
+    [[ -n ${ACL_SOURCES[$id]:-} && $(saved "FORWARD_$id") = manual && $(acl_saved "FORWARD_$id") = manual ]] || die acl_fenced "$id"
+  fi
   [ -n "${ACL_SOURCES[$id]:-}" ] || return 0
   [ "$WSL" = no ] && facts=$(acl_sources "$(number_of "$id")") &&
     [ "$facts" = "${ACL_SOURCES[$id]}" ] || die acl_fenced "$id"
@@ -1547,7 +1610,7 @@ acl_plan() {
   if [ -f "$WORK/acl.env" ]; then STATIC_IP_ACL=${STATIC_IP_ACL:-yes}; fi
   for ((n=1; n<=SERVER_COUNT; n++)); do
     id=${SERVERS[n-1]}
-    if [ "$(connection "$n")" = router ] && [ -z "$(saved "PORT_$id")" ]; then
+    if [ "$(connection "$n")" = router ] && [[ -z $(saved "PORT_$id") || ${FORWARDING[$id]:-} = manual ]]; then
       STATIC_IP_ACL=${STATIC_IP_ACL:-yes}
       choice=$(setting "$n" IP_ACL_PATH)
       acl_enabled && [ "${choice:-managed}" = managed ] || die acl_fenced "$id"
@@ -1583,6 +1646,13 @@ acl_plan() {
     elif [ -z "$choice" ] && [ "$(connection "$n")" = router ]; then choice=managed
     elif [ -z "$choice" ] && [ "$(connection "$n")" = server ]; then choice=legacy; fi
     [[ $choice =~ ^(managed|upstream|legacy)$ ]] || die acl_error "$id"
+    if [ "${FORWARDING[$id]:-}" = manual ]; then
+      [[ $choice = managed && $WSL = no && $ASSUME_YES = no && ${PUBLIC_IP:-} = "$(setting "$n" IP)" ]] || die acl_fenced "$id"
+      if [ -n "$old" ]; then
+        [[ $old = managed && -n ${ACL_SOURCES[$id]} ]] || die acl_fenced "$id"
+        if [ -n "$(saved "PORT_$id")" ]; then check_sources "$id"; fi
+      fi
+    fi
     edge=${edge:-$stored}
     if [ -n "$edge" ]; then
       [[ -z $stored || $stored = "$edge" ]] && valid_ip "${edge%/*}" && [[ $edge =~ /(3[0-2]|[12][0-9]|[1-9])$ ]] || die acl_error "$id"
@@ -1602,6 +1672,8 @@ acl_plan() {
         if [ "$(connection "$n")" = router ] && { [ -z "$(saved "PORT_$id")" ] || [ -n "${ACL_SOURCES[$id]}" ]; }; then
           approve_sources "$n" "$id"
         else note acl_new "$id"; fi
+      elif [ "${FORWARDING[$id]:-}" = manual ]; then
+        confirm_manual_wan "$id" "${ACL_SOURCES[$id]##* }" "$PUBLIC_IP"
       fi
     else
       [ -z "$binding" ] || die acl_error "$id"
@@ -1623,6 +1695,7 @@ save_acl() {
       echo "BINDING_$id=${ACL_BINDING[$id]}"
       echo "NEW_$id=${ACL_NEW[$id]:-no}"
       echo "EDGE_$id=${ACL_EDGE[$id]}"
+      if [ -n "${FORWARDING[$id]:-}" ]; then echo "FORWARD_$id=${FORWARDING[$id]}"; fi
       if [ -n "${ACL_SOURCES[$id]:-}" ]; then echo "SOURCES_$id=${ACL_SOURCES[$id]}"; fi
     done
   } > "$next"
@@ -2925,6 +2998,12 @@ summary() {
     id=${SERVERS[n-1]}; port=$(setting "$n" PORT); lan=$(setting "$n" LAN)
     if [ "$WSL" = no ]; then lan=${lan:-$host}; fi
     if [ -z "$lan" ]; then note missing_lan "$id" "$n" "$port"; continue; fi
+    if [ "${FORWARDING[$id]:-}" = manual ]; then
+      check_sources "$id"
+      acl_applied "$id" "$port" "${ACL_BINDING[$id]}" || die acl_fenced "$id"
+      note manual_rule "$id" "$port" "$lan"
+      continue
+    fi
     if [ "$WSL" = no ] && [ "$ASSUME_YES" = no ] && [ "$START" = yes ] &&
        astroctl gateway --help >/dev/null 2>&1; then
       if [ -n "${ACL_SOURCES[$id]:-}" ]; then

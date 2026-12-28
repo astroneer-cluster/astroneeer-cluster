@@ -150,6 +150,29 @@ it('derives the exact physical LAN prefix and checks the WAN at the selected IGD
   expect(f.read()).toEqual('192.168.0.9 198.51.100.7 192.168.0.0/23 enp3s0 192.168.0.1')
   expect(f.state.writes).toEqual([])
 })
+it('checks the manual LAN and WAN without miniupnpc and rejects route drift', () => {
+  const f = nativeRoute()
+  f.state.unavailable = true
+  const read = () => gatewaySources(ip, wan, 8777, f.run, 'manual')
+  expect(read()).toBe('192.168.0.9 198.51.100.7 192.168.0.0/23 enp3s0 192.168.0.1')
+  expect(() => gatewaySources(ip, '100.64.0.1', 8777, f.run, 'manual')).toThrow()
+  f.defaults[0].gateway = '192.168.0.2'
+  expect(read).toThrow()
+  expect(f.state.writes).toEqual([])
+})
+it('never manages manual mappings, even with a stale ownership record', async () => {
+  const f = gateway()
+  expect((await f.offer()).status).toBe('verified')
+  f.run.mockClear()
+  const path = join(home, 'setup/network.env')
+  writeFileSync(path, readFileSync(path, 'utf8') + 'FORWARD_base=manual\n')
+  expect((await f.offer()).status).toBe('manual')
+  expect(f.saved().owned).toBe(false)
+  retire()
+  expect((await f.cleanup()).message).toContain('UDP 8777 → ' + ip + ':8777')
+  expect(f.run).not.toHaveBeenCalled()
+  expect(f.state.writes).toEqual(['add'])
+})
 const endOfTable = 'GetGenericPortMappingEntry() returned 713 (SpecifiedArrayIndexInvalid)'
 it('uses the native Ubuntu kernel /22 with a DHCP gateway host route and a second IGD responder', () => {
   const f = nativeRoute()
