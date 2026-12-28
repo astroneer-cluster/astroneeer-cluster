@@ -17,6 +17,7 @@ import {
 import { idle, inspect, noWriters, operationsIdle, receipt, recheck, type Plan } from './delete-plan.js'
 import { verifyProfile } from './delete-profile.js'
 import { context } from './deploy.js'
+import { cleanupMapping, connection, describe, type Gateway } from './gateway.js'
 import type { Resource } from './inventory-pool.js'
 import { messages } from './messages/index.js'
 import { backupPath } from './world.js'
@@ -161,7 +162,7 @@ export async function deleteServer(
   home: string,
   server: string,
   options: Options,
-  ports: Ports & { verifyProfile?: typeof verifyProfile },
+  ports: Ports & { verifyProfile?: typeof verifyProfile; gateway?: Gateway },
 ) {
   const { note, run = kubectl, pause = delay, now = () => new Date() } = ports
   serverId(server)
@@ -171,6 +172,8 @@ export async function deleteServer(
   const world = cluster(target, run)
   const plan = await inspect(home, server, k)
   const { sts, claim, volume, deployments } = plan
+  const rule = plan.dynamic ? undefined : connection(home, server, plan.endpoint, sts.metadata.uid)
+  const mapping = rule && describe(rule)
   const running = await idle(home, k, plan, world, ports, () =>
     (ports.verifyProfile ?? verifyProfile)(home, target, run),
   )
@@ -194,6 +197,7 @@ export async function deleteServer(
     storageClass: volume.spec.storageClassName,
     workloadUid: sts.metadata.uid,
     endpoint: plan.endpoint,
+    mapping,
     registrationUid: plan.registration?.metadata.uid,
     slot: plan.slotId,
     maintenance: true,
@@ -216,6 +220,7 @@ export async function deleteServer(
     text.file + ' ' + file,
     ...(plan.dynamic ? [text.reserved] : []),
     ...(plan.last ? [text.last] : []),
+    ...(mapping ? [mapping.rule, mapping.action] : []),
   ]
   if (!options.apply)
     return {
@@ -280,8 +285,9 @@ export async function deleteServer(
       ].join(' '),
     )
   }
+  const gateway = rule && (await cleanupMapping(home, rule, ports.gateway ?? { confirm: async () => false }))
   return {
-    data: { ...details, applied: true, sha256, storage: 'deleted' },
-    text: [text.done, ...summary, 'SHA-256 ' + sha256].join('\n'),
+    data: { ...details, applied: true, sha256, storage: 'deleted', gateway },
+    text: [text.done, ...summary, 'SHA-256 ' + sha256, ...(gateway ? [gateway.message] : [])].join('\n'),
   }
 }

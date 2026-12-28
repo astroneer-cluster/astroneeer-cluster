@@ -348,6 +348,66 @@ check direct "$relay_ports"' == [{name: "base-relay", ip: "10.43.0.203", ports: 
 check direct '[.[] | select(.kind == "Service") | .spec.type // "ClusterIP"] | unique == ["ClusterIP"]'
 check direct "[${registry}[].endpoint] == [\"192.168.0.9:8777\", \"192.168.0.9:8778\"]"
 if grep -q playit-agent "$tmp/direct.json"; then fail 'an agent of Playit is left'; fi
+(
+  WORK=$tmp/mixed; mkdir "$WORK"
+  choose "$one" 'moon 192.168.0.9 8778 10.43.0.203' 'mars 198.51.100.20 8779 10.43.0.203'
+  export SERVER_1_CONNECTION=playit SERVER_2_CONNECTION=server SERVER_3_CONNECTION=router
+  WSL=no ASSUME_YES=yes PLAYIT='' PLAYIT_KEY_1=$(printf '%064d' 1) PUBLIC_IP=198.51.100.20
+  k() { return 1; }
+  curl() { fail 'unexpected lookup'; }
+  select_connections
+  save_servers
+  grep -qx 'CONNECTION_moon=server' "$WORK/network.env" || fail 'server-only mode lost'
+  if grep -q CONNECTION "$WORK/servers.env"; then fail 'connection in strict inventory'; fi
+  unset SERVER_1_CONNECTION SERVER_2_CONNECTION SERVER_3_CONNECTION
+  select_connections
+  [ "$(connection 2)" = server ] || fail 'existing mixed mode lost'
+  stage_site > "$tmp/mixed.log"; cp "$RUN/site.json" "$tmp/mixed.json"
+  check mixed '[.[] | .. | objects | select(has("hostPort")) | .hostPort] == [8778,8779]'
+  check mixed '[.[] | select(.kind == "NetworkPolicy" and .metadata.name == "relay-from-outside") | .spec.ingress[].ports[].port] == ["moon","mars"]'
+  check mixed '[.[] | select(.kind == "NetworkPolicy" and .metadata.name == "relay-from-playit") | .spec.ingress[].ports[].port] == ["factory"]'
+  check mixed '[.[] | select(.kind == "NetworkPolicy" and .metadata.name == "playit-egress") | .spec.egress[0].ports[].port] == ["factory"]'
+  rejects eval 'NODE2_DISTRO=two; select_connections'
+)
+(
+  WORK=$tmp/local; mkdir "$WORK"
+  forget; SERVERS=(base); SERVER_COUNT=1 PLAYIT='' PUBLIC_IP='' WSL=no ASSUME_YES=yes
+  export SERVER_1_CONNECTION=server
+  k() { return 1; }
+  host_ip() { echo 192.168.0.9; }
+  curl() { touch "$tmp/lookup"; }
+  ss() { :; }
+  select_connections; find_ports
+  [ "$SERVER_1_IP:$SERVER_1_PORT" = 192.168.0.9:8777 ] && [ ! -e "$tmp/lookup" ] || fail 'local-only discovery'
+  START=no PKI=$tmp/local/empty; mkdir "$PKI"
+  output=$(summary)
+  [[ $output == *192.168.0.9:8777* && $output != *forward* && $output != *Playit* ]] || fail 'local-only summary'
+  rejects eval 'SERVER_1_CONNECTION=invalid; select_connections'
+)
+(
+  WORK=$tmp/interactive; mkdir "$WORK"
+  forget; SERVERS=(lake moon); SERVER_COUNT=2 PLAYIT='' PUBLIC_IP='' WSL=no ASSUME_YES=no
+  unset PLAYIT_KEY_1
+  host_ip() { echo 192.168.0.9; }
+  ask() {
+    [ -z "${!1:-}" ] || return 0
+    case $1 in
+      SERVER_1_CONNECTION) [[ $2 == *lake*'1 Playit'*'2 router'*'3 server only'* ]] || fail 'missing setup choice'; printf -v "$1" %s 1 ;;
+      SERVER_2_CONNECTION) printf -v "$1" %s 3 ;;
+      SERVER_2_IP) [[ $2 != *router* ]] || fail 'router in local prompt'; printf -v "$1" %s "$3" ;;
+      port) printf -v "$1" %s 3001 ;;
+      *) fail "unexpected prompt for $1" ;;
+    esac
+  }
+  select_connections
+  list_tunnels() { printf 'one.test 3000 10.43.0.1 3000\ntwo.test 3001 10.43.0.2 3001\n'; }
+  k() { return 1; }
+  ss() { :; }
+  getent() { echo '192.0.2.5 STREAM'; }
+  PLAYIT_KEY_1=mock
+  find_tunnels; find_ports
+  [ "$SERVER_1_PORT/$SERVER_2_PORT" = 3001/8777 ] || fail 'interactive tunnel selection'
+)
 PLAYIT='' NODE2_NAME=node-2
 
 # A rerun must never touch the replica count of a running game.
@@ -518,7 +578,7 @@ found=$(unset KUBECONFIG; HOME=$tmp WORK=$tmp/main; preflight() { :; }; collect(
 # Without node 2 its tunnel is missing, so name the cause before asking for tunnels.
 (
   k() { [[ $* == *'get deployment playit-agent-2'* ]]; }
-  ask_servers() { :; }
+  ask_servers() { SERVER_COUNT=1 SERVERS=(factory); }
   check_node2() { :; }
   PLAYIT_KEY_1=$key API_HOST=astro.example.test WSL=yes NODE2_DISTRO=
   [[ $( (ASSUME_YES=yes; collect) 2>&1) == *'NODE2_DISTRO and PLAYIT_KEY_2'* ]] || fail 'a run without questions does not name node 2'
@@ -540,7 +600,7 @@ collect_test() (  # expected settings...
   ASSUME_YES=yes WSL=no lookup=198.51.100.7
   k() { return 1; }
   curl() { [ -n "$lookup" ] && echo "$lookup"; }
-  ask_servers() { :; }
+  ask_servers() { SERVER_COUNT=1 SERVERS=(factory); }
   check_node2() { :; }
   for setting in "$@"; do eval "$setting"; done
   collect > "$tmp/collected"
@@ -590,6 +650,7 @@ rejects ports_test '' 'a b' SERVER_1_PORT=8777 SERVER_2_PORT=8777
 answers_in ports
 (choose 'b 192.0.2.55 8777 10.43.0.3' 'c 192.0.2.55 35769 10.43.0.3'; save_servers); echo 'RETIRED_old=8778' >> "$WORK/servers.env"
 ports_test '198.51.100.7 8779 198.51.100.7 8777 198.51.100.7 35769' 'a b c'
+rejects ports_test '' 'a b c' SERVER_1_PORT=8777
 WORK=$used_work
 
 # Servers take UDP ports: from several tunnels, or from one tunnel with a range.
@@ -1137,7 +1198,8 @@ out=$(agents_test 'echo steps; echo rules > "$2/AGENTS.md"' 2>&1)
 
 # Without Playit, the summary asks the port of this computer and names what a router has to forward.
 direct_summary() (  # replies
-  WORK=$tmp/agents/setup PKI=$tmp/pki START=yes WSL=no PLAYIT=no silent=$1
+  WORK=$tmp/agents/setup PKI=$tmp/pki START=yes WSL=no PLAYIT=no ASSUME_YES=yes silent=$1
+  astroctl() { touch "$tmp/unexpected-gateway"; return 1; }
   choose 'base 198.51.100.7 8777 10.43.0.203' 'moon 198.51.100.7 8778 10.43.0.203'
   host_ip() { echo 192.168.0.9; }
   probe_public() { echo "$*" > "$tmp/probed"; printf '%s\n' $silent; }
@@ -1145,7 +1207,8 @@ direct_summary() (  # replies
 )
 out=$(direct_summary '15 0')
 [ "$(cat "$tmp/probed")" = '192.168.0.9 8777 192.168.0.9 8778' ] || fail "the wrong address is asked: $(cat "$tmp/probed")"
-[[ $out == *'198.51.100.7:8777  replies on this computer 15/15'*'198.51.100.7:8778  no reply on this computer.'*'to 192.168.0.9: 8777 8778'*'--url https://192.168.0.9 --ca ingress-ca.crt'* ]] || fail "wrong summary without Playit: $out"
+[[ $out == *'198.51.100.7:8777  replies on this computer 15/15'*'198.51.100.7:8778  no reply on this computer.'*'UDP 8777 → 192.168.0.9:8777'*'UDP 8778 → 192.168.0.9:8778'*'--url https://192.168.0.9 --ca ingress-ca.crt'* ]] || fail "wrong summary without Playit: $out"
+[ ! -e "$tmp/unexpected-gateway" ] || fail 'unattended discovery'
 
 # The final check reports every address, also when one of them is silent.
 node -e 'const s = require("dgram").createSocket("udp4"); s.on("message", (m, r) => s.send(m, r.port, r.address)); s.bind(0, "127.0.0.1", () => console.log(s.address().port)); setTimeout(() => process.exit(), 15000)' > "$tmp/echo" &

@@ -189,7 +189,7 @@ astroctl stop base --wait --timeout 240
 
 echo '== Without Playit, reach the relay and the API from outside K3s'
 here=$(ip -4 route get 192.0.2.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')
-install "$again; PLAYIT=no PUBLIC_IP=192.0.2.60"
+install "$again; SERVER_1_CONNECTION=router SERVER_2_CONNECTION=router PLAYIT=no PUBLIC_IP=192.0.2.60"
 [ -z "$(k -n astro-router get deployment,serviceaccount,secret,networkpolicy -o name | grep playit)" ] || fail 'something of Playit is left'
 # The controller keeps base stopped after the request above, so the other server takes part.
 k -n astro-servers patch statefulset moon --type=strategic -p "$(jq -n --arg image "$image" --arg program "${program/35769/35770}" \

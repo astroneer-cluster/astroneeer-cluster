@@ -1,0 +1,223 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { connection, offerMapping, cleanupMapping, retryCleanup } from '../src/gateway.js'
+
+let home: string
+const ip = '192.168.0.9'
+const wan = '198.51.100.7'
+const address = 'http://192.168.0.1:8000'
+const active = 'SERVER_COUNT=1\nSERVER_1_ID=base\nPORT_base=8777\n'
+function network(mode = 'router') {
+  writeFileSync(
+    join(home, 'setup/network.env'),
+    `CONNECTION_base=${mode}\nADDRESS_base=${wan}\nLAN_base=${ip}\n`,
+    { mode: 0o600 },
+  )
+}
+function retire() {
+  writeFileSync(join(home, 'setup/servers.env'), 'SERVER_COUNT=0\nRETIRED_base=8777\n')
+}
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), 'gateway-'))
+  mkdirSync(join(home, 'setup'), { mode: 0o700 })
+  writeFileSync(join(home, 'setup/servers.env'), active, { mode: 0o600 })
+  network()
+})
+afterEach(() => rmSync(home, { recursive: true, force: true }))
+function gateway() {
+  const state = {
+    entry: '',
+    unavailable: false,
+    writes: [] as string[],
+    badReadback: false,
+    gateway: '192.168.0.1',
+    target: ip,
+    workload: 'base-1',
+    managed: false,
+    wan,
+  }
+  const run = vi.fn((command: string, args: string[]) => {
+    if (command === 'kubectl') {
+      const resource = args[5]
+      if (resource === 'configmap/astroctl-deletion') return ''
+      if (resource === 'configmap/astroctl-retired-base')
+        return JSON.stringify({
+          immutable: true,
+          data: {
+            'deletion.json': JSON.stringify({
+              server: 'base',
+              endpoint: wan + ':8777',
+              resources: [
+                { name: 'base', type: 'statefulsets.apps', namespace: 'astro-servers', uid: state.workload },
+              ],
+            }),
+          },
+        })
+      if (resource.startsWith('deployment/'))
+        return JSON.stringify({
+          status: { availableReplicas: 1 },
+          spec: {
+            replicas: 1,
+            template: {
+              spec: {
+                volumes: [{ name: 'registry', configMap: { name: 'astro-router-registry' } }],
+                containers: [
+                  {
+                    name: 'relay',
+                    ports: [{ name: 'base', hostPort: 8777, containerPort: 8777, protocol: 'UDP' }],
+                  },
+                ],
+              },
+            },
+          },
+        })
+      if (resource.startsWith('configmap/'))
+        return JSON.stringify({
+          data: {
+            'registry.json': JSON.stringify({
+              servers: [
+                {
+                  server_id: 'base',
+                  endpoint: wan + ':8777',
+                  listener_port: 8777,
+                  game_service_port: 8777,
+                  ip_acl_path: state.managed ? 'managed' : undefined,
+                },
+              ],
+            }),
+          },
+        })
+      return JSON.stringify({ metadata: { uid: state.workload } })
+    }
+    if (command === 'ip') return '192.0.2.1 via ' + state.gateway + ' dev eth0 src ' + ip + ' uid 1000\n'
+    if (state.unavailable) throw Error('timeout')
+    if (args.includes('-a')) {
+      state.writes.push('add')
+      expect(args).toContain(address + '/root.xml')
+      expect(args.slice(-6)).toEqual(['-a', ip, '8777', '8777', 'UDP', '0'])
+      state.entry = state.badReadback ? 'manual' : args[args.indexOf('-e') + 1]
+    }
+    if (args.includes('-d')) {
+      state.writes.push('delete')
+      expect(args.slice(-3)).toEqual(['-d', '8777', 'UDP'])
+      state.entry = ''
+    }
+    return ` desc: ${address}/root.xml
+Found valid IGD : ${address}/control
+Local LAN ip address : ${ip}
+ExternalIPAddress = ${state.wan}
+ i protocol exPort->inAddr:inPort description remoteHost leaseTime
+ 0 UDP  8778->192.168.0.11:8778  'another' '' 0
+${state.entry ? ` 1 UDP  8777->${state.target}:8777  '${state.entry}' '' 0` : ''}
+`
+  })
+  const saved = () => connection(home, 'base', wan + ':8777')!
+  const offer = (yes = true) => offerMapping(home, 'base', { run, confirm: async () => yes }, 'astroneer')
+  const cleanup = (yes = true) => cleanupMapping(home, saved(), { run, confirm: async () => yes })
+  return { state, run, offer, cleanup, saved }
+}
+it('creates only with consent, verifies the exact rule, and never duplicates a mapping', async () => {
+  const { state, offer, saved } = gateway()
+  expect((await offer(false)).status).toBe('manual')
+  expect(state.writes).toEqual([])
+  expect((await offer()).status).toBe('verified')
+  expect(saved()).toMatchObject({ server: 'base', lan: ip, port: 8777, owned: true })
+  expect((await offer()).status).toBe('verified')
+  expect(state.writes).toEqual(['add'])
+  const file = join(home, 'gateway/base.json')
+  expect(statSync(file).mode & 0o777).toBe(0o600)
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ protocol: 'UDP', lease: 0 })
+})
+it('refuses an existing rule even if the LAN target agrees, and a race at consent', async () => {
+  const { state, offer, run } = gateway()
+  state.entry = 'manual'
+  expect((await offer()).status).toBe('manual')
+  state.entry = ''
+  const result = await offerMapping(
+    home,
+    'base',
+    {
+      run,
+      confirm: async () => {
+        state.entry = 'racer'
+        return true
+      },
+    },
+    'astroneer',
+  )
+  expect(result.status).toBe('manual')
+  expect(state.writes).toEqual([])
+})
+it('does no gateway discovery for server-only and Playit or malformed records', async () => {
+  const { offer, run } = gateway()
+  for (const mode of ['server', 'playit', 'unknown']) {
+    network(mode)
+    await expect(offer()).rejects.toThrow()
+  }
+  expect(run).not.toHaveBeenCalled()
+})
+it('preserves ownership through decline and verifies removal after retirement', async () => {
+  const { offer, state, cleanup } = gateway()
+  await offer()
+  expect((await cleanup()).status).toBe('pending')
+  retire()
+  expect((await cleanup(false)).status).toBe('retained')
+  expect((await cleanup()).status).toBe('removed')
+  expect(state.writes).toEqual(['add', 'delete'])
+})
+it('retains changed mappings and handles confirmed absence', async () => {
+  const { state, offer, cleanup } = gateway()
+  await offer()
+  retire()
+  state.target = '192.168.0.20'
+  expect((await cleanup()).status).toBe('pending')
+  state.entry = ''
+  expect((await cleanup()).status).toBe('absent')
+  expect(state.writes).toEqual(['add'])
+})
+it('never exposes an unverified managed listener or a WSL gateway', async () => {
+  const { offer, state, run } = gateway()
+  state.managed = true
+  expect((await offer()).status).toBe('manual')
+  state.managed = false
+  expect((await offerMapping(home, 'base', { run, confirm: async () => true }, 'astro-wsl')).status).toBe(
+    'manual',
+  )
+  expect(run.mock.calls.filter(([file]) => file === 'upnpc')).toHaveLength(0)
+})
+it('requires the original workload and reserved port on cleanup retry', async () => {
+  const { offer, state, run } = gateway()
+  const retry = () => retryCleanup(home, 'base', { run, confirm: async () => true }, 'astroneer')
+  await offer()
+  retire()
+  state.workload = 'another'
+  expect(connection(home, 'base', wan + ':8777', state.workload)?.owned).toBe(false)
+  await expect(retry()).rejects.toThrow()
+  state.workload = 'base-1'
+  writeFileSync(
+    join(home, 'setup/servers.env'),
+    'SERVER_COUNT=1\nSERVER_1_ID=another\nPORT_another=8777\nRETIRED_base=8777\n',
+  )
+  expect((await retry()).status).toBe('pending')
+  expect(state.writes).toEqual(['add'])
+  retire()
+  expect((await retry()).status).toBe('removed')
+})
+it('refuses unreachable, rewritten, unknown and unverifiable gateways', async () => {
+  const { state, offer, saved } = gateway()
+  state.unavailable = true
+  expect((await offer()).status).toBe('manual')
+  state.unavailable = false
+  state.wan = '100.64.0.7'
+  expect((await offer()).status).toBe('manual')
+  state.wan = wan
+  state.gateway = '192.168.0.2'
+  expect((await offer()).status).toBe('manual')
+  state.gateway = '192.168.0.1'
+  state.badReadback = true
+  expect((await offer()).status).toBe('pending')
+  expect(saved().owned).toBe(false)
+  expect(state.writes).toEqual(['add'])
+})
