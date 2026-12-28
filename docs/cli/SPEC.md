@@ -28,6 +28,30 @@ astroctl auth login --url https://astro.example.test --token-file PATH [--ca PAT
 
 Use existing routes for status, players, saves, create, start, stop, restart, game actions and operation lookup. Preserve idempotency keys on retry, report async IDs, poll with deadlines and distinguish authorization, not found, conflict and outage. Restart must await successful stop. Keep creation gated by deployment configuration and servers:create.
 
+### Game IP access
+
+The [planned API contract](../SPEC.md#ip-acl-management) applies to static listeners with a verified original source. Use the authenticated HTTPS profile with `operate` permission, even to list addresses. Keep player-name whitelist commands separate.
+
+```sh
+astroctl acl list factory --json
+astroctl acl add factory 203.0.113.7 --apply
+astroctl acl add factory 198.51.100.8/29 --expires-at 2030-01-02T00:00:00Z --apply
+astroctl acl mode factory allowlist --apply
+astroctl acl remove factory aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa --apply
+```
+
+Without `--apply`, preview only. Show the target, normalized change, expiry, active matches and risk of lost or broadened access. Explain that `open` admits everyone and an empty `allowlist` admits nobody. Never infer a player's IP from the management request. Keep the HTTPS recovery path visible. Warn before an explicit `mode SERVER open` rollback. No fallback to Kubernetes.
+
+Read the current policy, supply its binding and revision in If-Match and reuse one key and precondition on bounded retries of that mutation. On conflict show the need to refresh and review. Poll with a deadline, verifying the exact server, binding and desired revision. Distinguish desired from confirmed applied mode and revision, including in `--json`. Exit nonzero on unsupported paths, failed application, superseded revisions or unresolved timeout. Exclude addresses and tokens from telemetry. Test with the [shared two-world fixture](../../scripts/k3s/fixtures/ip-acl.json) and mock HTTPS before packaging. [#154](https://github.com/astroneer-cluster/astroneeer-cluster/issues/154) owns command help and the three language editions for release.
+
+### Gateway consent
+
+For the [planned connection choices](../SPEC.md#source-and-setup), preview existing assignments and preserve other servers. Only router mode offers a UPnP change. Show the exact external UDP port and verified LAN address and port. Require explicit, default-no consent for creation. Refuse conflicts and never adopt a manual rule. Read back the rule and record the gateway identity, server binding, protocol, endpoints, lease and ownership evidence privately for retry. Check for an existing match before retrying. Report mapping verification separately from public connectivity.
+
+Include a read-only mapping preview in `astroctl delete`. Keep all maintenance, backup, confirmation, PVC and ownership checks. Cancellation or failed preflight leaves the gateway untouched. Require a second, independent default-no consent for removal. Recheck ownership, binding and the current mapping before deleting only the installer-created rule. Verify absence. Report removed, already absent, retained or cleanup pending. Keep uncertain records for recovery even after server deletion. Leave changed rules, reassigned ports and unknown ownership alone. Never remove a Playit tunnel. Unattended operation without explicit consent cannot mutate the gateway.
+
+For unsupported gateways, refusal, conflict, timeout or failed verification, show manual creation or removal steps with exact values before dropping any record. Identify the router administration page, forwarding menu, UDP rule, external port, LAN target and internal port, save step, stable LAN assignment and off-LAN check. Test with simulated gateways only.
+
 ## Cluster operations
 
 Provide cluster explain offline and cluster status, namespaces, ports, verify and doctor with --context NAME after K3s setup. Explain standard and Astroneer namespaces, every discovered namespace including unknown ones, Service to target mappings, protocol, exposure, NodePort, host ports, ingress, work, storage, health, and network isolation. Separate expected from observed, private from public, local readiness from external joins. Support --json. Surface RBAC gaps and empty installations, never enumerate Secret data or dump raw resources. Use read-only queries by default.
