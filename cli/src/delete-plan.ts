@@ -22,13 +22,19 @@ import { guests, usable, type Ports } from './world-server.js'
 
 const uidLabel = group + '/registration-uid'
 const roleType = 'roles.rbac.authorization.k8s.io'
-function withoutServer(role: Resource, ids: string[], server: string, resources: string[]) {
+function withoutServer(
+  role: Resource,
+  ids: string[],
+  server: string,
+  resources: string[],
+  configPrefix = 'astro-router-state-',
+) {
   const updated = structuredClone(role)
   ensure(updated.rules.length === resources.length)
   for (const resource of resources) {
     const rule = only<Resource>(updated.rules.filter((r: Resource) => equal(r.resources, [resource])))
     const name = (id: string) =>
-      resource === 'pods' ? id + '-0' : resource === 'configmaps' ? 'astro-router-state-' + id : id
+      resource === 'pods' ? id + '-0' : resource === 'configmaps' ? configPrefix + id : id
     ensure(equal([...rule.resourceNames].sort(), ids.map(name).sort()))
     rule.resourceNames = rule.resourceNames.filter((n: string) => n !== name(server))
   }
@@ -146,6 +152,7 @@ export async function inspect(home: string, server: string, k: Kube) {
   let endpoint: string, gamePort: number, slotId: string | undefined
   let install: (() => void) | undefined, origin: Resource | undefined, port: Resource | undefined
   let state: Resource
+  let acl: Resource | undefined
   if (dynamic) {
     ensure(inventory && !inventory.metadata.deletionTimestamp && config.provisioning)
     await k.supportsRetirement(deployments[1])
@@ -190,6 +197,29 @@ export async function inspect(home: string, server: string, k: Kube) {
     // A provisioning overlay with legacy reservations has a different static inventory.
     ensure(!inventory && !config.provisioning)
     const route = routes.servers.find((r: Resource) => r.server_id === server)
+    if (route.ip_acl_path === 'managed') {
+      const managed = routes.servers.filter((r: Resource) => r.ip_acl_path === 'managed')
+      const grants = await track(roleType, 'astro-router-acl', router)
+      ensure(equal(grants.rules?.[0]?.verbs, ['get', 'update']))
+      roles.push(
+        withoutServer(
+          grants,
+          managed.map((r: Resource) => r.server_id),
+          server,
+          ['configmaps'],
+          'astro-router-acl-',
+        ),
+      )
+      acl = await track('configmaps', 'astro-router-acl-' + server, router)
+      const policy = json(acl, 'acl.json')
+      ensure(
+        typeof policy.binding_id === 'string' &&
+          policy.binding_id.length === 36 &&
+          policy.binding_id === route.ip_acl_binding_id &&
+          policy.server_id === server &&
+          policy.listener_port === route.listener_port,
+      )
+    }
     gamePort = route.game_service_port
     endpoint = route.endpoint
     install = installer(home, server, routes.servers)
@@ -261,6 +291,7 @@ export async function inspect(home: string, server: string, k: Kube) {
     claim,
     volume,
     registration,
+    acl,
     state,
     registry,
     routes,
@@ -281,6 +312,7 @@ export function receipt(plan: Plan) {
     endpoint: plan.endpoint,
     slot: plan.slotId,
     routeRevision: plan.registration?.status.routeRevision,
+    aclBinding: plan.acl && json(plan.acl, 'acl.json').binding_id,
     replicas: plan.deployments.map((d) => ({
       name: d.metadata.name,
       uid: d.metadata.uid,

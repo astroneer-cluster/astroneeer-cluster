@@ -58,9 +58,9 @@ K3S_KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 RENEWED=' '
 
 # Accepted settings. Each may come from --config, the environment or a prompt.
-KEYS=(PLAYIT PUBLIC_IP PLAYIT_KEY_1 PLAYIT_KEY_2 API_HOST NODE2_DISTRO AUTOSTART SERVER_COUNT STORAGE_CLASS)
+KEYS=(PLAYIT PUBLIC_IP PLAYIT_KEY_1 PLAYIT_KEY_2 API_HOST NODE2_DISTRO AUTOSTART SERVER_COUNT STORAGE_CLASS STATIC_IP_ACL ACL_API_DIGEST ACL_ROUTER_DIGEST)
 # Settings of each server, as SERVER_1_NAME, SERVER_2_NAME and so on.
-SERVER_KEYS='ID|NAME|PASSWORD|OWNER|MAX_PLAYERS|IP|PORT|ORIGIN|NODE|CONNECTION|LAN'
+SERVER_KEYS='ID|NAME|PASSWORD|OWNER|MAX_PLAYERS|IP|PORT|ORIGIN|NODE|CONNECTION|LAN|IP_ACL_PATH|EDGE_CIDR'
 MIXED=no
 # The relay of ROUTER_DIGEST does not start with more servers.
 ROUTER_LIMIT=128
@@ -96,6 +96,9 @@ Language
 Setting keys
   PLAYIT                yes uses Playit tunnels. no lets players connect to this computer directly.
   SERVER_1_CONNECTION   playit, router or server (no forwarding setup). Repeat for each server.
+  STATIC_IP_ACL         yes with ACL_API_DIGEST and ACL_ROUTER_DIGEST on one node
+  SERVER_1_IP_ACL_PATH  managed (verified source), upstream (translated), legacy (open)
+  SERVER_1_EDGE_CIDR    optional outer IPv4 network per direct port
   SERVER_1_LAN          reachable address of the relay host in router mode (Windows host on WSL)
   PUBLIC_IP             address for players without Playit. Looked up when empty.
   PLAYIT_KEY_1          key of the first Playit agent (required with Playit)
@@ -142,6 +145,11 @@ messages_en() {
     [lan_target]='{1} · LAN address of the relay host reachable from the router'
     [local_address]='{1} · Local or explicitly configured IPv4 address'
     [missing_lan]='{1} · Cannot verify the LAN target. Set SERVER_{2}_LAN to the reachable host address before forwarding UDP {3}. In WSL verify the Windows network first.'
+    [acl_error]='Cannot verify the ACL profile for {1}. Check the assignment, image digests and live policies. Keep the relay fenced until recovery.'
+    [acl_new]='{1} · An empty allowlist blocks everyone. Verify original sources and use HTTPS to admit players.'
+    [acl_edge]='{1} · The edge filter admits only {2} even after ACL changes.'
+    [acl_ready]='{1} · ACL applied. External access unverified.'
+    [acl_skip]='{1} · Player IP rules unsupported. Filter before translation.'
     [manual_rule]='{1} · Open the router administration page, select port forwarding, add UDP {2} → {3}:{2} and save. Reserve this LAN address. Test from outside the LAN. Public access is unverified.'
     [ask_public_ip]='Public IPv4 address that players use to reach this computer'
     [ask_key_1]='Key of the first Playit agent'
@@ -305,6 +313,9 @@ usage_ko() {
 설정 키
   PLAYIT                yes이면 Playit 터널을 씁니다. no이면 플레이어가 이 컴퓨터에 직접 접속합니다.
   SERVER_1_CONNECTION   서버별로 playit, router 또는 server(포트 포워딩 설정 생략)를 선택합니다.
+  STATIC_IP_ACL         단일 노드에서 yes, ACL_API_DIGEST 및 ACL_ROUTER_DIGEST 지정
+  SERVER_1_IP_ACL_PATH  managed(원본 주소 확인), upstream(주소 변환), legacy(개방)
+  SERVER_1_EDGE_CIDR    직접 연결 포트별 외부 IPv4 네트워크 제한(선택)
   SERVER_1_LAN          공유기에서 연결 가능한 릴레이 호스트 주소(WSL에서는 Windows 호스트)
   PUBLIC_IP             Playit 없이 플레이어가 접속할 주소. 비워 두면 조회합니다.
   PLAYIT_KEY_1          첫 번째 Playit 에이전트 키 (Playit을 쓸 때 필수)
@@ -351,6 +362,11 @@ messages_ko() {
     [lan_target]='{1} · 공유기에서 연결할 수 있는 릴레이 호스트의 LAN 주소'
     [local_address]='{1} · 로컬 주소 또는 지정한 IPv4 주소'
     [missing_lan]='{1} · LAN 대상을 확인하지 못했습니다. UDP {3} 포워딩 전에 연결 가능한 호스트 주소를 SERVER_{2}_LAN에 지정하세요. WSL에서는 먼저 Windows 네트워크를 확인하세요.'
+    [acl_error]='{1}의 ACL 구성을 확인하지 못했습니다. 할당, 이미지 다이제스트와 적용 중인 정책을 확인하고 복구할 때까지 릴레이를 차단하세요.'
+    [acl_new]='{1} · 빈 허용 목록은 모두를 차단합니다. 원본 주소가 유지되는지 확인하고 HTTPS로 플레이어를 허용하세요.'
+    [acl_edge]='{1} · ACL 변경 후에도 외부 필터는 {2} 범위만 통과시킵니다.'
+    [acl_ready]='{1} · ACL 적용을 확인했습니다. 외부 접속은 확인되지 않았습니다.'
+    [acl_skip]='{1} · 플레이어 IP 규칙을 지원하지 않습니다. 주소 변환 전에 필터를 적용하세요.'
     [manual_rule]='{1} · 공유기 관리자 페이지의 포트 포워딩 메뉴에서 UDP {2} → {3}:{2} 규칙을 추가하고 저장하세요. LAN 주소를 고정하고 외부에서 접속을 시험하세요. 외부 접속은 확인되지 않았습니다.'
     [ask_public_ip]='플레이어가 이 컴퓨터에 접속할 때 쓸 공인 IPv4 주소'
     [ask_key_1]='첫 번째 Playit 에이전트 키'
@@ -514,6 +530,9 @@ usage_ja() {
 設定キー
   PLAYIT                yes なら Playit トンネルを使います。no ならプレイヤーがこのコンピューターに直接接続します。
   SERVER_1_CONNECTION   サーバーごとに playit、router、server（転送設定なし）から選択します。
+  STATIC_IP_ACL         単一ノードで yes、ACL_API_DIGEST と ACL_ROUTER_DIGEST を指定
+  SERVER_1_IP_ACL_PATH  managed（送信元を確認済み）、upstream（変換あり）、legacy（開放）
+  SERVER_1_EDGE_CIDR    直接接続ポートごとに外側の IPv4 ネットワークを制限（任意）
   SERVER_1_LAN          ルーターから到達できるリレーホストのアドレス（WSL では Windows ホスト）
   PUBLIC_IP             Playit なしでプレイヤーが接続するアドレス。空の場合は取得します。
   PLAYIT_KEY_1          1 つ目の Playit エージェントのキー (Playit を使う場合は必須)
@@ -560,6 +579,11 @@ messages_ja() {
     [lan_target]='{1} · ルーターから到達できるリレーホストの LAN アドレス'
     [local_address]='{1} · ローカルまたは指定した IPv4 アドレス'
     [missing_lan]='{1} · LAN 宛先を確認できません。UDP {3} を転送する前に SERVER_{2}_LAN に到達できるホストのアドレスを指定してください。WSL では先に Windows ネットワークを確認してください。'
+    [acl_error]='{1} の ACL 構成を確認できません。割り当て、イメージのダイジェストとポリシーを確認し、復旧するまでリレーを遮断してください。'
+    [acl_new]='{1} · 空の許可リストは全員を遮断します。送信元が保持されることを確認し、HTTPS でプレイヤーを許可してください。'
+    [acl_edge]='{1} · ACL の変更後も外側のフィルターを通過できるのは {2} の範囲だけです。'
+    [acl_ready]='{1} · ACL の適用を確認しました。外部からの接続は未確認です。'
+    [acl_skip]='{1} · プレイヤー IP ルールには非対応です。変換前にフィルターを適用してください。'
     [manual_rule]='{1} · ルーター管理画面のポート転送メニューで UDP {2} → {3}:{2} を追加して保存してください。LAN アドレスを固定し、外部から接続を確認してください。外部接続は未確認です。'
     [ask_public_ip]='プレイヤーがこのコンピューターに接続するためのグローバル IPv4 アドレス'
     [ask_key_1]='1 つ目の Playit エージェントのキー'
@@ -1468,18 +1492,234 @@ persist_host() {
 
 # ---------------------------------------------------------------- site
 
+# The confirmed bindings survive interruptions separately from servers.env and the live policy.
+acl_enabled() { [ "${STATIC_IP_ACL:-no}" = yes ]; }
+declare -A ACL_PATH=() ACL_BINDING=() ACL_EDGE=() ACL_NEW=()
+acl_saved() { sed -n "s/^$1=//p" "$WORK/acl.env" 2>/dev/null || true; }
+acl_plan() {
+  local id n choice old edge stored binding
+  if ! acl_enabled; then
+    [ "${STATIC_IP_ACL:-no}" = no ] && [ ! -e "$WORK/acl.env" ] && [ -z "${ACL_ROUTER_DIGEST:-}${ACL_API_DIGEST:-}" ] || die acl_error "STATIC_IP_ACL"
+    for ((n=1; n<=SERVER_COUNT; n++)); do
+      [ -z "$(setting "$n" IP_ACL_PATH)$(setting "$n" EDGE_CIDR)" ] || die acl_error "${SERVERS[n-1]}"
+    done
+    return 0
+  fi
+  [[ -z ${NODE2_NAME:-} && ${ACL_ROUTER_DIGEST:-} =~ ^sha256:[0-9a-f]{64}$ && ${ACL_API_DIGEST:-} =~ ^sha256:[0-9a-f]{64}$ ]] ||
+    die acl_error "STATIC_IP_ACL"
+  API_DIGEST=$ACL_API_DIGEST ROUTER_DIGEST=$ACL_ROUTER_DIGEST
+  for ((n=1; n<=SERVER_COUNT; n++)); do
+    id=${SERVERS[n-1]}
+    choice=$(setting "$n" IP_ACL_PATH) edge=$(setting "$n" EDGE_CIDR)
+    old=$(acl_saved "PATH_$id") binding=$(acl_saved "BINDING_$id") stored=$(acl_saved "EDGE_$id")
+    if [ -n "$old" ]; then
+      choice=${choice:-$old}
+      [[ $old = "$choice" || $old = legacy && $choice = managed ]] || die acl_error "$id"
+    fi
+    if [ "$(connection "$n")" = playit ]; then
+      choice=${choice:-upstream}
+      [ "$choice" = upstream ] && [ -z "$edge$stored" ] || die acl_error "$id"
+    elif [ -z "$choice" ] && [ -n "$(saved "PORT_$id")" ]; then choice=legacy; fi
+    [[ $choice =~ ^(managed|upstream|legacy)$ ]] || die acl_error "$id"
+    edge=${edge:-$stored}
+    if [ -n "$edge" ]; then
+      [[ -z $stored || $stored = "$edge" ]] && valid_ip "${edge%/*}" && [[ $edge =~ /(3[0-2]|[12][0-9]|[1-9])$ ]] || die acl_error "$id"
+      node -e 'const [ip,n]=process.argv[1].split("/"); if (ip.split(".").reduce((x,b)=>x*256+Number(b),0)%2**(32-n)) process.exit(1)' "$edge" || die acl_error "$id"
+      note acl_edge "$id" "$edge"
+    fi
+    if [ "$choice" = managed ]; then
+      if [ "$old" = managed ]; then
+        [[ $binding =~ ^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ ]] &&
+          [ "$(acl_saved "PORT_$id")" = "$(setting "$n" PORT)" ] || die acl_error "$id"
+        ACL_NEW[$id]=$(acl_saved "NEW_$id")
+      else
+        binding=$(node -p "require('crypto').randomUUID()")
+        ACL_NEW[$id]=yes
+      fi
+      if [ "${ACL_NEW[$id]:-}" = yes ]; then note acl_new "$id"; fi
+    else
+      [ -z "$binding" ] || die acl_error "$id"
+      note acl_skip "$id"
+    fi
+    ACL_PATH[$id]=$choice ACL_BINDING[$id]=$binding ACL_EDGE[$id]=$edge
+    show "$id · IP ACL $choice · UDP $(setting "$n" PORT)"
+  done
+}
+
+save_acl() {
+  local id n next
+  next=$(mktemp "$WORK/acl.XXXXXXXX")
+  {
+    for ((n=1; n<=SERVER_COUNT; n++)); do
+      id=${SERVERS[n-1]}
+      echo "PATH_$id=${ACL_PATH[$id]}"
+      echo "PORT_$id=$(setting "$n" PORT)"
+      echo "BINDING_$id=${ACL_BINDING[$id]}"
+      echo "NEW_$id=${ACL_NEW[$id]:-no}"
+      echo "EDGE_$id=${ACL_EDGE[$id]}"
+    done
+  } > "$next"
+  mv "$next" "$WORK/acl.env"
+}
+
+acl_applied() { # id port binding
+  curl --silent --fail --max-time 8 --cacert "$PKI/ingress-ca.crt" \
+    -H @<(printf 'Authorization: Bearer %s\n' "$(cat "$PKI/operator.token")") \
+    "https://$API_HOST/api/$1/ip-acl" | node -e '
+      const [id, port, binding] = process.argv.slice(1)
+      const p = JSON.parse(require("fs").readFileSync(0,"utf8"))
+      if (p.status !== "applied" || p.binding_id !== binding || p.server_id !== id ||
+          p.listener_port !== Number(port) || !Number.isSafeInteger(p.desired_revision) ||
+          p.desired_revision < 1 || p.desired_revision !== p.applied_revision) process.exit(1)
+    ' "$@"
+}
+
+verify_acl() {
+  local id n
+  for ((n=1; n<=SERVER_COUNT; n++)); do
+    id=${SERVERS[n-1]}
+    [ "${ACL_PATH[$id]}" = managed ] || continue
+    wait_for 90 "IP ACL $id" acl_applied "$id" "$(setting "$n" PORT)" "${ACL_BINDING[$id]}"
+    note acl_ready "$id"
+  done
+}
+
+# Refuse to replace a managed registry, even after loss of the local configuration.
+check_acl_site() {
+  local name id n path ns
+  name=$(k -n astro-router get deployment astro-router-relay --ignore-not-found \
+    -o jsonpath='{.spec.template.spec.volumes[?(@.name=="registry")].configMap.name}') || die cluster_lookup
+  if [ -n "$name" ]; then
+    [[ $name =~ ^astro-router-registry(-[a-z0-9]+)?$ ]] || die acl_error "$name"
+    k -n astro-router get configmap "$name" -o jsonpath='{.data.registry\.json}' > "$RUN/acl-live.json" || die cluster_lookup
+    if grep -q '"ip_acl_path"' "$RUN/acl-live.json"; then
+      acl_enabled && [ -f "$WORK/acl.env" ] || die acl_error "$name"
+      node - "$RUN/acl-live.json" "$WORK/acl.env" <<'EOF' || die acl_error "$name"
+const fs = require('fs')
+const [registry, saved] = process.argv.slice(2).map(file => fs.readFileSync(file,'utf8'))
+const old = new Map(saved.trim().split('\n').map(row => row.split('=')))
+for (const route of JSON.parse(registry).servers) {
+  const key = route.server_id
+  if (route.ip_acl_path === 'legacy' && old.get('PATH_'+key) === 'managed' && !route.ip_acl_binding_id) continue
+  if (old.get('PATH_'+key) !== route.ip_acl_path ||
+      old.get('BINDING_'+key) !== (route.ip_acl_binding_id || '') ||
+      Number(old.get('PORT_'+key)) !== route.listener_port) process.exit(1)
+}
+EOF
+    fi
+  fi
+  acl_enabled || return 0
+  # A broader matching grant in either namespace defeats a narrower edge rule.
+  for ns in astro-router astro-servers; do
+    k -n "$ns" get networkpolicies -o json | node -e '
+      const router = process.argv[1] === "astro-router"
+      const owned = router ? ["relay-from-game-ingress","relay-from-outside","relay-from-playit","control-from-relay",
+        "api-from-traefik","control-from-api"] : ["game-ingress","checker-management-from-api"]
+      for (const p of JSON.parse(require("fs").readFileSync(0,"utf8")).items) {
+        if (p.spec.ingress?.length && !owned.includes(p.metadata.name)) process.exit(1)
+      }
+    ' "$ns" || die acl_error "$ns"
+  done
+  for ((n=1; n<=SERVER_COUNT; n++)); do
+    id=${SERVERS[n-1]} path=${ACL_PATH[$id]}
+    [ -z "$(k -n astro-router get configmap "astroctl-retired-$id" --ignore-not-found -o name || echo failed)" ] || die acl_error "$id"
+    k -n astro-router get configmap "astro-router-acl-$id" --ignore-not-found -o json > "$RUN/acl-$id.json" || die cluster_lookup
+    if [ -s "$RUN/acl-$id.json" ]; then
+      [ "$path" = managed ] || die acl_error "$id"
+      node - "$RUN/acl-$id.json" "$id" "$(setting "$n" PORT)" "${ACL_BINDING[$id]}" <<'EOF' || die acl_error "$id"
+const [file, id, port, binding] = process.argv.slice(2)
+const cm = JSON.parse(require('fs').readFileSync(file,'utf8'))
+const p = JSON.parse(cm.data['acl.json'])
+if (cm.immutable || cm.metadata.deletionTimestamp || cm.metadata.ownerReferences?.length ||
+    p.server_id !== id || p.listener_port !== Number(port) || p.binding_id !== binding ||
+    !Number.isSafeInteger(p.desired_revision) || p.desired_revision < 1 ||
+    !['open','allowlist'].includes(p.mode) || !Array.isArray(p.entries) || !Array.isArray(p.replays)) process.exit(1)
+EOF
+      ACL_NEW[$id]=no
+    elif [ "$path" = managed ]; then
+      [ "${ACL_NEW[$id]}" = yes ] || die acl_error "$id"
+    fi
+  done
+}
+
+# Compare the effective ingress after apply and pruning, before restoring the first replica.
+audit_acl_ingress() {
+  local ns
+  for ns in astro-router astro-servers; do
+    k -n "$ns" get networkpolicies -o json | node -e '
+      const fs = require("fs"), equal = require("util").isDeepStrictEqual
+      const [file, ns] = process.argv.slice(1)
+      const policies = items => items.filter(p => p.kind === "NetworkPolicy" && p.metadata.namespace === ns)
+      const desired = policies(JSON.parse(fs.readFileSync(file,"utf8")).items)
+      const live = policies(JSON.parse(fs.readFileSync(0,"utf8")).items)
+      for (const p of desired) {
+        const spec = live.find(o => o.metadata.name === p.metadata.name)?.spec
+        if (!spec || !equal(spec.podSelector, p.spec.podSelector) ||
+            !equal(spec.ingress || [], p.spec.ingress || []) ||
+            !equal(spec.policyTypes, p.spec.policyTypes)) process.exit(1)
+      }
+      if (live.some(o => o.spec.ingress?.length && !desired.some(p => p.metadata.name === o.metadata.name))) process.exit(1)
+    ' "$RUN/site.json" "$ns" || die acl_error "$ns"
+  done
+}
+
+# New state is create-only. Never include the mutable ConfigMaps in apply or pruning.
+seed_acl() {
+  local id n
+  save_acl
+  for ((n=1; n<=SERVER_COUNT; n++)); do
+    id=${SERVERS[n-1]}
+    [ "${ACL_NEW[$id]:-}" = yes ] || continue
+    k -n astro-router create configmap "astro-router-acl-$id" \
+      --from-literal=acl.json="{\"server_id\":\"$id\",\"binding_id\":\"${ACL_BINDING[$id]}\",\"listener_port\":$(setting "$n" PORT),\"mode\":\"allowlist\",\"entries\":[],\"desired_revision\":1,\"replays\":[]}"
+    ACL_NEW[$id]=no
+  done
+  save_acl
+}
+
+# Run the approved digest without credentials. A legacy capability report is insufficient.
+check_acl_image() {
+  local name="acl-check-$RANDOM-$RANDOM" result=
+  k -n astro-router run "$name" --restart=Never \
+    --image="$ROUTER_IMAGE@$ROUTER_DIGEST" --image-pull-policy=IfNotPresent \
+    --overrides='{"spec":{"automountServiceAccountToken":false,"activeDeadlineSeconds":60,"securityContext":{"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}}}' \
+    -- capabilities >/dev/null || die acl_error "$ROUTER_IMAGE"
+  # The process can finish before kubectl attaches. Read its retained logs after completion.
+  if k -n astro-router wait --for=jsonpath='{.status.phase}'=Succeeded "pod/$name" --timeout=75s >/dev/null; then
+    result=$(k -n astro-router logs "$name") || result=
+  fi
+  k -n astro-router delete --ignore-not-found "pod/$name" >/dev/null
+  grep -qx 'static-ip-acl/v1' <<< "$result" || die acl_error "$ROUTER_IMAGE"
+}
+
+# Remove the old host ports before the controller, registry or edge policies can change.
+drain_acl_relay() {
+  local current
+  current=$(k -n astro-router get deployment astro-router-relay --ignore-not-found -o name) || die cluster_lookup
+  [ -n "$current" ] || return 0
+  k -n astro-router scale deployment/astro-router-relay --replicas=0
+  wait_for 120 astro-router-relay acl_relay_gone
+  sleep 15
+}
+acl_relay_gone() {
+  local pods
+  pods=$(k -n astro-router get pods -l app.kubernetes.io/name=astro-router-relay -o name) && [ -z "$pods" ]
+}
+
 # List the chosen servers in the registry and the API. kustomize names both ConfigMaps after their content.
 server_lists() {  # overlays-dir "id ip port origin"...
   ASTRO_VIEWER_ID=$(saved VIEWER_ID) node - "$@" <<'EOF'
 const fs = require('fs')
 const [base, ...args] = process.argv.slice(2)
-const servers = args.map((s) => s.split(' ')).map(([id, ip, port]) => ({ id, ip, port: Number(port) }))
+const servers = args.map((s) => s.split(' ')).map(([id, ip, port, , , path, binding]) =>
+  ({ id, ip, port: Number(port), path, binding }))
 const read = (file) => JSON.parse(fs.readFileSync(base + file, 'utf8'))
 const write = (file, data) => fs.writeFileSync(base + '/site-setup/' + file, JSON.stringify(data, null, 2) + '\n')
 const registry = read('/site/registry.json'), config = read('/single-node-lifecycle/config.json')
 const route = registry.servers.find((s) => s.server_id === 'factory')
-registry.servers = servers.map(({ id, ip, port }) =>
-  ({ ...route, server_id: id, endpoint: ip + ':' + port, listener_port: port, game_service_port: port }))
+registry.servers = servers.map(({ id, ip, port, path, binding }) =>
+  ({ ...route, server_id: id, endpoint: ip + ':' + port, listener_port: port, game_service_port: port,
+    ...(path && { ip_acl_path: path }), ...(binding && { ip_acl_binding_id: binding }) }))
 config.servers = servers.map(({ id }) => ({ id, checker_url: `https://${id}-checker.astro-servers.svc:8444` }))
 // The template grants a caller either both servers or only the first one.
 for (const caller of config.callers) {
@@ -1497,11 +1737,11 @@ EOF
 place_servers() {  # rendered-yaml output-json "id ip port origin"...
   local yaml=$1; shift
   kubectl patch --local --type=merge -p '{}' -f "$yaml" -o json > "$1.tmp" || return 1
-  node - "$@" <<'EOF'
+  ACL_NODE=${NODE1_NAME:-} node - "$@" <<'EOF'
 const fs = require('fs')
 const [output, ...args] = process.argv.slice(2)
-const servers = args.map((s) => s.split(' ')).map(([id, ip, port, origin, mode]) =>
-  ({ id, ip, port: Number(port), origin, direct: mode !== 'playit' }))
+const servers = args.map((s) => s.split(' ')).map(([id, ip, port, origin, mode, path, , edge]) =>
+  ({ id, ip, port: Number(port), origin, direct: mode !== 'playit', path, edge }))
 // kubectl prints the objects one after another. Only their last line is a brace without indentation.
 const objects = fs.readFileSync(output + '.tmp', 'utf8').split(/(?<=^\})\n/m).filter((text) => text.trim())
   .map((text) => JSON.parse(text)).flatMap((o) => (o.kind === 'List' ? o.items : [o]))
@@ -1555,6 +1795,53 @@ for (const o of shared) {
     const { hostPort } = named(relay.ports, 'factory')
     relay.ports = servers.map(({ id, port, direct }) => ({ name: id, containerPort: port, ...(direct && hostPort && { hostPort: port }), protocol: 'UDP' }))
   }
+}
+// The static site uses the private controller identity and a dedicated relay client CA.
+if (servers.some(s => s.path)) {
+  const ns = 'astro-router', control = 'astro-router-control', relay = 'astro-router-relay'
+  const select = (kind, name) => shared.find(o => o.kind === kind && o.metadata.name === name && o.metadata.namespace === ns)
+  const pod = name => select('Deployment', name).spec.template.spec
+  const target = (name, container, settings, secret) => {
+    const spec = pod(name), c = named(spec.containers, container)
+    spec.securityContext.fsGroup = 1000
+    spec.volumes.push({ name: 'relay-tls', secret: { secretName: secret, defaultMode: 0o440 } })
+    c.volumeMounts.push({ name: 'relay-tls', mountPath: '/tls/relay', readOnly: true })
+    c.env.push(...Object.entries({ STATIC_IP_ACL_ENABLED:'true', ...settings }).map(([key,value]) => ({name:'ROUTER_'+key,value})))
+    return c
+  }
+  target(control, 'control', {
+    SINGLE_NODE_HOSTNAME: process.env.ACL_NODE,
+    RELAY_CONTROL_LISTEN:'0.0.0.0:8445', RELAY_CLIENT_CA_FILE:'/tls/relay/client-ca.crt'
+  }, 'astro-relay-client-ca')
+  const client = target(relay, 'relay', {
+    RELAY_SERVER_CA_FILE:'/tls/relay/ca.crt', RELAY_CLIENT_CERT_FILE:'/tls/relay/tls.crt', RELAY_CLIENT_KEY_FILE:'/tls/relay/tls.key'
+  }, 'astro-relay-client')
+  // Keep host ports closed until all assignments, roles and NetworkPolicies have been applied.
+  select('Deployment',relay).spec.replicas = 0
+  for (const field of ['name','uid']) client.env.push({
+    name: 'ROUTER_POD_'+field.toUpperCase(), valueFrom:{fieldRef:{fieldPath:'metadata.'+field}}
+  })
+  select('Service', control).spec.ports.push({ name:'relay', port:8445, targetPort:8445, protocol:'TCP' })
+  const labels = name => ({ matchLabels:{'app.kubernetes.io/name':name} })
+  shared.push({apiVersion:'networking.k8s.io/v1', kind:'NetworkPolicy',
+    metadata:{namespace:ns,name:'control-from-relay'}, spec:{
+      podSelector:labels(control),policyTypes:['Ingress'],
+      ingress:[{from:[{podSelector:labels(relay)}],ports:[{protocol:'TCP',port:8445}]}]
+    }})
+  const role = (name, rules) => {
+    const meta = {apiVersion:'rbac.authorization.k8s.io/v1', metadata:{namespace:ns,name}}
+    shared.push({...meta,kind:'Role',rules}, {...meta,kind:'RoleBinding',
+      subjects:[{kind:'ServiceAccount',name:control,namespace:ns}],
+      roleRef:{apiGroup:'rbac.authorization.k8s.io',kind:'Role',name}})
+  }
+  const resourceNames = servers.filter(s=>s.path==='managed').map(s=>'astro-router-acl-'+s.id)
+  role('astro-router-acl',resourceNames.length ? [{apiGroups:[''],resources:['configmaps'],resourceNames,verbs:['get','update']}] : [])
+  role('astro-router-relay-identity',[{apiGroups:[''],resources:['pods'],verbs:['get']}])
+  select('NetworkPolicy','relay-from-game-ingress').spec.ingress = []
+  const outside = select('NetworkPolicy','relay-from-outside')
+  if (outside) outside.spec.ingress = servers.filter(s=>s.direct).map(({id,edge})=>({
+    from:[{ipBlock:{cidr:edge || '0.0.0.0/0'}}],ports:[{protocol:'UDP',port:id}]
+  }))
 }
 fs.writeFileSync(output, JSON.stringify({ apiVersion: 'v1', kind: 'List', items: [...shared, ...copies] }))
 console.log(shared.length + copies.length)
@@ -1782,10 +2069,11 @@ EOF
 }
 
 stage_site() {
-  local overlays=$SITE_HOME/cluster/deploy/k3s/overlays n resources servers=() address
+  local overlays=$SITE_HOME/cluster/deploy/k3s/overlays n resources servers=() address id
   say stage
   for ((n = 1; n <= SERVER_COUNT; n++)); do
-    servers+=("${SERVERS[n - 1]} $(setting "$n" IP) $(setting "$n" PORT) $(setting "$n" ORIGIN) $(connection "$n")")
+    id=${SERVERS[n - 1]}
+    servers+=("$id $(setting "$n" IP) $(setting "$n" PORT) $(setting "$n" ORIGIN) $(connection "$n") ${ACL_PATH[$id]:-} ${ACL_BINDING[$id]:-} ${ACL_EDGE[$id]:-}")
   done
   # astroctl refuses a new address for an existing site. The site is only a template here, so repeat its own.
   address=${servers[0]#* }
@@ -1819,6 +2107,7 @@ AUTHORITIES=(checker-server-ca control-server-ca ingress-ca health-client-ca man
 # Every certificate with its authority, use and names.
 leaves() {  # hostname ids...
   local id
+  if acl_enabled; then echo "router-relay relay-client-ca clientAuth astro-router-relay"; fi
   cat <<EOF
 router-control control-server-ca serverAuth astro-router-control.astro-router.svc
 ingress ingress-ca serverAuth $1${API_IPS[*]:+ ${API_IPS[*]}}
@@ -1869,6 +2158,17 @@ leaf() {  # name ca usage names
 
 make_pki() {  # output-dir hostname
   local name ca usage dns
+  if acl_enabled; then
+    AUTHORITIES+=(relay-client-ca)
+    if [ -d "$1" ]; then
+      (
+        umask 077; cd "$1"
+        if [ ! -s relay-client-ca.crt ]; then authority relay-client-ca; fi
+        if [ ! -s router-relay.crt ]; then leaf router-relay relay-client-ca clientAuth astro-router-relay; fi
+        own_certificate router-relay relay-client-ca || die acl_error "router-relay"
+      )
+    fi
+  fi
   [ -e "$1" ] && return
   say pki
   # An interrupted run leaves certificates of CAs that are created again here.
@@ -2017,6 +2317,14 @@ create_secrets() {
   local s
   say secrets
   k apply -f "$SITE_HOME/cluster/deploy/k3s/base/namespaces.yaml"
+  if acl_enabled; then
+    check_acl_image
+    drain_acl_relay
+    seed_acl
+    secret astro-router astro-relay-client --from-file=tls.crt="$PKI/router-relay.crt" \
+      --from-file=tls.key="$PKI/router-relay.key" --from-file=ca.crt="$PKI/control-server-ca.crt"
+    secret astro-router astro-relay-client-ca --from-file=client-ca.crt="$PKI/relay-client-ca.crt"
+  fi
   for s in "${SERVERS[@]}"; do
     # The same initial state as astroctl cluster bootstrap, which knows only the default IDs.
     if [ -z "$(k -n astro-router get configmap "astro-router-state-$s" --ignore-not-found -o name)" ]; then
@@ -2308,6 +2616,11 @@ deploy() {
   k apply -f "$RUN/apply.json" > "$WORK/apply.log"
   grep -v unchanged "$WORK/apply.log" || true
   drop_unused
+  if acl_enabled; then
+    audit_acl_ingress
+    k -n astro-router rollout status deploy/astro-router-control --timeout=300s
+    k -n astro-router scale deployment/astro-router-relay --replicas=1
+  fi
   for s in astro-api astro-router-control astro-router-relay playit-agent ${NODE2_NAME:+playit-agent-2}; do
     if direct && [ "$s" = playit-agent ]; then continue; fi
     k -n astro-router rollout status "deploy/$s" --timeout=300s
@@ -2612,6 +2925,7 @@ main() {
   check_values
 
   say plan
+  acl_plan
   if [ -n "$NODE2_NAME" ]; then note plan_nodes "$NODE1_NAME" "$NODE2_NAME"; else note plan_node "$NODE1_NAME"; fi
   for ((n = 1; n <= SERVER_COUNT; n++)); do
     show "${SERVERS[n - 1]}: $(setting "$n" IP):$(setting "$n" PORT) → $(setting "$n" ORIGIN)"
@@ -2625,6 +2939,7 @@ main() {
   install_k3s
   check_deployed
   check_placement
+  check_acl_site
   save_servers
   install_astroctl
   persist_host
@@ -2638,6 +2953,7 @@ main() {
   deploy
   restart_checkers
   login
+  if acl_enabled; then verify_acl; fi
   write_agent_files
   for ((n = 1; n <= SERVER_COUNT; n++)); do configure_game "${SERVERS[n - 1]}" "$n"; done
   if [ "$START" = yes ]; then start_games "${SERVERS[@]}"; fi

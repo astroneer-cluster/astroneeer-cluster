@@ -93,6 +93,7 @@ function gateway() {
                   listener_port: 8777,
                   game_service_port: 8777,
                   ip_acl_path: state.managed ? 'managed' : undefined,
+                  ip_acl_binding_id: state.managed ? '11111111-1111-4111-8111-111111111111' : undefined,
                 },
               ],
             }),
@@ -185,6 +186,29 @@ it('retains changed mappings and handles confirmed absence', async () => {
   state.entry = ''
   expect((await cleanup()).status).toBe('absent')
   expect(state.writes).toEqual(['add'])
+})
+it('verifies the exact managed binding twice before opening its port', async () => {
+  const { state, run } = gateway()
+  state.managed = true
+  const view = {
+    server_id: 'base',
+    listener_port: 8777,
+    binding_id: '11111111-1111-4111-8111-111111111111',
+    desired_revision: 9,
+    applied_revision: 9,
+    status: 'applied',
+    mode: 'allowlist',
+    entries: [],
+  }
+  const check = vi.fn(async () => view)
+  const attempt = () => offerMapping(home, 'base', { run, check, confirm: async () => true }, 'astroneer')
+  check.mockResolvedValueOnce({ ...view, listener_port: 8778 })
+  expect((await attempt()).status).toBe('manual')
+  check.mockResolvedValueOnce(view).mockResolvedValueOnce({ ...view, desired_revision: 10 })
+  expect((await attempt()).status).toBe('manual')
+  expect(state.writes).toEqual([])
+  expect((await attempt()).status).toBe('verified')
+  expect(check).toHaveBeenCalledTimes(5)
 })
 it('never exposes an unverified managed listener or a WSL gateway', async () => {
   const { offer, state, run } = gateway()

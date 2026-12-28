@@ -9,6 +9,7 @@ import { isDeepStrictEqual as equal } from 'node:util'
 import { z } from 'zod'
 import { serverId } from './contract.js'
 import { messages } from './messages/index.js'
+import { current, transport } from './profile.js'
 
 const text = messages.gateway
 const entry = z.strictObject({
@@ -26,7 +27,11 @@ const entry = z.strictObject({
 })
 type Entry = z.infer<typeof entry>
 type Run = (file: string, args: string[]) => string
-export type Gateway = { run?: Run; confirm: (question: string) => Promise<boolean> }
+export type Gateway = {
+  run?: Run
+  confirm: (question: string) => Promise<boolean>
+  check?: () => Promise<unknown>
+}
 type Target = { server: string; lan: string; wan: string; port: number }
 type RecordView = Target & { owned: boolean; record?: Entry }
 const runLocal: Run = (file, args) =>
@@ -225,7 +230,7 @@ function report(target: RecordView, status: Status, remove = false) {
   return { status, rule, message: [rule, text[status], hint].filter(Boolean).join(' ') }
 }
 
-function liveTarget(t: Target, run: Run, context: string) {
+async function liveTarget(t: Target, run: Run, context: string, check: () => Promise<unknown>) {
   if (
     context !== 'astroneer' ||
     (run === runLocal && (process.platform !== 'linux' || /microsoft/i.test(release())))
@@ -260,9 +265,24 @@ function liveTarget(t: Target, run: Run, context: string) {
     route.listener_port !== t.port ||
     route.endpoint !== t.wan + ':' + t.port ||
     route.game_service_port !== t.port ||
-    (route.ip_acl_path && route.ip_acl_path !== 'legacy')
+    ![undefined, 'legacy', 'managed'].includes(route.ip_acl_path)
   )
     throw Error(text.invalid)
+  if (route.ip_acl_path === 'managed') {
+    const policy = z
+      .object({
+        binding_id: z.uuid(),
+        server_id: z.literal(t.server),
+        listener_port: z.literal(t.port),
+        desired_revision: z.int().positive(),
+        applied_revision: z.int().positive(),
+        status: z.literal('applied'),
+        mode: z.enum(['open', 'allowlist']),
+      })
+      .parse(await check())
+    if (policy.binding_id !== route.ip_acl_binding_id || policy.applied_revision !== policy.desired_revision)
+      throw Error(text.invalid)
+  }
   const workload = get('astro-servers', 'statefulset/' + t.server).metadata.uid
   if (typeof workload !== 'string' || !workload) throw Error(text.invalid)
   return workload
@@ -271,7 +291,7 @@ function liveTarget(t: Target, run: Run, context: string) {
 export async function offerMapping(
   home: string,
   server: string,
-  { run = runLocal, confirm }: Gateway,
+  { run = runLocal, confirm, check = () => transport(current(home))('/api/' + server + '/ip-acl') }: Gateway,
   context: string,
 ) {
   const t = active(home, server)
@@ -280,14 +300,14 @@ export async function offerMapping(
   let started = false
   try {
     return await locked(home, async () => {
-      const workload = liveTarget(t, run, context)
+      const workload = await liveTarget(t, run, context, check)
       const before = inspect(t, run)
       if (t.record && t.record.workload === workload && t.owned && exact(before, t.record))
         return report(t, 'verified')
       if (before.mapping || t.record || !(await confirm(text.add(describe(t).rule)))) return manual
       if (
         !equal(active(home, server), t) ||
-        liveTarget(t, run, context) !== workload ||
+        (await liveTarget(t, run, context, check)) !== workload ||
         !equal(inspect(t, run), before)
       )
         return manual

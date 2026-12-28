@@ -390,6 +390,27 @@ function lab(dynamic = false) {
     })
   return {
     go,
+    manage() {
+      const binding = '11111111-1111-4111-8111-111111111111'
+      Object.assign(routes[0], { ip_acl_path: 'managed', ip_acl_binding_id: binding })
+      registry.data['registry.json'] = JSON.stringify({ servers: routes })
+      const policy = cm(router, 'astro-router-acl-red', 'acl.json', {
+        server_id: 'red',
+        listener_port: 2001,
+        binding_id: binding,
+      })
+      const acl = add(
+        'roles.rbac.authorization.k8s.io',
+        'astro-router-acl',
+        {
+          rules: [
+            { resources: ['configmaps'], resourceNames: ['astro-router-acl-red'], verbs: ['get', 'update'] },
+          ],
+        },
+        router,
+      )
+      return { acl, policy }
+    },
     services,
     writes,
     objects,
@@ -417,6 +438,18 @@ it('previews without writes and requires the ID and a maintenance window', async
   await expect(x.go({ ...apply, confirm: 'blue' })).rejects.toThrow()
   await expect(x.go({ ...apply, maintenance: false })).rejects.toThrow()
   expect(x.writes).toEqual([])
+})
+it('retires only the verified binding without widening access to all ConfigMaps', async () => {
+  const x = lab()
+  const { acl, policy } = x.manage()
+  const original = policy.data['acl.json']
+  policy.data['acl.json'] = original.replace('11111111-', '22222222-')
+  await expect(x.go()).rejects.toThrow()
+  expect(x.writes).toEqual([])
+  policy.data['acl.json'] = original
+  await x.go()
+  expect(acl.rules ?? []).toEqual([])
+  expect(x.objects.has(router + '/configmaps/astro-router-acl-red')).toBe(false)
 })
 it('previews a saved router rule and retains manual ownership through deletion', async () => {
   const x = lab()
