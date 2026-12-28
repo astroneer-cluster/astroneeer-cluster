@@ -418,6 +418,18 @@ it('previews without writes and requires the ID and a maintenance window', async
   await expect(x.go({ ...apply, maintenance: false })).rejects.toThrow()
   expect(x.writes).toEqual([])
 })
+it('previews a saved router rule and retains manual ownership through deletion', async () => {
+  const x = lab()
+  writeFileSync(
+    join(home, 'setup/network.env'),
+    'CONNECTION_red=router\nADDRESS_red=192.0.2.1\nLAN_red=192.168.0.7\n',
+    { mode: 0o600 },
+  )
+  const preview = await x.go({ context: 'test' })
+  expect(preview.text).toContain('UDP 2001 → 192.168.0.7:2001')
+  expect(x.writes).toEqual([])
+  expect((await x.go()).data).toMatchObject({ gateway: { status: 'retained' } })
+})
 it('refuses retained storage before stopping any workload', async () => {
   const x = lab()
   x.pv.spec.persistentVolumeReclaimPolicy = 'Retain'

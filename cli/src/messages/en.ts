@@ -159,6 +159,19 @@ export const en = {
     restoreNext:
       'Check the binding of the restored PVC and the contents of the world. The game still uses its original PVC.',
   },
+  gateway: {
+    invalid: 'Cannot verify the saved connection and gateway.',
+    offer: 'After deletion you can separately authorize removal of the verified mapping.',
+    manual: 'Check the router forwarding menu for a conflict or double NAT. If needed add this exact rule, save it, reserve the LAN address and test from another network.',
+    manualRemove: 'In the router administration page, check port forwarding. Remove only this rule if it still belongs to this server and save.',
+    verified: 'Mapping verified. Test connectivity from another network.',
+    pending: 'Could not verify the result. Keep the local gateway record.',
+    retained: 'Mapping retained.',
+    removed: 'Removal verified.',
+    absent: 'Already absent.',
+    add: (rule: string) => rule + ' Create this rule on the router? Continue only if no one else is editing it.',
+    remove: (rule: string) => rule + ' Also remove this router rule? Continue only if no one else is editing it.',
+  },
   deletion: {
     storage: 'Cannot verify writer exclusion. Deletion requires node-bound K3s local-path storage.',
     router: 'API-created servers require a ready, digest-pinned router with skip-terminating-registrations/v1. Check the image and access to the control Pods.',

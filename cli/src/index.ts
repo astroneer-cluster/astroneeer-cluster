@@ -8,6 +8,7 @@ import { connect, login, logout, type Options } from './api.js'
 import { failed } from './contract.js'
 import { setAdmin } from './admin.js'
 import { deleteServer } from './delete.js'
+import { consent, offerMapping, retryCleanup } from './gateway.js'
 import { agentFiles } from './agent-files.js'
 import { bootstrap, deploy, install, playit, upgrade } from './deploy.js'
 import { layout, text } from './help.js'
@@ -277,12 +278,27 @@ apply(cli.command('admin <server> <profile>'))
     const result = await setAdmin(server, profile, o, { api: client, note: progress })
     print(result.data, result.text)
   })
+target(cli.command('gateway <server>'))
+  .description(text.gateway)
+  .option('--cleanup', text.cleanup)
+  .action(async (server, o) => {
+    const auth = { confirm: cli.opts().json ? async () => false : consent }
+    const result = o.cleanup
+      ? await retryCleanup(home(), server, auth, o.context)
+      : await offerMapping(home(), server, auth, o.context)
+    print(result, result.message)
+    if (result.status === 'pending') process.exitCode = 1
+  })
 apply(cli.command('delete <server>'))
   .description(text.delete)
   .option('--confirm <server>', text.confirmDeletion)
   .option('--maintenance', text.maintenance)
   .action(async (server, o) => {
-    const result = await deleteServer(home(), server, o, { api: client, note: progress })
+    const result = await deleteServer(home(), server, o, {
+      api: client,
+      note: progress,
+      gateway: { confirm: cli.opts().json ? async () => false : consent },
+    })
     print(result.data, result.text)
   })
 apply(cli.command('backup <server>'))

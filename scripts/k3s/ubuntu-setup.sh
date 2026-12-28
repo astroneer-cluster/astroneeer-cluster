@@ -60,7 +60,8 @@ RENEWED=' '
 # Accepted settings. Each may come from --config, the environment or a prompt.
 KEYS=(PLAYIT PUBLIC_IP PLAYIT_KEY_1 PLAYIT_KEY_2 API_HOST NODE2_DISTRO AUTOSTART SERVER_COUNT STORAGE_CLASS)
 # Settings of each server, as SERVER_1_NAME, SERVER_2_NAME and so on.
-SERVER_KEYS='ID|NAME|PASSWORD|OWNER|MAX_PLAYERS|IP|PORT|ORIGIN|NODE'
+SERVER_KEYS='ID|NAME|PASSWORD|OWNER|MAX_PLAYERS|IP|PORT|ORIGIN|NODE|CONNECTION|LAN'
+MIXED=no
 # The relay of ROUTER_DIGEST does not start with more servers.
 ROUTER_LIMIT=128
 # Address of the relay inside the cluster. Playit tunnels need a fixed one.
@@ -94,6 +95,8 @@ Language
 
 Setting keys
   PLAYIT                yes uses Playit tunnels. no lets players connect to this computer directly.
+  SERVER_1_CONNECTION   playit, router or server (no forwarding setup). Repeat for each server.
+  SERVER_1_LAN          reachable address of the relay host in router mode (Windows host on WSL)
   PUBLIC_IP             address for players without Playit. Looked up when empty.
   PLAYIT_KEY_1          key of the first Playit agent (required with Playit)
   PLAYIT_KEY_2          key of the second agent, which runs on node 2
@@ -131,7 +134,15 @@ messages_en() {
     [password_form]='Write SUDO_PASSWORD=password in {1} at the start of the line and without spaces around the equals sign.'
     [password_wrong]='sudo does not accept SUDO_PASSWORD in {1}. Quotes count as part of the password.'
 
-    [ask_playit]='Use Playit tunnels? Answer no if players can reach this computer directly, for example through UDP port forwarding. (yes/no)'
+    [connection]='{1} · Choose 1 Playit, 2 router port forwarding or 3 server only'
+    [connection_error]='{1} requires playit, router or server.'
+    [mixed_nodes]='A second Playit agent cannot share a relay pinned to one node. Use one relay.'
+    [pick_tunnel]='{1} · Choose a Playit UDP port from {2}'
+    [nat_warning]='The WAN address may be behind another router or CGNAT. Check the public address or choose another connection method.'
+    [lan_target]='{1} · LAN address of the relay host reachable from the router'
+    [local_address]='{1} · Local or explicitly configured IPv4 address'
+    [missing_lan]='{1} · Cannot verify the LAN target. Set SERVER_{2}_LAN to the reachable host address before forwarding UDP {3}. In WSL verify the Windows network first.'
+    [manual_rule]='{1} · Open the router administration page, select port forwarding, add UDP {2} → {3}:{2} and save. Reserve this LAN address. Test from outside the LAN. Public access is unverified.'
     [ask_public_ip]='Public IPv4 address that players use to reach this computer'
     [ask_key_1]='Key of the first Playit agent'
     [ask_key_2]='Key of the second Playit agent'
@@ -265,7 +276,6 @@ messages_en() {
     [no_reply]='no reply from outside. Check that the Playit firewall allows the public IP address of this computer.'
     [reply_direct]='replies on this computer {1}/15'
     [no_reply_direct]='no reply on this computer. Check kubectl -n astro-router logs deploy/astro-router-relay.'
-    [forward]='If this computer is behind a router or a firewall, forward or open these UDP ports to {1}: {2}'
     [api_direct]='To manage the servers from another computer, copy two files from {2} to it and sign in there: astroctl auth login --url https://{1} --ca ingress-ca.crt --token-file operator.token'
     [not_started]='game not started'
     [manage]='Manage: astroctl status {1} (in a new terminal)'
@@ -294,6 +304,8 @@ usage_ko() {
 
 설정 키
   PLAYIT                yes이면 Playit 터널을 씁니다. no이면 플레이어가 이 컴퓨터에 직접 접속합니다.
+  SERVER_1_CONNECTION   서버별로 playit, router 또는 server(포트 포워딩 설정 생략)를 선택합니다.
+  SERVER_1_LAN          공유기에서 연결 가능한 릴레이 호스트 주소(WSL에서는 Windows 호스트)
   PUBLIC_IP             Playit 없이 플레이어가 접속할 주소. 비워 두면 조회합니다.
   PLAYIT_KEY_1          첫 번째 Playit 에이전트 키 (Playit을 쓸 때 필수)
   PLAYIT_KEY_2          노드 2에서 실행할 두 번째 에이전트 키
@@ -331,7 +343,15 @@ messages_ko() {
     [password_form]='{1} 에 SUDO_PASSWORD=암호 형식으로 적으세요. 줄 맨 앞에서 시작하고 등호 앞뒤에 공백을 넣지 않습니다.'
     [password_wrong]='sudo가 {1} 의 SUDO_PASSWORD를 받아들이지 않습니다. 따옴표도 암호의 일부로 봅니다.'
 
-    [ask_playit]='Playit 터널을 쓸까요? UDP 포트 포워딩 등으로 플레이어가 이 컴퓨터에 직접 접속할 수 있으면 no를 입력하세요. (yes/no)'
+    [connection]='{1} · 접속 방식 선택 1 Playit, 2 공유기 포트 포워딩, 3 서버만 실행'
+    [connection_error]='{1}에는 playit, router 또는 server를 입력하세요.'
+    [mixed_nodes]='한 노드에 고정한 릴레이와 두 번째 Playit 에이전트는 함께 쓸 수 없습니다. 릴레이 한 대만 사용하세요.'
+    [pick_tunnel]='{1} · Playit UDP 포트를 선택하세요 {2}'
+    [nat_warning]='WAN 주소가 다른 공유기나 CGNAT 뒤에 있을 수 있습니다. 공인 주소를 확인하거나 다른 접속 방식을 선택하세요.'
+    [lan_target]='{1} · 공유기에서 연결할 수 있는 릴레이 호스트의 LAN 주소'
+    [local_address]='{1} · 로컬 주소 또는 지정한 IPv4 주소'
+    [missing_lan]='{1} · LAN 대상을 확인하지 못했습니다. UDP {3} 포워딩 전에 연결 가능한 호스트 주소를 SERVER_{2}_LAN에 지정하세요. WSL에서는 먼저 Windows 네트워크를 확인하세요.'
+    [manual_rule]='{1} · 공유기 관리자 페이지의 포트 포워딩 메뉴에서 UDP {2} → {3}:{2} 규칙을 추가하고 저장하세요. LAN 주소를 고정하고 외부에서 접속을 시험하세요. 외부 접속은 확인되지 않았습니다.'
     [ask_public_ip]='플레이어가 이 컴퓨터에 접속할 때 쓸 공인 IPv4 주소'
     [ask_key_1]='첫 번째 Playit 에이전트 키'
     [ask_key_2]='두 번째 Playit 에이전트 키'
@@ -465,7 +485,6 @@ messages_ko() {
     [no_reply]='외부 응답 없음. Playit 방화벽에 이 PC의 공인 IP가 허용됐는지 확인하세요.'
     [reply_direct]='이 컴퓨터에서 확인한 응답 {1}/15'
     [no_reply_direct]='이 컴퓨터에서 확인한 응답 없음. kubectl -n astro-router logs deploy/astro-router-relay 를 확인하세요.'
-    [forward]='이 컴퓨터가 공유기나 방화벽 뒤에 있으면 다음 UDP 포트를 {1} 로 포워딩하거나 여세요: {2}'
     [api_direct]='다른 컴퓨터에서 서버를 관리하려면 {2} 의 파일 두 개를 그 컴퓨터에 복사하고 로그인하세요: astroctl auth login --url https://{1} --ca ingress-ca.crt --token-file operator.token'
     [not_started]='게임 시작 안 함'
     [manage]='관리: astroctl status {1} (새 터미널에서 실행)'
@@ -494,6 +513,8 @@ usage_ja() {
 
 設定キー
   PLAYIT                yes なら Playit トンネルを使います。no ならプレイヤーがこのコンピューターに直接接続します。
+  SERVER_1_CONNECTION   サーバーごとに playit、router、server（転送設定なし）から選択します。
+  SERVER_1_LAN          ルーターから到達できるリレーホストのアドレス（WSL では Windows ホスト）
   PUBLIC_IP             Playit なしでプレイヤーが接続するアドレス。空の場合は取得します。
   PLAYIT_KEY_1          1 つ目の Playit エージェントのキー (Playit を使う場合は必須)
   PLAYIT_KEY_2          ノード 2 で実行する 2 つ目のエージェントのキー
@@ -531,7 +552,15 @@ messages_ja() {
     [password_form]='{1} に SUDO_PASSWORD=パスワード の形式で書いてください。行の先頭から始め、等号の前後に空白を入れません。'
     [password_wrong]='sudo が {1} の SUDO_PASSWORD を受け付けません。引用符もパスワードの一部とみなします。'
 
-    [ask_playit]='Playit トンネルを使いますか? UDP ポート転送などでプレイヤーがこのコンピューターに直接接続できる場合は no と入力してください。(yes/no)'
+    [connection]='{1} · 接続方法を選択 1 Playit、2 ルーターのポート転送、3 サーバーのみ'
+    [connection_error]='{1} に playit、router または server を指定してください。'
+    [mixed_nodes]='一つのノードに固定したリレーは二つ目の Playit エージェントと併用できません。リレーを一つにしてください。'
+    [pick_tunnel]='{1} · Playit の UDP ポートを選んでください {2}'
+    [nat_warning]='WAN アドレスが別のルーターまたは CGNAT の背後にある可能性があります。公開アドレスを確認するか、別の接続方法を選んでください。'
+    [lan_target]='{1} · ルーターから到達できるリレーホストの LAN アドレス'
+    [local_address]='{1} · ローカルまたは指定した IPv4 アドレス'
+    [missing_lan]='{1} · LAN 宛先を確認できません。UDP {3} を転送する前に SERVER_{2}_LAN に到達できるホストのアドレスを指定してください。WSL では先に Windows ネットワークを確認してください。'
+    [manual_rule]='{1} · ルーター管理画面のポート転送メニューで UDP {2} → {3}:{2} を追加して保存してください。LAN アドレスを固定し、外部から接続を確認してください。外部接続は未確認です。'
     [ask_public_ip]='プレイヤーがこのコンピューターに接続するためのグローバル IPv4 アドレス'
     [ask_key_1]='1 つ目の Playit エージェントのキー'
     [ask_key_2]='2 つ目の Playit エージェントのキー'
@@ -665,7 +694,6 @@ messages_ja() {
     [no_reply]='外部からの応答なし。Playit のファイアウォールで、この PC のグローバル IP が許可されているか確認してください。'
     [reply_direct]='このコンピューターで確認した応答 {1}/15'
     [no_reply_direct]='このコンピューターで確認した応答なし。kubectl -n astro-router logs deploy/astro-router-relay を確認してください。'
-    [forward]='このコンピューターがルーターやファイアウォールの内側にある場合は、次の UDP ポートを {1} に転送するか開放してください: {2}'
     [api_direct]='ほかのコンピューターからサーバーを管理するには、{2} の 2 つのファイルをそのコンピューターにコピーしてログインしてください: astroctl auth login --url https://{1} --ca ingress-ca.crt --token-file operator.token'
     [not_started]='ゲームは起動していません'
     [manage]='管理: astroctl status {1} (新しいターミナルで実行)'
@@ -766,6 +794,14 @@ valid_ip() { local byte='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'; [[ $1 =
 private_ip() { [[ $1 =~ ^(10|192\.168|172\.(1[6-9]|2[0-9]|3[01])|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7]))\. ]]; }
 # Without Playit, players reach the relay at a port of this computer.
 direct() { [ "${PLAYIT:-}" = no ]; }
+has_direct() { direct || [ "$MIXED" = yes ]; }
+connection() {
+  local choice
+  choice=$(setting "$1" CONNECTION)
+  if [ -n "$choice" ]; then echo "$choice"
+  elif direct; then echo router
+  else echo playit; fi
+}
 
 # The ID becomes a port name, which has at most 15 characters.
 valid_id() { [[ $1 =~ ^[a-z]([a-z0-9-]*[a-z0-9])?$ ]] && [ ${#1} -le 15 ] && [[ $1 != *--* ]]; }
@@ -817,7 +853,7 @@ retired_port() {
 }
 
 save_servers() {
-  local n next
+  local n next retired id key
   next=$(mktemp "$WORK/servers.XXXXXXXX")
   {
     echo "SERVER_COUNT=$SERVER_COUNT"
@@ -830,7 +866,23 @@ save_servers() {
     fi
   } > "$next"
   mv "$next" "$WORK/servers.env"
-  printf 'PLAYIT=%s\nPUBLIC_IP=%s\n' "${PLAYIT:-yes}" "${PUBLIC_IP:-}" > "$WORK/network.env"
+  next=$(mktemp "$WORK/network.XXXXXXXX")
+  {
+    printf 'PLAYIT=%s\nPUBLIC_IP=%s\n' "${PLAYIT:-yes}" "${PUBLIC_IP:-}"
+    # Preserve recovery evidence when another server is added after a deletion.
+    while read -r retired; do
+      id=${retired#RETIRED_}; id=${id%=*}
+      for key in CONNECTION ADDRESS LAN; do
+        echo "${key}_$id=$(saved "${key}_$id")"
+      done
+    done < <(grep -E '^RETIRED_[a-z0-9-]+=[0-9]+$' "$WORK/servers.env" || true)
+    for ((n = 1; n <= SERVER_COUNT; n++)); do
+      echo "CONNECTION_${SERVERS[n - 1]}=$(connection "$n")"
+      echo "ADDRESS_${SERVERS[n - 1]}=$(setting "$n" IP)"
+      echo "LAN_${SERVERS[n - 1]}=$(setting "$n" LAN)"
+    done
+  } > "$next"
+  mv "$next" "$WORK/network.env"
 }
 
 # Earlier installers always used Playit, and nobody should leave it by pressing Enter.
@@ -895,7 +947,7 @@ id_problem() {
 node2_problem() {
   if [ -z "$1" ] && k -n astro-router get deployment playit-agent-2 >/dev/null 2>&1; then msg node2_missing; fi
 }
-playit_problem() { [[ $1 =~ ^(yes|no)$ ]] || msg playit_answer; }
+connection_problem() { [[ $1 =~ ^(playit|router|server|[123])$ ]] || msg connection_error "$2"; }
 public_ip_problem() { valid_ip "$1" && [[ ! $1 =~ ^(0|127|22[4-9]|2[3-5][0-9])\. ]] || msg public_ip_format "$2"; }
 text_problem() { [[ $1 =~ ^[\ -~]*$ ]] || msg ascii_only "$2"; }
 players_problem() { [[ $1 =~ ^[1-8]$ ]] || msg players_range "$2"; }
@@ -921,6 +973,67 @@ ask_servers() {
     ask_valid "SERVER_${n}_ID" "$(msg ask_id "$n")" "$(default_id "$n")" id_problem
     SERVERS+=("$(setting "$n" ID)")
   done
+}
+
+# Classify each listener before looking up any external address or agent.
+select_connections() {
+  local n id choice previous default suggested lan='' tunnel=no router=no local_only=no target
+  [[ ${PLAYIT:-yes} =~ ^(yes|no)$ ]] || die playit_answer
+  default=${PLAYIT:-}
+  if [ -z "$default" ] && [ -n "${PLAYIT_KEY_1:-}" ]; then default=yes; fi
+  suggested=$default
+  MIXED=no
+  for ((n = 1; n <= SERVER_COUNT; n++)); do
+    id=${SERVERS[n - 1]}
+    previous=$(saved "CONNECTION_$id")
+    if [ -z "$previous" ] && [ -n "$(saved "PORT_$id")" ]; then
+      if [ "$(saved PLAYIT)" = no ]; then previous=router; else previous=playit; fi
+    fi
+    choice=$(setting "$n" CONNECTION)
+    if [ -z "$choice" ]; then
+      if [ -n "$previous" ]; then choice=$previous
+      elif [ "$ASSUME_YES" = yes ]; then
+        if [ -z "$suggested" ]; then suggested=$(default_playit); fi
+        if [ "$suggested" = yes ]; then choice=playit; else choice=router; fi
+      fi
+    fi
+    printf -v "SERVER_${n}_CONNECTION" %s "$choice"
+    ask_valid "SERVER_${n}_CONNECTION" "$(msg connection "$id")" 3 connection_problem
+    case $(setting "$n" CONNECTION) in
+      1|playit) choice=playit; tunnel=yes ;;
+      2|router) choice=router; router=yes ;;
+      3|server) choice=server; local_only=yes ;;
+    esac
+    printf -v "SERVER_${n}_CONNECTION" %s "$choice"
+    if [ "$choice" != playit ]; then
+      if [ -z "$lan" ]; then lan=$(host_ip); fi
+      if [ "$choice" = server ] && [ -z "$(setting "$n" IP)" ]; then
+        target=$(saved "ADDRESS_$id")
+        if [ "$previous" != server ]; then target=; fi
+        ask_valid "SERVER_${n}_IP" "$(msg local_address "$id")" "${target:-$lan}" public_ip_problem
+      elif [ "$choice" = router ]; then
+        target=$lan
+        if [ "$WSL" = yes ]; then target=$(saved "LAN_$id"); fi
+        if [ "$ASSUME_YES" = no ] || [ -n "$target" ] || [ -n "$(setting "$n" LAN)" ]; then
+          ask_valid "SERVER_${n}_LAN" "$(msg lan_target "$id")" "$target" public_ip_problem
+        fi
+      fi
+    fi
+  done
+  if [ "$tunnel" = yes ]; then
+    PLAYIT=yes
+    if [ "$router" = yes ] || [ "$local_only" = yes ]; then MIXED=yes; fi
+  else PLAYIT=no; fi
+  if has_direct && [ -n "${NODE2_DISTRO:-}" ]; then die mixed_nodes; fi
+  if [ "$router" = yes ]; then
+    if [ "$WSL" = yes ]; then note wsl_direct; fi
+    if [ -z "${PUBLIC_IP:-}" ]; then
+      suggested=$(default_public_ip)
+      if [ -z "$suggested" ] || private_ip "$suggested"; then note nat_warning; fi
+    fi
+    ask_valid PUBLIC_IP "$(msg ask_public_ip)" "$suggested" public_ip_problem
+    if private_ip "$PUBLIC_IP"; then note nat_warning; fi
+  fi
 }
 
 # Print "domain port local_ip local_port" for each UDP port. Extra ports of a range follow
@@ -979,7 +1092,10 @@ find_tunnels() {
   local n port out missing=0 first=() second=()
   local -A TAKEN=() free=()
   for ((n = 1; n <= SERVER_COUNT; n++)); do
-    if [ -z "$(setting "$n" IP)" ]; then missing=$((missing + 1))
+    if [ "$(connection "$n")" != playit ]; then
+      port=$(setting "$n" PORT); port=${port:-$(last_port "${SERVERS[n - 1]}")}
+      if [ -n "$port" ]; then TAKEN[$port]=yes; fi
+    elif [ -z "$(setting "$n" IP)" ]; then missing=$((missing + 1))
     elif [ -n "$(setting "$n" PORT)" ]; then TAKEN[$(setting "$n" PORT)]=yes; fi
   done
   [ "$missing" -gt 0 ] || return 0
@@ -997,13 +1113,29 @@ find_tunnels() {
   done
   [ ${#free[@]} -ge "$missing" ] || die tunnel_count "$missing" "${#free[@]}"
   for ((n = 1; n <= SERVER_COUNT; n++)); do
-    [ -z "$(setting "$n" IP)" ] || continue
+    [ "$(connection "$n")" = playit ] && [ -z "$(setting "$n" IP)" ] || continue
     port=$(last_port "${SERVERS[n - 1]}")
-    [ -z "$port" ] || take_port "$n" "$port" "${first[@]}" "${second[@]}" || true
+    if [ -n "$port" ]; then
+      take_port "$n" "$port" "${first[@]}" "${second[@]}" || die no_tunnel
+    fi
   done
   # With two agents, odd servers prefer the first one and even servers the second.
   for ((n = 1; n <= SERVER_COUNT; n++)); do
-    [ -z "$(setting "$n" IP)" ] || continue
+    [ "$(connection "$n")" = playit ] && [ -z "$(setting "$n" IP)" ] || continue
+    port=$(setting "$n" PORT)
+    if [ -z "$port" ] && [ "$ASSUME_YES" = no ] && [ -n "$(setting "$n" CONNECTION)" ]; then
+      local available=() candidate
+      for candidate in "${!free[@]}"; do
+        if [ -z "${TAKEN[$candidate]:-}" ]; then available+=("$candidate"); fi
+      done
+      if [ "${#available[@]}" -gt 1 ]; then
+        ask port "$(msg pick_tunnel "${SERVERS[n - 1]}" "${available[*]}")" "${available[0]}"
+      fi
+    fi
+    if [ -n "$port" ]; then
+      take_port "$n" "$port" "${first[@]}" "${second[@]}" || die no_tunnel
+      continue
+    fi
     if ((n % 2)); then take_port "$n" '' "${first[@]}" "${second[@]}"
     else take_port "$n" '' "${second[@]}" "${first[@]}"; fi
   done
@@ -1016,15 +1148,23 @@ find_ports() {
   local n port next=8777
   local -A taken=()
   for ((n = 1; n <= SERVER_COUNT; n++)); do
-    [ -n "$(setting "$n" IP)" ] || printf -v "SERVER_${n}_IP" %s "$PUBLIC_IP"
-    [ -n "$(setting "$n" ORIGIN)" ] || printf -v "SERVER_${n}_ORIGIN" %s "$RELAY_IP"
     port=$(setting "$n" PORT)
+    # A tunnel must be complete before allocating any direct ports in a mixed site.
+    if [ "$(connection "$n")" = playit ]; then
+      valid_ip "$(setting "$n" IP)" || die value_invalid "SERVER_${n}_IP"
+      valid_port "$port" || die value_invalid "SERVER_${n}_PORT"
+      valid_ip "$(setting "$n" ORIGIN)" || die value_invalid "SERVER_${n}_ORIGIN"
+    else
+      [ -n "$(setting "$n" IP)" ] || printf -v "SERVER_${n}_IP" %s "$PUBLIC_IP"
+      [ -n "$(setting "$n" ORIGIN)" ] || printf -v "SERVER_${n}_ORIGIN" %s "$RELAY_IP"
+    fi
     [ -z "$port" ] || taken[$port]=yes
   done
   for ((n = 1; n <= SERVER_COUNT; n++)); do
     [ -z "$(setting "$n" PORT)" ] || continue
     port=$(last_port "${SERVERS[n - 1]}")
-    [ -n "$port" ] && [ -z "${taken[$port]:-}" ] || continue
+    [ -n "$port" ] || continue
+    if [ -n "${taken[$port]:-}" ]; then die port_used "$port" "SERVER_${n}_PORT"; fi
     printf -v "SERVER_${n}_PORT" %s "$port"
     taken[$port]=yes
   done
@@ -1058,7 +1198,7 @@ check_values() {
     if retired_port "${!v}"; then die retired_port "${!v}"; fi
     [ -z "${ports[${!v}]:-}" ] || die ports_equal "${ports[${!v}]}" "${SERVERS[n - 1]}" "${!v}"
     ports[${!v}]=${SERVERS[n - 1]}
-    if direct && port_used "${!v}"; then die port_used "${!v}" "$v"; fi
+    if [ "$(connection "$n")" != playit ] && port_used "${!v}"; then die port_used "${!v}" "$v"; fi
     v=${p}_ORIGIN; [[ ${!v:-} == 10.43.* ]] && valid_ip "${!v}" || die origin_range "$v"
   done
 }
@@ -1075,7 +1215,7 @@ ask_game() {  # server-number
 choose_api_ips() {
   local ip
   API_IPS=(127.0.0.1)
-  for ip in "$(if [ "$WSL" = no ]; then host_ip; fi)" "$(if direct; then echo "$PUBLIC_IP"; fi)"; do
+  for ip in "$(if [ "$WSL" = no ]; then host_ip; fi)" "$(if has_direct; then echo "${PUBLIC_IP:-}"; fi)"; do
     if [ -n "$ip" ] && [[ " ${API_IPS[*]} " != *" $ip "* ]]; then API_IPS+=("$ip"); fi
   done
 }
@@ -1360,7 +1500,8 @@ place_servers() {  # rendered-yaml output-json "id ip port origin"...
   node - "$@" <<'EOF'
 const fs = require('fs')
 const [output, ...args] = process.argv.slice(2)
-const servers = args.map((s) => s.split(' ')).map(([id, ip, port, origin]) => ({ id, ip, port: Number(port), origin }))
+const servers = args.map((s) => s.split(' ')).map(([id, ip, port, origin, mode]) =>
+  ({ id, ip, port: Number(port), origin, direct: mode !== 'playit' }))
 // kubectl prints the objects one after another. Only their last line is a brace without indentation.
 const objects = fs.readFileSync(output + '.tmp', 'utf8').split(/(?<=^\})\n/m).filter((text) => text.trim())
   .map((text) => JSON.parse(text)).flatMap((o) => (o.kind === 'List' ? o.items : [o]))
@@ -1396,20 +1537,23 @@ const copies = servers.flatMap(({ id, ip, port, origin }) => template.map((o) =>
   return true
 }))
 
-const each = (list, name, copy) => list.filter((item) => !/\bsecond\b/.test(name(item)))
-  .flatMap((item) => (/\bfactory\b/.test(name(item)) ? servers.map(({ id }) => copy(item, id)) : [item]))
+const each = (list, name, copy, targets = servers) => list.filter((item) => !/\bsecond\b/.test(name(item)))
+  .flatMap((item) => (/\bfactory\b/.test(name(item)) ? targets.map(({ id }) => copy(item, id)) : [item]))
 const shared = objects.filter((o) => !isServer(o))
 for (const o of shared) {
   if (o.kind === 'Role') {
     for (const rule of o.rules)
       if (rule.resourceNames) rule.resourceNames = each(rule.resourceNames, (name) => name, (name, id) => name.replace('factory', id))
   } else if (o.kind === 'NetworkPolicy') {
+    const policy = o.metadata.name
+    const targets = policy === 'relay-from-outside' ? servers.filter(s => s.direct)
+      : /^(relay-from-playit|playit-egress|playit-2-egress)/.test(policy) ? servers.filter(s => !s.direct) : servers
     for (const rule of [...(o.spec.ingress ?? []), ...(o.spec.egress ?? [])])
-      if (rule.ports) rule.ports = each(rule.ports, (p) => String(p.port), (p, id) => ({ ...p, port: id }))
+      if (rule.ports) rule.ports = each(rule.ports, (p) => String(p.port), (p, id) => ({ ...p, port: id }), targets)
   } else if (o.kind === 'Deployment' && o.metadata.name === 'astro-router-relay') {
     const relay = named(o.spec.template.spec.containers, 'relay')
     const { hostPort } = named(relay.ports, 'factory')
-    relay.ports = servers.map(({ id, port }) => ({ name: id, containerPort: port, ...(hostPort && { hostPort: port }), protocol: 'UDP' }))
+    relay.ports = servers.map(({ id, port, direct }) => ({ name: id, containerPort: port, ...(direct && hostPort && { hostPort: port }), protocol: 'UDP' }))
   }
 }
 fs.writeFileSync(output, JSON.stringify({ apiVersion: 'v1', kind: 'List', items: [...shared, ...copies] }))
@@ -1520,7 +1664,7 @@ metadata: {name: default, namespace: astro-router}
 spec:
   defaultCertificate: {secretName: astro-api-ingress-tls}
 EOF
-  direct || return 0
+  has_direct || return 0
   cat <<'EOF'
 ---
 apiVersion: networking.k8s.io/v1
@@ -1588,7 +1732,7 @@ patches:
         path: /spec/rules/-
         value: {http: {paths: [{path: /api, pathType: Prefix, backend: {service: {name: astro-api, port: {name: http}}}}]}}
 EOF
-    if direct; then
+    if has_direct; then
       # A port of the computer keeps the address of the player, which the relay needs for its limits.
       # Routers forward the port to this node, so the relay stays here.
       cat <<EOF
@@ -1598,6 +1742,8 @@ EOF
       - {op: add, path: /spec/template/spec/containers/0/ports/0/hostPort, value: 8777}
       - {op: add, path: /spec/template/spec/nodeSelector, value: {kubernetes.io/hostname: "$2"}}
 EOF
+    fi
+    if direct; then
       while read -r version kind name; do
         cat <<EOF
   - patch: |-
@@ -1639,12 +1785,12 @@ stage_site() {
   local overlays=$SITE_HOME/cluster/deploy/k3s/overlays n resources servers=() address
   say stage
   for ((n = 1; n <= SERVER_COUNT; n++)); do
-    servers+=("${SERVERS[n - 1]} $(setting "$n" IP) $(setting "$n" PORT) $(setting "$n" ORIGIN)")
+    servers+=("${SERVERS[n - 1]} $(setting "$n" IP) $(setting "$n" PORT) $(setting "$n" ORIGIN) $(connection "$n")")
   done
   # astroctl refuses a new address for an existing site. The site is only a template here, so repeat its own.
   address=${servers[0]#* }
   # It also refuses private addresses, which are fine without Playit.
-  if direct; then address="203.0.113.1 ${address#* }"; fi
+  if [ "$(connection 1)" != playit ]; then address="203.0.113.1 ${address#* }"; fi
   if [ -f "$overlays/site/settings.json" ]; then
     address=$(node -p 'const s = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); [s.publicIp, s.publicPort, s.originIp].join(" ")' "$overlays/site/settings.json")
   fi
@@ -2122,7 +2268,7 @@ drop_unused() {
   if direct; then
     k -n astro-router delete --ignore-not-found deployment/playit-agent serviceaccount/playit-agent secret/playit-agent \
       networkpolicy/relay-from-playit networkpolicy/playit-egress
-  else k -n astro-router delete --ignore-not-found networkpolicy/relay-from-outside; fi
+  elif ! has_direct; then k -n astro-router delete --ignore-not-found networkpolicy/relay-from-outside; fi
 }
 
 deploy() {
@@ -2352,24 +2498,37 @@ first_end() {
 }
 
 summary() {
-  local n end host addresses=() probes=() replies=() forwarded=()
+  local n end host port lan id addresses=() probes=() replies=()
   say finished
   host=$(host_ip)
   for ((n = 1; n <= SERVER_COUNT; n++)); do
-    addresses+=("$(setting "$n" IP) $(setting "$n" PORT)") forwarded+=("$(setting "$n" PORT)")
+    addresses+=("$(setting "$n" IP) $(setting "$n" PORT)")
     # Many routers do not send a packet to their public address back inside, so ask the port of this computer.
-    if direct; then probes+=("${host:-127.0.0.1} $(setting "$n" PORT)"); else probes+=("${addresses[n - 1]}"); fi
+    if [ "$(connection "$n")" != playit ]; then probes+=("${host:-127.0.0.1} $(setting "$n" PORT)"); else probes+=("${addresses[n - 1]}"); fi
   done
   if [ "$START" = yes ]; then mapfile -t replies < <(probe_public "${probes[@]}"); fi
   for ((n = 0; n < SERVER_COUNT; n++)); do
     printf '    %-15s %s' "${SERVERS[n]}" "${addresses[n]/ /:}"
     if [ "$START" != yes ]; then printf '  %s\n' "$(msg not_started)"
-    elif direct && [ "${replies[n]:-0}" -gt 0 ]; then printf '  %s\n' "$(msg reply_direct "${replies[n]}")"
-    elif direct; then printf '  %s\n' "$(msg no_reply_direct)"
+    elif [ "$(connection "$((n+1))")" != playit ] && [ "${replies[n]:-0}" -gt 0 ]; then printf '  %s\n' "$(msg reply_direct "${replies[n]}")"
+    elif [ "$(connection "$((n+1))")" != playit ]; then printf '  %s\n' "$(msg no_reply_direct)"
     elif [ "${replies[n]:-0}" -gt 0 ]; then printf '  %s\n' "$(msg reply "${replies[n]}")"
     else printf '  %s\n' "$(msg no_reply)"; fi
   done
-  if direct && [ -n "$host" ]; then note forward "$host" "${forwarded[*]}"; fi
+  for ((n = 1; n <= SERVER_COUNT; n++)); do
+    [ "$(connection "$n")" = router ] || continue
+    id=${SERVERS[n-1]}; port=$(setting "$n" PORT); lan=$(setting "$n" LAN)
+    if [ "$WSL" = no ]; then lan=${lan:-$host}; fi
+    if [ -z "$lan" ]; then note missing_lan "$id" "$n" "$port"; continue; fi
+    if [ "$WSL" = no ] && [ "$ASSUME_YES" = no ] && [ "$START" = yes ] &&
+       astroctl gateway --help >/dev/null 2>&1; then
+      if ! command -v upnpc >/dev/null; then
+        sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends miniupnpc >/dev/null || true
+      fi
+      if astroctl --home "${WORK%/*}" gateway "$id" --context "$CTX" </dev/tty; then continue; fi
+    fi
+    note manual_rule "$id" "$port" "$lan"
+  done
   note manage "${SERVERS[0]}"
   if [ "$WSL" = no ] && [ -n "$host" ]; then note api_direct "$host" "$PKI"; fi
   note pki_note "$PKI"
@@ -2382,14 +2541,10 @@ summary() {
 collect() {
   use_old_names
   if [ "$ASSUME_YES" = no ] && ! { : </dev/tty; } 2>/dev/null; then die no_terminal; fi
-  # Settings files of earlier installers have only the key.
-  if [ -z "${PLAYIT:-}" ] && [ -n "${PLAYIT_KEY_1:-}" ]; then PLAYIT=yes; fi
-  ask_valid PLAYIT "$(msg ask_playit)" "$(default_playit)" playit_problem
+  ask_servers
+  select_connections
   if direct; then
-    [ -z "${NODE2_DISTRO:-}" ] || die node2_needs_key
     PLAYIT_KEY_1='' PLAYIT_KEY_2=''
-    if [ "$WSL" = yes ]; then note wsl_direct; fi
-    ask_valid PUBLIC_IP "$(msg ask_public_ip)" "$(default_public_ip)" public_ip_problem
   else
     ask PLAYIT_KEY_1 "$(msg ask_key_1)" '' secret
     if [ "$WSL" = yes ]; then ask_valid NODE2_DISTRO "$(msg ask_node2)" '' node2_problem; fi
@@ -2398,7 +2553,7 @@ collect() {
   fi
   ask API_HOST "$(msg ask_host)" astro.example.test
   direct || valid_key "$PLAYIT_KEY_1" || die key_1_format
-  ask_servers
+  if has_direct && [ -n "${NODE2_DISTRO:-}" ]; then die mixed_nodes; fi
   check_node2
 }
 
@@ -2449,7 +2604,8 @@ main() {
   if [ -e "$KUBECONFIG" ] && sudo test -s "$K3S_KUBECONFIG" && has_context; then renew_kubeconfig; fi
   collect
   install_node
-  if direct; then find_ports; else find_tunnels; fi
+  if ! direct; then find_tunnels; fi
+  if has_direct; then find_ports; fi
   for ((n = 1; n <= SERVER_COUNT; n++)); do ask_game "$n"; done
   if [ "$WSL" = no ]; then AUTOSTART=no; fi
   ask AUTOSTART "$(msg ask_autostart)" no
@@ -2459,6 +2615,9 @@ main() {
   if [ -n "$NODE2_NAME" ]; then note plan_nodes "$NODE1_NAME" "$NODE2_NAME"; else note plan_node "$NODE1_NAME"; fi
   for ((n = 1; n <= SERVER_COUNT; n++)); do
     show "${SERVERS[n - 1]}: $(setting "$n" IP):$(setting "$n" PORT) → $(setting "$n" ORIGIN)"
+    if [ "$(connection "$n")" = router ] && [ -n "$(setting "$n" LAN)" ]; then
+      show "UDP $(setting "$n" PORT) → $(setting "$n" LAN):$(setting "$n" PORT)"
+    fi
   done
   confirm ask_continue || die cancelled
   choose_api_ips
