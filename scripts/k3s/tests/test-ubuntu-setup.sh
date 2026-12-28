@@ -11,6 +11,8 @@ unset XDG_CONFIG_HOME
 source scripts/k3s/ubuntu-setup.sh
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
+[[ $API_DIGEST == sha256:1ae957a51c54f62657fe7e057d24f1b042685aa0ab829851c76483d980f3559d ]] ||
+  fail 'the installer must use the verified astro-api v0.3.0 image'
 [[ $ROUTER_DIGEST == sha256:2515ae0a79ca7d1a8a9c83f1ec261f9a469321cd04530506cfc2fd3bc433b56a ]] ||
   fail 'the installer must use the verified astro-router v0.3.0 image'
 for tool in node jq kubectl openssl; do command -v $tool >/dev/null || fail "$tool is required"; done
@@ -22,15 +24,18 @@ rejects() { if ("$@") >/dev/null 2>&1; then fail "accepted: $*"; fi; }
   SERVERS=(base) SERVER_COUNT=1 SERVER_1_CONNECTION=router
   export SERVER_1_LAN=192.168.0.9
   SERVER_1_PORT=8777 SERVER_1_IP=198.51.100.7 WSL=no ASSUME_YES=no
-  unset STATIC_IP_ACL
-  ACL_ROUTER_DIGEST=sha256:$(printf '%064d' 2) ACL_API_DIGEST=sha256:$(printf '%064d' 3)
+  unset STATIC_IP_ACL ACL_ROUTER_DIGEST ACL_API_DIGEST
+  bundled_api=$API_DIGEST bundled_router=$ROUTER_DIGEST
   sample_sources='192.168.0.9 198.51.100.7 192.168.0.0/23 enp3s0 192.168.0.1'
   acl_sources() { echo "$sample_sources"; }
   confirm() { [ "$1" = acl_confirm ] && [ "${yes:-yes}" = yes ]; }
   k() { [ "$4" = configmap ] && printf '%s' "${6#*=acl.json=}" > "$tmp/initial"; }
   rejects eval 'WSL=yes; acl_plan'
-  rejects eval 'unset ACL_ROUTER_DIGEST; acl_plan'
-  rejects eval 'unset ACL_API_DIGEST; acl_plan'
+  rejects eval 'ACL_API_DIGEST=$bundled_api; acl_plan'
+  rejects eval 'ACL_ROUTER_DIGEST=$bundled_router; acl_plan'
+  rejects eval 'ACL_API_DIGEST= ACL_ROUTER_DIGEST=; acl_plan'
+  rejects eval 'ACL_API_DIGEST=$bundled_api ACL_ROUTER_DIGEST=unsafe; acl_plan'
+  rejects eval 'NODE2_NAME=second; acl_plan'
   rejects eval 'STATIC_IP_ACL=no; acl_plan'
   rejects eval 'SERVER_1_IP_ACL_PATH=legacy; acl_plan'
   rejects eval 'SERVER_1_IP_ACL_PATH=upstream; acl_plan'
@@ -39,6 +44,7 @@ rejects() { if ("$@") >/dev/null 2>&1; then fail "accepted: $*"; fi; }
   rejects eval 'acl_sources() { return 1; }; acl_plan'
   acl_plan
   acl_enabled || fail 'fresh router listener omitted the static ACL profile'
+  [[ $API_DIGEST = "$bundled_api" && $ROUTER_DIGEST = "$bundled_router" ]] || fail 'router setup changed the bundled image pair'
   [ "${ACL_PATH[base]}" = managed ] || fail 'router default not managed'
   rejects eval 'sample_sources="${sample_sources/23/24}"; seed_acl'
   [ ! -e "$tmp/initial" ] || fail 'changed route created a policy'
@@ -53,9 +59,10 @@ rejects() { if ("$@") >/dev/null 2>&1; then fail "accepted: $*"; fi; }
   rejects eval 'edit=".applied_revision=2"; start_games base'
   rejects eval 'sample_sources="${sample_sources/23/24}"; start_games base'
   save_servers
-  unset STATIC_IP_ACL
+  unset STATIC_IP_ACL ACL_ROUTER_DIGEST ACL_API_DIGEST
   acl_sources() { fail 'reseeded existing assignment'; }
   acl_plan
+  [[ $API_DIGEST = "$bundled_api" && $ROUTER_DIGEST = "$bundled_router" ]] || fail 'router rerun changed the bundled image pair'
   [ "${ACL_NEW[base]}" = no ] || fail 'reset assignment on rerun'
   # A retry has no in-memory copy of the newly allocated entry IDs.
   ACL_INITIAL=()
@@ -428,6 +435,7 @@ if grep -q playit-agent "$tmp/direct.json"; then fail 'an agent of Playit is lef
   rejects eval 'SERVER_1_IP_ACL_PATH=managed; acl_plan'
   rejects eval 'SERVER_3_EDGE_CIDR=0.0.0.0/0; acl_plan'
   acl_plan
+  [[ $API_DIGEST = "$ACL_API_DIGEST" && $ROUTER_DIGEST = "$ACL_ROUTER_DIGEST" ]] || fail 'ignored the explicit image pair'
   stage_site > "$tmp/acl.log"; cp "$RUN/site.json" "$tmp/acl.json"
   check acl "[${registry}[].ip_acl_path] == [\"upstream\",\"managed\",\"managed\"]"
   check acl '[.[] | select(.kind=="Role" and .metadata.name=="astro-router-acl") | .rules[]] == [{apiGroups:[""],resources:["configmaps"],resourceNames:["astro-router-acl-moon","astro-router-acl-mars"],verbs:["get","update"]}]'

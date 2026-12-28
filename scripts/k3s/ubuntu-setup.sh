@@ -97,7 +97,7 @@ Setting keys
   PLAYIT                yes uses Playit tunnels. no lets players connect to this computer directly.
   SERVER_1_CONNECTION   playit, router or server (no forwarding setup). Repeat for each server.
   STATIC_IP_ACL         required for a new router server, enabled automatically on one node
-  ACL_API_DIGEST        reviewed API sha256 digest, also set ACL_ROUTER_DIGEST for the router
+  ACL_API_DIGEST        optional override of the bundled API digest, set with ACL_ROUTER_DIGEST
   SERVER_1_IP_ACL_PATH  managed (verified source), upstream (translated), legacy (open)
   SERVER_1_EDGE_CIDR    optional outer IPv4 network per direct port
   SERVER_1_LAN          reachable address of the relay host in router mode (Windows host on WSL)
@@ -319,7 +319,7 @@ usage_ko() {
   PLAYIT                yes이면 Playit 터널을 씁니다. no이면 플레이어가 이 컴퓨터에 직접 접속합니다.
   SERVER_1_CONNECTION   서버별로 playit, router 또는 server(포트 포워딩 설정 생략)를 선택합니다.
   STATIC_IP_ACL         새 공유기 연결 서버에 필수이며 단일 노드에서 자동 활성화
-  ACL_API_DIGEST        검토한 API sha256 다이제스트. 라우터의 ACL_ROUTER_DIGEST도 지정
+  ACL_API_DIGEST        기본 API 다이제스트를 변경할 때만 ACL_ROUTER_DIGEST와 함께 지정
   SERVER_1_IP_ACL_PATH  managed(원본 주소 확인), upstream(주소 변환), legacy(개방)
   SERVER_1_EDGE_CIDR    직접 연결 포트별 외부 IPv4 네트워크 제한(선택)
   SERVER_1_LAN          공유기에서 연결 가능한 릴레이 호스트 주소(WSL에서는 Windows 호스트)
@@ -541,7 +541,7 @@ usage_ja() {
   PLAYIT                yes なら Playit トンネルを使います。no ならプレイヤーがこのコンピューターに直接接続します。
   SERVER_1_CONNECTION   サーバーごとに playit、router、server（転送設定なし）から選択します。
   STATIC_IP_ACL         新しいルーター接続に必須。単一ノードで自動的に有効化
-  ACL_API_DIGEST        確認済み API の sha256 ダイジェスト。ルーターの ACL_ROUTER_DIGEST も指定
+  ACL_API_DIGEST        既定の API ダイジェストを変更するときだけ ACL_ROUTER_DIGEST と一緒に指定
   SERVER_1_IP_ACL_PATH  managed（送信元を確認済み）、upstream（変換あり）、legacy（開放）
   SERVER_1_EDGE_CIDR    直接接続ポートごとに外側の IPv4 ネットワークを制限（任意）
   SERVER_1_LAN          ルーターから到達できるリレーホストのアドレス（WSL では Windows ホスト）
@@ -1560,6 +1560,10 @@ acl_plan() {
       [ -z "$(setting "$n" IP_ACL_PATH)$(setting "$n" EDGE_CIDR)" ] || die acl_error "${SERVERS[n-1]}"
     done
     return 0
+  fi
+  # Use one reviewed pair. Never mix an override with a bundled image.
+  if [[ ! -v ACL_API_DIGEST && ! -v ACL_ROUTER_DIGEST ]]; then
+    ACL_API_DIGEST=${API_DIGEST:-} ACL_ROUTER_DIGEST=${ROUTER_DIGEST:-}
   fi
   [[ -z ${NODE2_NAME:-} && ${ACL_ROUTER_DIGEST:-} =~ ^sha256:[0-9a-f]{64}$ && ${ACL_API_DIGEST:-} =~ ^sha256:[0-9a-f]{64}$ ]] ||
     die acl_error "STATIC_IP_ACL / ACL_API_DIGEST / ACL_ROUTER_DIGEST"
