@@ -21,6 +21,8 @@ astroctl stop factory --wait                      # stop
 astroctl start factory --wait --timeout 1500      # start
 ```
 
+The server keeps running after the last player leaves. Joining does not start a stopped server. To start or stop it, [sign in](astroctl.md#sign-in) with `operate` permission and use the commands above. Even with `always_on`, automatic recovery respects an explicit `stop`.
+
 - Check that nobody is online before you stop a server. It saves the world once more when it stops.
 - By default a new Pod downloads the game files after each stop. The [world stays on its own volume](cluster.md#choose-a-storage). To download each build once and read it from the local SSD, see [Share game files](cluster.md#share-game-files).
 - `average_fps` is about 30 with players and about 3 without. A low value without players is not a fault.

@@ -259,6 +259,8 @@ To use a specific version, replace `latest/download` in the address with, for ex
 
 ## 4. Join the game
 
+Joining through Steam does not start a stopped server. If you used `--no-start`, ask an operator to [start the server](operate.md#basic-commands) before you join.
+
 At the end, the installer shows the address of each server and the number of replies from outside. In Steam, open **View → Game Servers → Favorites**, add `address:port` and join. The server and your game must have the same version.
 
 If it shows `no reply from outside`, see [Troubleshooting](troubleshooting.md#no-reply-from-outside). [Operation](operate.md) explains how to manage the server from here.
