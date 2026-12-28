@@ -30,7 +30,7 @@ Use existing routes for status, players, saves, create, start, stop, restart, ga
 
 ### Game IP access
 
-The [planned API contract](../SPEC.md#ip-acl-management) applies to static listeners with a verified original source. Use the authenticated HTTPS profile with `operate` permission, even to list addresses. Keep player-name whitelist commands separate.
+The [management API contract](../SPEC.md#ip-acl-management) applies to static listeners with a verified original source. Use the authenticated HTTPS profile with `operate` permission, even to list addresses. Keep player-name whitelist commands separate.
 
 ```sh
 astroctl acl list factory --json
@@ -42,7 +42,7 @@ astroctl acl remove factory aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa --apply
 
 Without `--apply`, preview only. Show the target, normalized change, expiry, active matches and risk of lost or broadened access. Explain that `open` admits everyone and an empty `allowlist` admits nobody. Never infer a player's IP from the management request. Keep the HTTPS recovery path visible. Warn before an explicit `mode SERVER open` rollback. No fallback to Kubernetes.
 
-Read the current policy, supply its binding and revision in If-Match and reuse one key and precondition on bounded retries of that mutation. On conflict show the need to refresh and review. Poll with a deadline, verifying the exact server, binding and desired revision. Distinguish desired from confirmed applied mode and revision, including in `--json`. Exit nonzero on unsupported paths, failed application, superseded revisions or unresolved timeout. Exclude addresses and tokens from telemetry. Test with the [shared two-world fixture](../../scripts/k3s/fixtures/ip-acl.json) and mock HTTPS before packaging. [#154](https://github.com/astroneer-cluster/astroneeer-cluster/issues/154) owns command help and the three language editions for release.
+Use a 30-second deadline by default, adjustable with `--timeout SECONDS`. For list and preview, report the current status immediately and return a nonzero exit status unless applied. Print the normalized plan before a write. With `--json` keep progress off stdout and return the plan in the structured result. Read the current policy, supply its binding and revision in If-Match and reuse one key and precondition on one retry of an interrupted or temporarily unavailable mutation. Never refresh the precondition on a retry. On conflict show the need to refresh and review. Poll with a deadline, verifying the exact server, binding and desired revision. Distinguish desired from confirmed applied mode and revision, including in `--json`. Exit nonzero on unsupported paths, failed application, superseded revisions or unresolved timeout. Exclude addresses and tokens from telemetry. Test with the [shared two-world fixture](../../scripts/k3s/fixtures/ip-acl.json) and mock HTTPS before packaging. [#154](https://github.com/astroneer-cluster/astroneeer-cluster/issues/154) owns command help and the three language editions for release.
 
 ### Gateway consent
 
