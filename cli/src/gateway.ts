@@ -34,7 +34,7 @@ export type Gateway = {
   check?: () => Promise<unknown>
 }
 type Target = { server: string; lan: string; wan: string; port: number }
-type RecordView = Target & { owned: boolean; record?: Entry }
+type RecordView = Target & { owned: boolean; record?: Entry; manual: boolean }
 const runLocal: Run = (file, args) =>
   execFileSync(file, args, {
     encoding: 'utf8',
@@ -114,7 +114,12 @@ export function connection(
   const [wan, rawPort] = endpoint.split(':')
   const port = Number(rawPort)
   const lan = setting(cfg, 'LAN_' + server)
-  const record = saved(home, server)
+  const method = setting(cfg, 'FORWARD_' + server)
+  const enrolled = setting(read(join(home, 'setup/acl.env'), true), 'FORWARD_' + server)
+  if (![method, enrolled].every((value) => ['', 'upnp', 'manual'].includes(value))) throw Error(text.invalid)
+  if (method && enrolled && method !== enrolled) throw Error(text.invalid)
+  const manual = (method || enrolled) === 'manual'
+  const record = manual ? undefined : saved(home, server)
   const owned =
     !!record &&
     record.state === 'verified' &&
@@ -123,7 +128,7 @@ export function connection(
     record.port === port &&
     record.wan === wan &&
     setting(cfg, 'ADDRESS_' + server) === wan
-  return { server, lan: isIPv4(lan) ? lan : '', wan, port, owned, record }
+  return { server, lan: isIPv4(lan) ? lan : '', wan, port, owned, record, manual }
 }
 export function describe(target: RecordView) {
   const { server, port, lan, owned } = target
@@ -167,11 +172,16 @@ function one(value: string, pattern: RegExp) {
   return found[0][1]
 }
 
-// Treat discovery and the mapping table as untrusted. Never pass an arbitrary gateway URL to a write.
-function inspect(t: Target, run: Run) {
+function selectedRoute(t: Target, run: Run) {
   const route = run('ip', ['-4', 'route', 'get', '192.0.2.1'])
   const via = one(route, /\bvia ([0-9.]+)\b/g)
   if (!isIPv4(via) || one(route, /\bsrc ([0-9.]+)\b/g) !== t.lan) throw Error(text.invalid)
+  return { via, dev: one(route, /\bdev ([a-zA-Z0-9_.-]{1,15})(?=\s|$)/g) }
+}
+
+// Treat discovery and the mapping table as untrusted. Never pass an arbitrary gateway URL to a write.
+function inspect(t: Target, run: Run) {
+  const { via, dev } = selectedRoute(t, run)
   const result = run('upnpc', ['-m', t.lan, '-l'])
   const onGateway = (url: string) =>
     /^http:\/\/[0-9.]+(:\d+)?\/[A-Za-z0-9._/-]+$/.test(url) && new URL(url).hostname === via
@@ -197,22 +207,28 @@ function inspect(t: Target, run: Run) {
     if (mapping || row[7]) throw Error(text.invalid)
     mapping = { lan: row[4], port: Number(row[5]), marker: row[6], lease: Number(row[8]) }
   }
-  return { root, control, mapping, via, dev: one(route, /\bdev ([a-zA-Z0-9_.-]{1,15})(?=\s|$)/g) }
+  return { root, control, mapping, via, dev }
 }
 
 // The prefix comes from the kernel's connected route for the verified source.
 // A gateway discovery alone cannot establish how the gateway translates packets.
-export function gatewaySources(lan: string, wan: string, port: number, run: Run = runLocal) {
+export function gatewaySources(
+  lan: string,
+  wan: string,
+  port: number,
+  run: Run = runLocal,
+  method: 'upnp' | 'manual' = 'upnp',
+) {
   const target = { server: '', lan, wan, port }
   if (
     !available(target) ||
     (run === runLocal && (process.platform !== 'linux' || /microsoft/i.test(release())))
   )
     throw Error(text.invalid)
-  return sourceFacts(target, run, inspect(target, run))
+  return sourceFacts(target, run, method === 'manual' ? selectedRoute(target, run) : inspect(target, run))
 }
 
-function sourceFacts({ lan, wan }: Target, run: Run, { dev, via }: ReturnType<typeof inspect>) {
+function sourceFacts({ lan, wan }: Target, run: Run, { dev, via }: ReturnType<typeof selectedRoute>) {
   const routes = (...args: string[]) => JSON.parse(run('ip', ['-j', '-4', 'route', 'show', ...args]))
   const defaults = routes('default')
   if (
@@ -385,7 +401,7 @@ export async function offerMapping(
 ) {
   const t = active(home, server)
   const manual = report(t, 'manual')
-  if (!available(t)) return manual
+  if (t.manual || !available(t)) return manual
   let started = false
   try {
     return await locked(home, async () => {

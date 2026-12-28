@@ -307,10 +307,12 @@ apply(cli.command('admin <server> <profile>'))
   })
 // The installer checks support for managed gateway and retirement safeguards before enrollment.
 cli.command('capabilities', { hidden: true }).action(() => print(['static-ip-acl/v1'], 'static-ip-acl/v1'))
-cli.command('gateway-sources <lan> <wan> <port>', { hidden: true }).action((lan, wan, port) => {
-  const sources = gatewaySources(lan, wan, Number(port))
-  print(sources, sources)
-})
+cli.command('gateway-sources <lan> <wan> <port>', { hidden: true })
+  .option('--manual')
+  .action((lan, wan, port, opts) => {
+    const sources = gatewaySources(lan, wan, Number(port), undefined, opts.manual ? 'manual' : 'upnp')
+    print(sources, sources)
+  })
 target(cli.command('gateway <server>'))
   .description(text.gateway)
   .option('--cleanup', text.cleanup)

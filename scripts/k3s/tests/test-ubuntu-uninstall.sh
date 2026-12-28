@@ -109,6 +109,13 @@ refuses "Other nodes still belong to this cluster: node-2 node-3." 'eval "$(decl
 
 refuses_first() { refuses "$@"; ! grep -q scale "$tmp/log" || fail "$1: a game was stopped"; }
 
+# Manual router rules remain on the router when the local files are removed.
+new_home
+printf 'PORT_base=8777\nPORT_moon=8778\n' > "$tmp/home/.astroneer/setup/servers.env"
+printf 'FORWARD_base=manual\nLAN_base=192.168.0.7\nFORWARD_moon=upnp\nLAN_moon=192.168.0.8\n' > "$tmp/home/.astroneer/setup/network.env"
+succeeds 'upnpc() { fail "unexpected gateway command"; }' --yes
+[[ $out == *'base'*'UDP 8777 → 192.168.0.7:8777'* && $out != *'UDP 8778'* ]] || fail 'manual removal details'
+
 # The file with the settings and the password for sudo belongs to the user.
 new_home; echo SUDO_PASSWORD=x > "$tmp/home/.astroneer/.env"
 # shellcheck disable=SC2016

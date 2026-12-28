@@ -33,6 +33,78 @@ rejects() { if ("$@") >/dev/null 2>&1; then fail "accepted: $*"; fi; }
   acl_sources 1
 )
 
+# Manual forwarding keeps physical discovery and both approvals without miniupnpc.
+(
+  WORK=$tmp/manual; mkdir "$WORK"
+  SERVERS=(base) SERVER_COUNT=1 SERVER_1_CONNECTION=router WSL=no ASSUME_YES=no
+  SERVER_1_IP=198.51.100.7 SERVER_1_PORT=8777 PUBLIC_IP=198.51.100.7
+  unset STATIC_IP_ACL ACL_ROUTER_DIGEST ACL_API_DIGEST
+  host_ip() { echo 192.168.0.9; }
+  ask() {
+    [ -z "${!1:-}" ] || return 0
+    case $1 in
+      SERVER_1_LAN|SERVER_2_LAN) printf -v "$1" %s "$3" ;;
+      PUBLIC_IP) printf -v "$1" %s 198.51.100.7 ;;
+      forwarding) [ "$3" = 1 ] || fail 'UPnP must be the default'; printf -v "$1" %s "${method_answer:-2}" ;;
+      *) fail "unexpected question $1" ;;
+    esac
+  }
+  confirm() { [[ $1 != "${denied:-}" ]]; }
+  sudo() { fail 'manual mode installed miniupnpc'; }
+  astroctl() {
+    case $1 in
+      --version) echo "$ASTROCTL_VERSION" ;;
+      gateway-sources)
+        [[ $* = 'gateway-sources 192.168.0.9 198.51.100.7 8777 --manual' ]] || fail 'unexpected IGD discovery'
+        echo "192.168.0.9 198.51.100.7 192.168.0.0/${bits:-23} enp3s0 192.168.0.1" ;;
+      *) fail 'unexpected gateway call' ;;
+    esac
+  }
+  default_public_ip() { echo 198.51.100.8; }
+  rejects eval 'PUBLIC_IP=; select_connections'
+  (
+    SERVERS+=(moon) SERVER_COUNT=2 SERVER_2_CONNECTION=router
+    select_connections
+    [ "${FORWARDING[moon]}" = manual ] || fail 'second forwarding method missing'
+    method_answer=1
+    select_forwarding moon
+    [[ ${FORWARDING[base]} = manual && ${FORWARDING[moon]} = upnp ]] || fail 'methods not per server'
+  )
+  select_connections
+  rejects eval 'denied=manual_confirm; acl_plan'
+  rejects eval 'denied=acl_confirm; acl_plan'
+  rejects eval 'ASSUME_YES=yes; acl_plan'
+  rejects eval 'WSL=yes; acl_plan'
+  rejects eval 'STATIC_IP_ACL=no; acl_plan'
+  rejects eval 'PUBLIC_IP=198.51.100.8; acl_plan'
+  acl_plan
+  [ "${ACL_PATH[base]}" = managed ] || fail 'manual mode skipped ACL'
+  k() { [ "$4" = configmap ] && printf '%s' "${6#*=acl.json=}" > "$tmp/manual-policy"; }
+  save_acl
+  rejects eval 'bits=24; select_connections; acl_plan'
+  save_servers
+  seed_acl
+  jq -e '.mode=="allowlist" and .desired_revision==1 and [.entries[].cidr]==["198.51.100.7/32","192.168.0.0/23"]' "$tmp/manual-policy" >/dev/null
+  grep -qx 'FORWARD_base=manual' "$WORK/network.env" || fail 'manual mode missing'
+  grep -qx 'FORWARD_base=manual' "$WORK/acl.env" || fail 'manual ACL mode missing'
+  FORWARDING=()
+  ask() { [ -n "${!1:-}" ] || fail 'unexpected question on rerun'; }
+  select_connections
+  rejects eval 'denied=manual_confirm; acl_plan'
+  acl_plan
+  check_sources base
+  rejects eval 'bits=24; check_sources base'
+  PKI=$WORK START=yes
+  first_end() { :; }
+  probe_public() { echo 1; }
+  acl_applied() { return "${stale:-0}"; }
+  rejects eval 'stale=1; summary'
+  [[ $(summary) = *'UDP 8777 → 192.168.0.9:8777'* ]] || fail 'manual UDP guidance missing'
+  rejects eval 'SERVER_1_CONNECTION=server; select_connections'
+  sed -i 's/FORWARD_base=manual/FORWARD_base=upnp/' "$WORK/network.env"
+  rejects select_connections
+)
+
 # Only a fresh native router assignment may be initialized from confirmed network facts.
 (
   WORK=$tmp/first; mkdir "$WORK"
