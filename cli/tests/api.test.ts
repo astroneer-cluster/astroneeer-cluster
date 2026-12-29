@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { connect, login, logout } from '../src/api.js'
+import type { Receipt } from '../src/contract.js'
 
 const home = mkdtempSync(join(tmpdir(), 'astroctl test '))
 const tokenFile = join(home, 'token')
@@ -134,6 +135,49 @@ it('keeps the status of a refused request, so that a caller can tell it from a l
   // The command line hides the text of errors that have a code, because they come from the system.
   expect(error.cause).not.toHaveProperty('code')
 })
+it('reports the initial receipt and each distinct state or stage while waiting', async () => {
+  const initial = {
+    server_id: 'factory',
+    operation_id: op.replace('router', 'api'),
+    external_join: 'unknown',
+    state: 'pending',
+  }
+  const reserved = { ...initial, state: 'running', stage: 'reserve_endpoint' }
+  const routed = { ...reserved, stage: 'install_route' }
+  const done = { ...routed, state: 'succeeded' }
+  replies = [
+    [202, initial],
+    [200, reserved],
+    [200, reserved],
+    [200, routed],
+    [200, done],
+  ]
+  const updates: Receipt[] = []
+  const api = connect(home, (status) => updates.push(status))
+  expect(await api.submit('factory', 'create', { wait: true })).toEqual(done)
+  expect(updates).toEqual([initial, reserved, routed, done])
+  expect(requests.map((r) => r.method)).toEqual(['POST', 'GET', 'GET', 'GET', 'GET'])
+}, 10_000)
+it('does not report polling updates for a non-waiting request or a single lookup', async () => {
+  replies = [
+    [202, receipt],
+    [200, receipt],
+  ]
+  const updates: Receipt[] = []
+  const api = connect(home, (status) => updates.push(status))
+  await api.submit('factory', 'stop', {})
+  await api.operation('factory', op)
+  expect(updates).toEqual([])
+})
+it('reports terminal failure before rejecting a wait, including immediate failure', async () => {
+  const failure = { ...receipt, state: 'failed', reason: 'timeout' }
+  replies = [[202, failure]]
+  const updates: Receipt[] = []
+  const api = connect(home, (status) => updates.push(status))
+  await expect(api.submit('factory', 'stop', { wait: true })).rejects.toThrow(/failed.*timeout/)
+  expect(updates).toEqual([failure])
+  expect(requests).toHaveLength(1)
+})
 it('polls a single stop operation and starts only after confirmed success', async () => {
   replies = [
     [202, receipt],
@@ -160,7 +204,9 @@ it('rejects substituted references and wrong action before proceeding', async ()
     [202, receipt],
     [200, { ...receipt, operation_id: op.replace('abc', 'def'), state: 'succeeded' }],
   ]
-  await expect(connect(home).restart('factory', {})).rejects.toThrow()
+  const updates: Receipt[] = []
+  await expect(connect(home, (status) => updates.push(status)).restart('factory', {})).rejects.toThrow()
+  expect(updates).toEqual([receipt])
   expect(requests).toHaveLength(2)
 })
 it('keeps create without a context on the API path, including JSON and retry keys', async () => {
@@ -207,7 +253,9 @@ it('rejects a wrong action returned with an otherwise valid operation reference'
     [202, receipt],
     [200, { ...receipt, action: 'start', state: 'succeeded' }],
   ]
-  await expect(connect(home).restart('factory', {})).rejects.toThrow()
+  const updates: Receipt[] = []
+  await expect(connect(home, (status) => updates.push(status)).restart('factory', {})).rejects.toThrow()
+  expect(updates).toEqual([receipt])
   expect(requests).toHaveLength(2)
 })
 it.each([undefined, 'job-1'])(

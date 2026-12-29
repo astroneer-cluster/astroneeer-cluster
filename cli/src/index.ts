@@ -6,7 +6,9 @@ import { join, resolve } from 'node:path'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { connect, login, logout, type Options } from './api.js'
 import { addServer } from './create.js'
-import { failed } from './contract.js'
+import { failed, type Receipt } from './contract.js'
+import { Terminal, interactive, approveDeletion, gameReport, operationReport } from './terminal.js'
+import { menu } from './menu.js'
 import { acl, describe } from './acl.js'
 import type { Intent } from './acl-policy.js'
 import { setAdmin } from './admin.js'
@@ -47,15 +49,43 @@ function home() {
   if (!value.trim()) throw Error(messages.cli.home)
   return /^~(?:[\\/]|$)/.test(value) ? resolve(homedir(), value.slice(2)) : resolve(value)
 }
+let terminal: Terminal | undefined
+cli.hook('preAction', (_root, cmd) => {
+  if (cli.opts().json || !interactive() || ['capabilities', 'gateway-sources'].includes(cmd.name())) return
+  terminal = new Terminal()
+  const parent = cmd.parent === cli ? '' : cmd.parent?.name() + ' '
+  const name = parent + cmd.name()
+  const id = cmd.registeredArguments[0]?.name() === 'server' ? cmd.args[0] : undefined
+  const target = id && /^[a-z][a-z0-9-]{0,39}$/.test(id) ? ' · ' + id : ''
+  // These adapters own their prompts and output, including the installer's individual steps.
+  if (cmd.name() === 'create' && cmd.opts().context) return
+  if (name === 'playit setup' && cmd.opts().apply && !cmd.opts().secretFile) return
+  terminal.step('astroctl ' + name + target)
+})
+
 function print(data: unknown, message?: string) {
+  terminal?.finish(!process.exitCode)
   if (cli.opts().json) console.log(JSON.stringify(data))
   else console.log(message ?? JSON.stringify(data, null, 2))
 }
 // Results go to the standard output, so that scripts can read them.
-const progress = (message: string) => console.error(message)
-function result(data: { state: string }) {
+function progress(message: string) {
+  if (terminal) terminal.step(message)
+  else console.error(message)
+}
+function update(receipt: Receipt) {
+  const stage = 'stage' in receipt && receipt.stage ? ' · ' + receipt.stage : ''
+  const state = messages.api.states[receipt.state]
+  const action = 'action' in receipt && receipt.action ? ' · ' + receipt.action : ''
+  terminal?.step(receipt.server_id + action + ' · ' + state + stage)
+}
+async function confirmGateway(question: string) {
+  terminal?.finish()
+  return !!terminal && consent(question)
+}
+function result(data: Receipt) {
   if (failed(data.state)) process.exitCode = 1
-  print(data)
+  print(data, terminal ? operationReport(data) : undefined)
 }
 function seconds(raw: string) {
   if (!/^\d+$/.test(raw) || Number(raw) < 1 || Number(raw) > 86400)
@@ -70,7 +100,7 @@ function write(cmd: Command) {
 }
 const target = (cmd: Command) => cmd.requiredOption('--context <name>', text.context)
 const apply = (cmd: Command) => target(cmd).option('--apply', text.apply)
-const client = () => connect(home())
+const client = () => connect(home(), terminal ? update : undefined)
 cli
   .command('init')
   .description(text.init)
@@ -129,7 +159,10 @@ for (const kind of ['status', 'players', 'saves'] as const) {
   cli
     .command(kind + ' <server>')
     .description(text[kind])
-    .action(async (server) => print(await client().read(server, kind)))
+    .action(async (server) => {
+      const data = await client().read(server, kind)
+      print(data, terminal ? gameReport(data) : undefined)
+    })
 }
 write(cli.command('create <server>'))
   .description(text.create)
@@ -187,7 +220,11 @@ const change = (cmd: Command) => deadline(cmd).option('--apply', text.apply)
 async function policy(server: string, opts: { timeout: number; apply?: boolean }, intent?: Intent) {
   const r = await acl(home(), server, intent, opts, (plan) => {
     if (cli.opts().json) progress(JSON.stringify({ plan: describe(plan, false, true) }))
-    else console.log(describe(plan, false))
+    else {
+      terminal?.finish()
+      console.log(describe(plan, false))
+      terminal?.step(messages.acl.applying)
+    }
   })
   if (r.status !== 'applied') process.exitCode = 1
   print(r, describe(r) + (r.preview ? '\n' + messages.acl.preview : ''))
@@ -332,23 +369,41 @@ target(cli.command('gateway <server>'))
   .description(text.gateway)
   .option('--cleanup', text.cleanup)
   .action(async (server, o) => {
-    const auth = { confirm: cli.opts().json ? async () => false : consent }
+    const auth = { confirm: confirmGateway }
     const result = o.cleanup
       ? await retryCleanup(home(), server, auth, o.context)
       : await offerMapping(home(), server, auth, o.context)
-    print(result, result.message)
     if (result.status === 'pending') process.exitCode = 1
+    print(result, result.message)
   })
 apply(cli.command('delete <server>'))
   .description(text.delete)
   .option('--confirm <server>', text.confirmDeletion)
   .option('--maintenance', text.maintenance)
+  .option('--preview', text.previewDeletion)
   .action(async (server, o) => {
+    const explicit = o.apply || o.maintenance || o.confirm !== undefined
+    if (o.preview && explicit) throw Error(messages.deletion.previewConflict)
+    const guided = terminal && !o.preview && !explicit
     const result = await deleteServer(home(), server, o, {
+      step: (step: string) => terminal?.step(step),
+      approve: guided
+        ? async (plan: string, id: string) => {
+            terminal?.finish()
+            console.log(plan)
+            return approveDeletion(id)
+          }
+        : undefined,
       api: client,
       note: progress,
-      gateway: { confirm: cli.opts().json ? async () => false : consent },
+      gateway: { confirm: confirmGateway },
     })
+    if (guided && 'problem' in result.data) {
+      terminal?.finish(false)
+      console.error(result.text)
+      process.exitCode = 1
+      return
+    }
     print(result.data, result.text)
   })
 apply(cli.command('backup <server>'))
@@ -394,8 +449,13 @@ const shared = 'Invalid or conflicting resource binding'
 try {
   if (process.argv[2] === 'lab' && process.argv[3] && !process.argv[3].startsWith('-'))
     await lab(process.argv[3], process.argv.slice(4))
-  else await cli.parseAsync()
+  else if (process.argv.length === 2 && interactive()) {
+    const args = await menu(cli)
+    if (args) await cli.parseAsync(args, { from: 'user' })
+  } else await cli.parseAsync()
+  terminal?.finish(!process.exitCode)
 } catch (error) {
+  terminal?.finish(false)
   const message =
     error instanceof Error && error.constructor === Error && !('code' in error)
       ? error.message === shared
