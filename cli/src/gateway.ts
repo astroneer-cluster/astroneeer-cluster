@@ -332,11 +332,7 @@ async function locked<T>(home: string, task: () => Promise<T>) {
 type Status = 'verified' | 'manual' | 'pending' | 'removed' | 'absent' | 'retained'
 function report(target: RecordView, status: Status, remove = false) {
   const { rule } = describe(target)
-  const hint = ['verified', 'removed', 'absent', 'manual'].includes(status)
-    ? ''
-    : remove
-      ? text.manualRemove
-      : text.manual
+  const hint = remove && (status === 'retained' || status === 'pending') ? text.manualRemove : ''
   return { status, rule, message: [rule, text[status], hint].filter(Boolean).join(' ') }
 }
 

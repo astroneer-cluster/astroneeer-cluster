@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { messages } from '../src/messages/index.js'
 import { connection, offerMapping, cleanupMapping, retryCleanup, gatewaySources } from '../src/gateway.js'
 
 let home: string
@@ -420,7 +421,10 @@ it('refuses unreachable, rewritten, unknown and unverifiable gateways', async ()
   expect((await offer()).status).toBe('manual')
   state.gateway = '192.168.0.1'
   state.badReadback = true
-  expect((await offer()).status).toBe('pending')
+  const result = await offer()
+  expect(result.status).toBe('pending')
+  expect(result.message).toContain(messages.gateway.pending)
+  expect(result.message).not.toContain(messages.gateway.manual)
   expect(saved().owned).toBe(false)
   expect(state.writes).toEqual(['add'])
 })
