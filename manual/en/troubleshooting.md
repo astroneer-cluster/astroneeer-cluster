@@ -23,7 +23,7 @@ Replace `factory` in the examples with the management ID of your server and `$ct
 
 If the installer shows `no reply from outside` or Steam does not show the server, check these points in order. Without Playit, skip steps 2 and 3. Check that the router forwards the UDP port of the server to this computer, and that `PublicIP` is still your public address.
 
-1. Run `astroctl status factory`. A stopped or starting server may return `HTTP 503`. If you stopped the server and want to reopen it, run `astroctl start factory --wait --timeout 1500`. Wait for `local.state` to show `ready` before trying Steam again.
+1. Run `astroctl --json status factory`. A stopped or starting server may return `HTTP 503`. If you stopped the server and want to reopen it, run `astroctl start factory --wait --timeout 1500`. Wait for `local.state` to show `ready` before trying Steam again.
 2. Check that the Playit firewall allows the public IP address of the PC that wants to join. `curl -4 https://api.ipify.org` on that PC shows it. This is the most common cause. The check of the installer also needs the public IP address of the server computer.
 3. Look at the log of the Playit agent.
 
@@ -39,7 +39,7 @@ If the installer shows `no reply from outside` or Steam does not show the server
 
    If the agent stays in `ContainerCreating`, its key is missing. Run the installer again.
 4. Check that no firewall or VPN on the PC blocks UDP.
-5. Check that the server and your game have the same version. `build` in `astroctl status factory` shows the version of the server.
+5. Check that the server and your game have the same version. `build` in `astroctl --json status factory` shows the version of the server.
 
 ## A server stops or does not start
 

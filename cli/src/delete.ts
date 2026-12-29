@@ -25,6 +25,12 @@ import { cluster, digest, kubectl } from './world-pod.js'
 import { guard, lifecycle, quoted, withPod, type Pause, type Ports } from './world-server.js'
 
 type Options = { context: string; apply?: boolean; confirm?: string; maintenance?: boolean }
+type DeletePorts = Ports & {
+  verifyProfile?: typeof verifyProfile
+  gateway?: Gateway
+  approve?: (plan: string, server: string) => Promise<boolean>
+  step?: (stage: string) => void
+}
 const text = messages.deletion
 
 // RWO and an empty VolumeAttachment list alone cannot fence a partitioned CSI writer.
@@ -57,13 +63,14 @@ async function archive(
   world: ReturnType<typeof cluster>,
   server: string,
   file: string,
-  ports: Ports,
+  ports: DeletePorts,
   target: string,
 ) {
   const life = guard(target, ports.note)
   try {
     return await withPod(world.open(server, false, undefined, life), async (pod) => {
       const saved = await pod.archive(file, true)
+      ports.step?.(text.verifying)
       await pod.compare()
       return saved.sha256
     })
@@ -159,30 +166,30 @@ async function resume(k: Kube, stopped: Resource[], plan: Plan, completed: boole
   for (const d of stopped) if (!completed || !plan.last || d !== plan.deployments[2]) await k.available(d)
 }
 
-export async function deleteServer(
-  home: string,
-  server: string,
-  options: Options,
-  ports: Ports & { verifyProfile?: typeof verifyProfile; gateway?: Gateway },
-) {
-  const { note, run = kubectl, pause = delay, now = () => new Date() } = ports
+export async function deleteServer(home: string, server: string, options: Options, ports: DeletePorts) {
+  const { note, run = kubectl, pause = delay, now = () => new Date(), step, approve } = ports
   serverId(server)
   const target = context(options.context)
   if (options.apply && (!options.maintenance || options.confirm !== server)) throw Error(text.confirm)
   const k = operator(target, run, pause)
   const world = cluster(target, run)
-  const plan = await inspect(home, server, k)
+  async function preflight(approvedFile?: string) {
+    const plan = await inspect(home, server, k)
+    const rule = plan.dynamic ? undefined : connection(home, server, plan.endpoint, plan.sts.metadata.uid)
+    const running = await idle(home, k, plan, world, ports, () =>
+      (ports.verifyProfile ?? verifyProfile)(home, target, run),
+    )
+    const file = approvedFile ?? backupPath(home, server + '-before-delete', now())
+    const directory = lstatSync(dirname(file), { throwIfNoEntry: false })
+    ensure(!directory || directory.isDirectory())
+    if (lstatSync(file, { throwIfNoEntry: false })) throw Error(messages.world.exists(file))
+    const folder = directory && [directory.dev, directory.ino]
+    const problem = storageProblem(plan.volume)
+    return { plan, rule, running, file, folder, problem }
+  }
+  const { plan, rule, running, file, folder, problem } = await preflight()
   const { sts, claim, volume, deployments } = plan
-  const rule = plan.dynamic ? undefined : connection(home, server, plan.endpoint, sts.metadata.uid)
   const mapping = rule && describe(rule)
-  const running = await idle(home, k, plan, world, ports, () =>
-    (ports.verifyProfile ?? verifyProfile)(home, target, run),
-  )
-  const file = backupPath(home, server + '-before-delete', now())
-  const directory = lstatSync(dirname(file), { throwIfNoEntry: false })
-  ensure(!directory || directory.isDirectory())
-  if (lstatSync(file, { throwIfNoEntry: false })) throw Error(messages.world.exists(file))
-  const problem = storageProblem(volume)
   const allowed = !problem
   const details = {
     mode: 'delete',
@@ -223,13 +230,28 @@ export async function deleteServer(
     ...(plan.last ? [text.last] : []),
     ...(mapping ? [mapping.rule, mapping.action] : []),
   ]
-  if (!options.apply)
-    return {
-      data: { ...details, applied: false, allowed, problem, impact: text.impact },
-      text: [text.plan, ...summary, text.impact, problem || text.preview].join('\n'),
-    }
-  if (!allowed) throw Error(problem)
-  note(text.impact)
+  if (!options.apply) {
+    const data = { ...details, applied: false, allowed, problem, impact: text.impact }
+    const preview = [text.plan, ...summary, text.impact].join('\n')
+    if (!allowed || !approve || options.maintenance || options.confirm !== undefined)
+      return { data, text: preview + '\n' + (problem || text.previewId(server)) }
+    if (!(await approve(preview, server))) return { data, text: text.cancelled }
+    step?.(text.rechecking)
+    // Keep the approved plan and its conditional writes. Never silently retarget after a prompt.
+    const next = await preflight(file)
+    ensure(
+      !next.problem &&
+        running === next.running &&
+        plan.last === next.plan.last &&
+        equal(folder, next.folder) &&
+        equal(rule, next.rule) &&
+        equal(receipt(plan), receipt(next.plan)),
+    )
+    deployments.forEach((d, i) => sameVersion(d, next.plan.deployments[i]))
+  } else {
+    if (!allowed) throw Error(problem)
+    note(text.impact)
+  }
   if (running) {
     const life = guard(target, note)
     try {
@@ -248,6 +270,7 @@ export async function deleteServer(
     sha256 = ''
   try {
     try {
+      step?.(text.draining)
       for (const d of deployments) {
         const adjusted = structuredClone(d)
         adjusted.spec.replicas = 0
@@ -261,19 +284,22 @@ export async function deleteServer(
       await noWriters(k, claim)
       note(messages.world.copying)
       sha256 = await archive(world, server, file, ports, target)
-      note(messages.world.kept(file))
       await verified(file, sha256)
+      note(messages.world.kept(file))
       await recheck(k, plan)
       await k.drained(deployments)
       await noWriters(k, claim)
       sameVersion(fence, await k.get(router, 'configmaps', lock))
+      step?.(text.withdrawing)
       retiring = true
       await k.record(plan.journal, { ...receipt(plan), sha256 })
       await withdraw(k, plan)
+      step?.(text.removing)
       await removeWorld(k, plan, file, sha256, pause)
       completed = true
     } finally {
       if (!retiring || completed) {
+        if (completed) step?.(text.resuming)
         await resume(k, stopped, plan, completed)
         await k.remove('configmaps', fence)
       }

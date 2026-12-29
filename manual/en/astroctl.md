@@ -4,6 +4,14 @@ English · [한국어](../ko/astroctl.md) · [日本語](../ja/astroctl.md)
 
 `astroctl` manages your game servers. If you used the installer, it is already installed and signed in. This page explains how to use it from another computer and lists the commands. For everyday use, see [Operation](operate.md).
 
+## Choose a command in the terminal
+
+Run `astroctl` without arguments in a terminal. Choose by name or number, enter the required values and options, then check the command before running it. Use `>` and `<` to change pages, `0` to go back, `?` for help and `q` to quit. The shell returns after one operation.
+
+Commands entered directly also show their current step and elapsed time. Use `--wait` to follow a start or stop to completion. The menu selects it by default. Redirected output and `--json` skip the interactive display.
+
+For structured results in scripts, use `--json`. Without it, the command prints a readable report even when redirected. A queued save shows its operation ID and the command to follow it to completion.
+
 ## Install only the CLI
 
 You need Node.js 22.14 or later.
@@ -136,10 +144,10 @@ Run as the Kubernetes operator with the installation home and a private backup f
 **Preview first.** Replace `factory` with the exact server ID and `astroneer` with your context (`astro-wsl` on WSL).
 
 ```sh
-astroctl delete factory --context astroneer
+astroctl delete factory --context astroneer --preview
 ```
 
-Check the cluster, server ID, PVC, volume, backup location and maintenance impact. Resolve any refusal first. **Only when you are ready to delete the server and its world**, repeat the same ID after `--confirm`.
+In a terminal, omit `--preview` to review the plan, approve the interruption for all servers and type the exact ID. Pressing Enter alone or entering a different ID cancels deletion. The command checks the server and storage again after approval. For automation, repeat the same ID after `--confirm` as follows.
 
 ```sh
 astroctl delete factory --context astroneer --maintenance --apply --confirm factory

@@ -288,6 +288,7 @@ messages_en() {
     [deploy]='Deploying'
     [old_game]='{1} keeps the earlier game image. To replace it and keep the world, back up and stop the server, then run: {2}'
     [running_kept]='Running game servers ({1}) are left as they are. Players may be disconnected for a moment.'
+    [site_busy]='Another installation or server addition is in progress. Wait for it to finish before running this command again.'
     [games_changed]='The state of the game servers changed during the check. Run this again.'
     [restricted_game]='A game server uses restricted outbound traffic. Keep its prepared build and network controls with the restricted-egress.mjs workflow.'
     [login]='Signing in to the management API'
@@ -527,6 +528,7 @@ messages_ko() {
     [deploy]='배포'
     [old_game]='{1}: 이전 게임 이미지를 그대로 씁니다. 월드를 유지하면서 교체하려면 백업하고 서버를 중지한 뒤 실행하세요: {2}'
     [running_kept]='실행 중인 게임 서버({1})는 그대로 둡니다. 접속이 잠시 끊길 수 있습니다.'
+    [site_busy]='다른 설치 또는 서버 추가 작업이 진행 중입니다. 작업이 끝난 뒤 다시 실행하세요.'
     [games_changed]='확인하는 동안 게임 서버 상태가 바뀌었습니다. 다시 실행하세요.'
     [restricted_game]='외부 통신을 제한한 게임 서버가 있습니다. 준비된 빌드와 통신 제한을 유지하려면 restricted-egress.mjs 절차를 사용하세요.'
     [login]='관리 API 로그인'
@@ -766,6 +768,7 @@ messages_ja() {
     [deploy]='デプロイ'
     [old_game]='{1}: 以前のゲームイメージをそのまま使います。ワールドを残して交換するには、バックアップしてサーバーを停止してから実行してください: {2}'
     [running_kept]='実行中のゲームサーバー ({1}) はそのままにします。接続が一時的に切れることがあります。'
+    [site_busy]='別のインストールかサーバー追加が進行中です。完了後にもう一度実行してください。'
     [games_changed]='確認中にゲームサーバーの状態が変わりました。もう一度実行してください。'
     [restricted_game]='外部通信を制限したゲームサーバーがあります。準備したビルドと通信制限を維持するために restricted-egress.mjs の手順を使用してください。'
     [login]='管理 API へのログイン'
@@ -3113,8 +3116,12 @@ start_games() {
       check_sources "$s"
       acl_applied "$s" "$(setting "$(number_of "$s")" PORT)" "${ACL_BINDING[$s]}" || die acl_fenced "$s"
     fi
-    if astroctl status "$s" 2>/dev/null | grep -q '"state": "ready"'; then note started "$s"; continue; fi
-    astroctl start "$s" --wait --timeout 1500 >/dev/null || die start_failed "$s"
+    if astroctl status "$s" --json 2>/dev/null | grep -q '"state":"ready"'; then note started "$s"; continue; fi
+    if [ -n "$ADD_SERVER" ]; then
+      astroctl start "$s" --wait --timeout 1500 || die start_failed "$s"
+    else
+      astroctl start "$s" --wait --timeout 1500 >/dev/null || die start_failed "$s"
+    fi
     show "$s: ready"
   done
 }
@@ -3335,7 +3342,7 @@ main() {
   fi
   # Reject concurrent inventory changes before asking about the next port.
   exec {site_lock}< "$WORK"
-  flock -n "$site_lock" || die games_changed
+  flock -n "$site_lock" || die site_busy
   RUN=$(mktemp -d)
   trap leave EXIT
   # A shell opened before the first installation does not have it, and the questions already look at the cluster.

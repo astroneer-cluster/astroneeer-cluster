@@ -26,7 +26,7 @@ The server keeps running after the last player leaves. Joining does not start a 
 - Check that nobody is online before you stop a server. It saves the world once more when it stops.
 - By default a new Pod downloads the game files after each stop. The [world stays on its own volume](cluster.md#choose-a-storage). To download each build once and read it from the local SSD, see [Share game files](cluster.md#share-game-files).
 - `average_fps` is about 30 with players and about 3 without. A low value without players is not a fault.
-- `save` can end with `unknown · save_could_be_automatic` and exit code 1. There is a new save, but the server cannot tell it from an automatic one. Check that the `date` in `astroctl saves factory` is later than your command. This time is in UTC.
+- `save` can end with `unknown · save_could_be_automatic` and exit code 1. There is a new save, but the server cannot tell it from an automatic one. Check that the `date` in `astroctl --json saves factory` is later than your command. This time is in UTC.
 
 To remove players, use the whitelist or switch worlds, see [astroctl commands](astroctl.md#game-commands). To retire a game and its world, preview [Delete a single server](astroctl.md#delete-a-single-server).
 

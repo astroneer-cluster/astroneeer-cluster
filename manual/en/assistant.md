@@ -202,7 +202,7 @@ ASTROCTL_LANG=en bash ubuntu-setup.sh --yes
 
 The installer reads `~/.astroneer/.env` on its own. `--yes` takes the default for every missing answer, also **no password**. So check the settings with the user before.
 
-Check: `astroctl list` and `astroctl status <ID>` show every server as `ready`, and the last lines of the installer name the address of each server and whether it answers from outside. Give the user the addresses for Steam and tell them to [join](install.md#4-join-the-game) as the final check. Without Playit, the installer checks only the port of this computer. Tell the user which UDP ports the router has to forward and to which address. Ask whether `SUDO_PASSWORD` should stay in the settings file for later tasks.
+Check: `astroctl list` and `astroctl --json status <ID>` show every server as `ready`, and the last lines of the installer name the address of each server and whether it answers from outside. Give the user the addresses for Steam and tell them to [join](install.md#4-join-the-game) as the final check. Without Playit, the installer checks only the port of this computer. Tell the user which UDP ports the router has to forward and to which address. Ask whether `SUDO_PASSWORD` should stay in the settings file for later tasks.
 
 ### Add servers
 

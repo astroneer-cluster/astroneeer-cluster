@@ -22,8 +22,8 @@ export async function login(home: string, options: Profile) {
   save(home, config)
   return result
 }
-export function connect(home: string) {
-  return new Management(current(home))
+export function connect(home: string, onUpdate?: (receipt: Receipt) => void) {
+  return new Management(current(home), onUpdate)
 }
 const answers: { [K in keyof typeof reads]: z.ZodType<z.infer<(typeof reads)[K]>> } = reads
 type Write = 'start' | 'stop' | 'create' | 'actions'
@@ -43,7 +43,10 @@ function checkReceipt(value: unknown, server: string, ref?: string, expected?: W
 
 class Management {
   private readonly send
-  constructor(config: Profile) {
+  constructor(
+    config: Profile,
+    private readonly onUpdate?: (receipt: Receipt) => void,
+  ) {
     this.send = transport(config)
   }
   async me() {
@@ -67,7 +70,16 @@ class Management {
     const deadline = Date.now() + timeout * 1000
     const { operation_id: id } = receipt
     let status = receipt
+    let previousState: Receipt['state'] | undefined
+    let previousStage: string | undefined
     for (;;) {
+      // Only report accepted results. Repeated polls can change timestamps without advancing the operation.
+      const stage = 'stage' in status ? status.stage : undefined
+      if (status.state !== previousState || stage !== previousStage) {
+        previousState = status.state
+        previousStage = stage
+        this.onUpdate?.(structuredClone(status))
+      }
       if (failed(status.state))
         throw Error(
           `${id} · ${status.state} · ${'reason' in status ? (status.reason ?? '') : 'error' in status ? (status.error?.code ?? '') : ''}`,

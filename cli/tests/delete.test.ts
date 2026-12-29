@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { deleteServer } from '../src/delete.js'
 import { revision } from '../src/inventory-pool.js'
+import { messages } from '../src/messages/index.js'
 import type { Kubectl } from '../src/world-pod.js'
 
 const games = 'astro-servers',
@@ -363,8 +364,12 @@ function lab(dynamic = false) {
   const save = join(home, 'saved-red-0', 'world', 'SaveGames')
   mkdirSync(save, { recursive: true })
   writeFileSync(join(save, 'SAVE_1$2026.12.25-06.10.27.savegame'), 'world')
-  const go = (options: any = apply) =>
+  const go = (
+    options: any = apply,
+    interaction: Pick<Parameters<typeof deleteServer>[3], 'approve' | 'step' | 'now'> = {},
+  ) =>
     deleteServer(home, 'red', options, {
+      ...interaction,
       run,
       verifyProfile: async () => {
         if (!mods.profile) throw Error('wrong profile')
@@ -439,11 +444,124 @@ it('previews without writes and requires the ID and a maintenance window', async
     metadata: { name: 'http' },
     spec: { ports: [{ targetPort: 'red', protocol: 'TCP' }] },
   })
-  expect((await x.go({ context: 'test' })).data).toMatchObject({ server: 'red', applied: false })
+  const preview = await x.go({ context: 'test' })
+  expect(preview.data).toMatchObject({ server: 'red', applied: false })
+  expect(preview.text).toContain('--apply --maintenance --confirm red')
   await expect(x.go({ ...apply, confirm: 'blue' })).rejects.toThrow()
   await expect(x.go({ ...apply, maintenance: false })).rejects.toThrow()
   expect(x.writes).toEqual([])
 })
+it('presents the impact and exact backup path before approval and cancels without stopping', async () => {
+  const x = lab()
+  x.running()
+  let shown = ''
+  const result = await x.go(
+    { context: 'test' },
+    {
+      approve: async (plan, id) => {
+        expect(id).toBe('red')
+        shown = plan
+        return false
+      },
+    },
+  )
+  expect(shown).toContain(messages.deletion.impact)
+  expect(shown).toContain(result.data.file)
+  expect(shown).toContain(x.claim.metadata.uid)
+  expect(shown).not.toContain('--apply')
+  expect(result.data.applied).toBe(false)
+  expect(result.text).toBe(messages.deletion.cancelled)
+  expect(x.writes).toEqual([])
+})
+it('does not offer interactive approval for unsafe storage or partial execution flags', async () => {
+  const x = lab()
+  const interaction = {
+    approve: async () => {
+      throw Error('unexpected approval')
+    },
+  }
+  for (const flags of [{ confirm: 'red' }, { maintenance: true }]) {
+    const preview = await x.go({ context: 'test', ...flags }, interaction)
+    expect(preview.data.applied).toBe(false)
+  }
+  x.pv.spec.persistentVolumeReclaimPolicy = 'Retain'
+  const result = await x.go({ context: 'test' }, interaction)
+  expect(result.data).toMatchObject({ applied: false, allowed: false })
+  expect(result.text).toContain(messages.deletion.retained)
+  expect(x.writes).toEqual([])
+})
+it.each(['workload', 'volume', 'relay', 'deployment', 'players', 'route', 'backup', 'gateway'])(
+  'aborts before any mutation if %s changes during approval',
+  async (change) => {
+    const x = lab()
+    x.running()
+    const { data } = await x.go({ context: 'test' }, { now: () => new Date(0) })
+    const interaction = {
+      now: () => new Date(0),
+      approve: async () => {
+        if (change === 'workload') x.sts.metadata.uid = 'replacement'
+        if (change === 'volume') x.pv.metadata.uid = 'replacement'
+        if (change === 'relay') x.services[2].spec.replicas++
+        if (change === 'deployment') x.services[0].metadata.resourceVersion = '2'
+        if (change === 'players') x.mods.players = 1
+        if (change === 'route') x.origin.metadata.uid = 'replacement'
+        if (change === 'gateway')
+          writeFileSync(join(home, 'setup/network.env'), 'CONNECTION_red=router\nLAN_red=192.168.0.7\n', {
+            mode: 0o600,
+          })
+        if (change === 'backup') {
+          mkdirSync(join(home, 'backup'))
+          writeFileSync(data.file, 'occupied')
+        }
+        return true
+      },
+    }
+    await expect(x.go({ context: 'test' }, interaction)).rejects.toThrow()
+    expect(x.writes).toEqual([])
+  },
+)
+it('shows comparison failures at verification and never announces destructive steps', async () => {
+  const x = lab()
+  x.mods.compareFails = true
+  const stages: string[] = []
+  await expect(x.go(apply, { step: (stage) => stages.push(stage) })).rejects.toThrow()
+  expect(stages).toEqual([messages.deletion.draining, messages.deletion.verifying])
+  expect(x.services.map((s) => s.spec.replicas)).toEqual([1, 1, 1])
+})
+it.each([true, false])(
+  'uses the approved archive path and reports deletion stages (dynamic=%s)',
+  async (dynamic) => {
+    const x = lab(dynamic)
+    let shown = ''
+    let time = 0
+    const stages: string[] = []
+    const { data } = await x.go(
+      { context: 'test' },
+      {
+        now: () => new Date(time),
+        approve: async (plan) => {
+          shown = plan
+          expect(x.writes).toEqual([])
+          time += 60_000
+          return true
+        },
+        step: (stage) => stages.push(stage),
+      },
+    )
+    expect(data.applied).toBe(true)
+    expect(shown).toContain(data.file)
+    expect(readFileSync(data.file).length).toBeGreaterThan(0)
+    const text = messages.deletion
+    expect(stages).toEqual([
+      text.rechecking,
+      text.draining,
+      text.verifying,
+      text.withdrawing,
+      text.removing,
+      text.resuming,
+    ])
+  },
+)
 it('retires only the verified binding without widening access to all ConfigMaps', async () => {
   const x = lab()
   const { acl, policy } = x.manage()
