@@ -36,6 +36,8 @@ export const en = {
     home: 'Enter a path for --home.',
     failed: 'Command failed. Check the path, file format and access permissions.',
     initPath: (path: string) => `Installation directory  ${path}`,
+    createInteractive: 'Use an interactive Ubuntu terminal with --context alone. For API registration omit --context.',
+    createSite: 'Run this command on the installation host with the original ~/.astroneer directory.',
     initCluster: 'If you administer the cluster, check the layout and your permissions first.',
     initApi: 'To manage an existing game server, sign in to the API.',
     initAgents: 'Claude Code, Codex and Antigravity can manage the servers. Start them in this directory.',

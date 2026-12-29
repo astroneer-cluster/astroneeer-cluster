@@ -39,6 +39,8 @@ export const ko: Messages = {
     home: '--home 경로를 입력하세요.',
     failed: '명령 실패. 경로, 파일 형식 및 접근 권한을 확인하세요.',
     initPath: (path) => `설치 경로  ${path}`,
+    createInteractive: 'Ubuntu 터미널에서 --context만 지정해 대화형으로 실행하세요. API 등록 시에는 --context를 빼세요.',
+    createSite: '설치한 컴퓨터에서 원래의 ~/.astroneer 폴더를 사용해 실행하세요.',
     initCluster: '클러스터 관리자는 먼저 구성과 권한을 확인하세요.',
     initApi: '기존 게임 서버를 관리하려면 API에 로그인하세요.',
     initAgents: 'Claude Code, Codex, Antigravity로도 서버를 관리할 수 있습니다. 이 디렉터리에서 실행하세요.',

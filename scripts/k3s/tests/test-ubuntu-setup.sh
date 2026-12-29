@@ -18,6 +18,140 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 for tool in node jq kubectl openssl; do command -v $tool >/dev/null || fail "$tool is required"; done
 rejects() { if ("$@") >/dev/null 2>&1; then fail "accepted: $*"; fi; }
 
+# An interactive create appends to the inventory. Older .env values cannot choose
+# another endpoint for the new game or change the ID of a previous one.
+(
+  WORK=$tmp/add; mkdir "$WORK"
+  printf 'SERVER_COUNT=1\nSERVER_1_ID=base\nPORT_base=8777\nRETIRED_old=8778\n' > "$WORK/servers.env"
+  printf 'PLAYIT=no\nCONNECTION_base=server\nADDRESS_base=192.168.1.9\n' > "$WORK/network.env"
+  ADD_SERVER=moon WSL=no SERVER_COUNT=1 SERVER_2_IP=203.0.113.99 SERVER_2_PORT=8888
+  host_ip() { echo 192.168.1.9; }
+  port_used() { return 1; }
+  ask() {
+    [ -z "${!1:-}" ] || return 0
+    [ "${#answers[@]}" -gt 0 ] || fail "unexpected question: $2"
+    printf -v "$1" %s "${answers[0]:-$3}"
+    answers=("${answers[@]:1}")
+  }
+  list_tunnels() {
+    echo 'wrong.test 9000 10.43.0.201 9000'
+    echo 'right.test 9000 10.43.0.202 9000'
+    echo 'right.test 8777 10.43.0.202 8777'
+    echo 'right.test 8778 10.43.0.202 8778'
+  }
+  getent() { if [ "$2" = right.test ]; then echo '198.51.100.4 STREAM'; else echo '198.51.100.5 STREAM'; fi; }
+  fake_key=$(printf '%064d' 1)
+  second_key=$(printf '%064d' 2)
+  k() {
+    if [ "$4" = deployment ]; then
+      if [ "${missing:-}" != deployment ]; then echo "$5"; fi
+    elif [ "$4" = secret ] && [ "${missing:-}" != secret ]; then
+      if [ "$5" = playit-agent ]; then printf %s "$fake_key" | base64
+      else printf %s "$second_key" | base64; fi
+    fi
+  }
+  (
+    PLAYIT=yes NODE2_DISTRO=second
+    unset PLAYIT_KEY_1 PLAYIT_KEY_2
+    check_add_agents
+    [[ $PLAYIT_KEY_1 = "$fake_key" && $PLAYIT_KEY_2 = "$second_key" ]] || fail 'installed agent credentials were not used'
+    if env | grep -q '^PLAYIT_KEY_'; then fail 'agent key exported'; fi
+    rejects eval 'PLAYIT_KEY_1=other; check_add_agents'
+    rejects eval 'missing=deployment; check_add_agents'
+    rejects eval 'missing=secret; check_add_agents'
+  )
+  PUBLIC_IP=198.51.100.1
+  add_test() {
+    answers=("$@")
+    add_server
+    select_connections
+    if ! direct; then find_tunnels; fi
+    find_ports
+    [[ $SERVER_COUNT = 2 && ${SERVERS[*]} = 'base moon' && $SERVER_1_PORT = 8777 && $SERVER_1_IP = 192.168.1.9 ]] ||
+      fail 'creating a server moved its neighbor'
+    [[ ${#answers[@]} = 0 ]] || fail 'a connection question was skipped'
+  }
+  rejects eval 'ADD_SERVER=base; add_test 1'
+  rejects eval 'ADD_SERVER=old; add_test 1'
+  rejects eval 'SERVER_1_ID=another; add_test 1'
+  rejects eval 'WSL=yes; add_test 2 ""'
+  out=$(missing=deployment; answers=(1); add_server 2>&1) && fail 'accepted a missing Playit agent'
+  [[ $out == *'Playit agent'*'try again'* ]] || fail 'missing agent guidance'
+  out=$(list_tunnels() { :; }; add_test 1 198.51.100.4 9000 2>&1) && fail 'accepted missing Playit tunnel'
+  [[ $out == *'UDP tunnel'*'try again'* ]] || fail 'missing tunnel guidance'
+  rejects add_test 1 198.51.100.6 9000
+  rejects add_test 1 198.51.100.4 8777
+  rejects add_test 1 198.51.100.4 8778
+  (
+    add_test 1 198.51.100.4 9000
+    [[ $SERVER_2_IP = 198.51.100.4 && $SERVER_2_PORT = 9000 && $SERVER_2_ORIGIN = 10.43.0.202 ]] ||
+      fail 'wrong Playit tunnel'
+    RUN=$tmp/add
+    echo '{"servers":[{"server_id":"base","endpoint":"192.168.1.9:8777","listener_port":8777}]}' > "$RUN/acl-live.json"
+    volume=storage
+    k() {
+      if [ "$4" = services ]; then
+        echo '{"items":[{"spec":{"selector":{"app.kubernetes.io/name":"astro-router-relay"},"clusterIP":"10.43.0.203","ports":[{"protocol":"UDP","port":8777}]}}]}'
+      else
+        printf '{"items":[{"metadata":{"name":"base","labels":{"app.kubernetes.io/name":"astroneer-game"}},"spec":{"template":{"spec":{"volumes":[{"name":"%s"}]}}}}]}' "$volume"
+      fi
+    }
+    check_add_inventory
+    rejects eval 'volume=build-cache; check_add_inventory'
+    rejects eval 'SERVER_1_PORT=8779; check_add_inventory'
+    rejects eval 'SERVER_1_IP=192.168.1.10; check_add_inventory'
+    rejects eval 'SERVER_1_ORIGIN=10.43.0.200; check_add_inventory'
+    save_servers
+    echo moon > "$WORK/pending-create"
+    rejects eval 'ADD_SERVER=mars; add_server'
+    TUNNEL_IP=''
+    add_test
+    [ "$SERVER_2_PORT" = 9000 ] || fail 'retry lost the selected tunnel'
+    sed -i '/^CONNECTION_moon=/d' "$WORK/network.env"
+    rejects add_server
+    systemctl() { :; }
+    sudo() { :; }
+    k3s_value() { echo authority; }
+    k() {
+      case $* in
+        *'config view'*) echo authority ;;
+        *'get ingress'*) echo astro.example.test ;;
+        *'get statefulset/moon'*) printf %s "$conflict" ;;
+      esac
+    }
+    conflict=''
+    check_add_site
+    rejects eval 'conflict=pvc/saved-moon-0; check_add_site'
+    rejects eval 'conflict=statefulset/moon; check_add_site'
+  )
+  printf 'SERVER_COUNT=1\nSERVER_1_ID=base\nPORT_base=8777\nRETIRED_old=8778\n' > "$WORK/servers.env"
+  rm "$WORK/pending-create"
+  for method in 2 3; do (
+    add_test "$method" ''
+    [[ $SERVER_2_PORT = 8779 && $SERVER_2_LAN = 192.168.1.9 && $SERVER_2_IP = "$PUBLIC_IP" ]] || fail 'wrong router endpoint'
+    if [ "$method" = 2 ]; then
+      [[ ${FORWARDING[moon]} = upnp ]] || fail 'UPnP was not selected'
+      probe_public() { echo 1; }
+      upnpc() { fail 'unexpected real gateway access'; }
+      astroctl() { [[ $* = 'gateway --help' ]]; }
+      offer_gateway() { echo "verified $1"; }
+      [[ $(summary) == *'verified moon'*Steam* ]] || fail 'missing gateway verification or join address'
+      offer_gateway() { return 1; }
+      out=$(summary 2>&1) && fail 'a failed UPnP verification reported success'
+      [[ $out == *'astroctl gateway moon --context'* && $out != *'add UDP'* ]] || fail 'uncertain gateway state lost'
+    else
+      [[ ${FORWARDING[moon]} = manual ]] || fail 'manual forwarding was not selected'
+      check_sources() { [ "$1" = moon ]; }
+      acl_applied() { [ "$1" = moon ]; }
+      ACL_BINDING[moon]=binding
+      probe_public() { echo 0; }
+      out=$(summary)
+      [[ $out == *'UDP 8779 → 192.168.1.9:8779'* && $out == *'198.51.100.1:8779'* && $out == *Steam* && $out != *base* ]] ||
+        fail 'missing instructions or unrelated game in summary'
+    fi
+  ); done
+)
+
 # An older CLI already understands the hidden command but cannot parse this gateway.
 (
   version=0.14.0
