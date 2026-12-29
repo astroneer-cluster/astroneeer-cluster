@@ -154,6 +154,32 @@ function endpoint(config, name, flag) {
   return config.env?.find((e) => e.name === name)?.value ?? (index >= 0 ? config.args[index + 1] : undefined)
 }
 
+function supportedVolume(volume, server) {
+  if (volume.name === 'build-cache') return Boolean(volume.hostPath)
+  if (volume.name === 'build-source') return Boolean(volume.persistentVolumeClaim)
+  if (volume.name === 'checker-health-tls') return volume.secret?.secretName === server + '-checker-health-tls'
+  if (volume.name === 'management-client-ca') return volume.secret?.secretName === 'checker-management-client-ca'
+  return Boolean(volume.configMap || volume.emptyDir)
+}
+
+function scopedAccess(container) {
+  const mounts = container.volumeMounts ?? []
+  const count = (name) => mounts.filter((m) => m.name === name).length
+  const preparing = container.name === 'prepare-build'
+  const usesBuild = preparing || container.name === 'game'
+  const env = container.env ?? []
+  return (
+    count('build-cache') === Number(usesBuild) &&
+    count('build-scripts') === Number(usesBuild) &&
+    count('build-source') === Number(preparing) &&
+    (container.name === 'checker' || (!count('checker-health-tls') && !count('management-client-ca'))) &&
+    !container.volumeDevices?.length &&
+    !container.envFrom?.length &&
+    new Set(env.map((e) => e.name)).size === env.length &&
+    !env.some((e) => e.valueFrom?.secretKeyRef || /proxy/i.test(e.name))
+  )
+}
+
 function preparedVolumes(pod, game, build) {
   const source = pod.volumes.find((v) => v.name === 'build-source')?.persistentVolumeClaim
   const cache = pod.volumes.find((v) => v.name === 'build-cache')?.hostPath
@@ -162,7 +188,6 @@ function preparedVolumes(pod, game, build) {
     source.readOnly &&
     cache?.path === '/var/lib/astroneer/build-cache' &&
     cache.type === 'Directory' &&
-    pod.volumes.every((v) => !v.hostPath || v.name === 'build-cache') &&
     build.volumeMounts.some((m) => m.name === 'build-source' && m.mountPath === '/builds' && m.readOnly) &&
     build.volumeMounts.some((m) => m.name === 'build-scripts' && m.mountPath === '/scripts' && m.readOnly) &&
     build.volumeMounts.some((m) => m.name === 'build-cache' && m.mountPath === '/cache') &&
@@ -211,6 +236,7 @@ export function restrict(sts, address) {
       !pod.shareProcessNamespace &&
       !pod.hostAliases?.length &&
       pod.automountServiceAccountToken === false &&
+      pod.volumes.every((volume) => supportedVolume(volume, metadata.name)) &&
       pod.containers.length === 2 &&
       pod.containers.some((c) => c.name === 'checker'),
     'Unexpected game Pod isolation',
@@ -243,9 +269,8 @@ export function restrict(sts, address) {
         sc?.allowPrivilegeEscalation === false &&
         !sc.capabilities?.add?.length &&
         sc.capabilities?.drop?.includes('ALL') &&
-        !c.envFrom?.length &&
-        !c.env?.some((e) => /proxy/i.test(e.name)),
-      'Unexpected privileges or proxy in ' + c.name,
+        scopedAccess(c),
+      'Unexpected privileges, mounts or environment in ' + c.name,
     )
   }
   const ip = endpoint(config, 'PUBLIC_IP', '--public-ip')

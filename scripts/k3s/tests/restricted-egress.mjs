@@ -261,3 +261,23 @@ test('fail on additive grants, including namespace-wide and expression selectors
   }
   audit([policy({ matchLabels: { app: 'other' } }), { spec: { podSelector: {}, ingress: [{}] } }], labels)
 })
+
+test('reject extra access to the build cache, control plane and gateway key', () => {
+  const base = prepare(worlds[0])
+  const key = 'astro-playfab-tls'
+  for (const mutate of [
+    (p) => p.containers[0].volumeMounts.push({ name: 'build-cache', mountPath: '/extra' }),
+    (p) => p.containers[1].volumeMounts.push({ name: 'build-cache', mountPath: '/extra' }),
+    (p) => p.initContainers[1].volumeMounts.push({ name: 'build-cache', mountPath: '/extra' }),
+    (p) => p.volumes.push({ name: 'credential', secret: { secretName: key } }),
+    (p) => p.volumes.push({ name: 'other', persistentVolumeClaim: { claimName: 'saved-second-0' } }),
+    (p) => p.volumes.push({ name: 'token', projected: { sources: [{ serviceAccountToken: { path: 'token' } }] } }),
+    (p) => p.volumes.push({ name: 'key', projected: { sources: [{ secret: { name: key } }] } }),
+    (p) => { p.containers[0].env = [{ name: 'KEY', valueFrom: { secretKeyRef: { name: key, key: 'tls.key' } } }] },
+    (p) => { p.containers[0].env = [{ name: 'ASTRO_PORT', value: '1' }, { name: 'ASTRO_PORT', value: '2' }] },
+  ]) {
+    const world = structuredClone(base)
+    mutate(world.spec.template.spec)
+    assert.throws(() => restrict(world, gateway))
+  }
+})
