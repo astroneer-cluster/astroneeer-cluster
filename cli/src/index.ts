@@ -7,8 +7,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { connect, login, logout, type Options } from './api.js'
 import { addServer } from './create.js'
 import { failed, type Receipt } from './contract.js'
-import { Terminal, interactive, approveDeletion, gameReport, operationReport } from './terminal.js'
+import { Terminal, interactive, approveDeletion, gameReport, operationReport, accountReport } from './terminal.js'
 import { menu } from './menu.js'
+import {
+  installReport, deployReport, upgradeReport, bootstrapReport, reservationsReport,
+  issueReport, playitReport, storageReport,
+} from './operator-report.js'
 import { acl, describe } from './acl.js'
 import type { Intent } from './acl-policy.js'
 import { setAdmin } from './admin.js'
@@ -63,12 +67,15 @@ cli.hook('preAction', (_root, cmd) => {
   terminal.step('astroctl ' + name + target)
 })
 
-function print(data: unknown, message?: string) {
+function print(data: unknown, message: string) {
   terminal?.finish(!process.exitCode)
   if (cli.opts().json) console.log(JSON.stringify(data))
-  else console.log(message ?? JSON.stringify(data, null, 2))
+  else console.log(message)
 }
 // Results go to the standard output, so that scripts can read them.
+function report<T>(data: T, format: (value: T) => string) {
+  print(data, cli.opts().json ? '' : format(data))
+}
 function progress(message: string) {
   if (terminal) terminal.step(message)
   else console.error(message)
@@ -83,9 +90,9 @@ async function confirmGateway(question: string) {
   terminal?.finish()
   return !!terminal && consent(question)
 }
-function result(data: Receipt) {
+function result(data: Receipt, title?: string) {
   if (failed(data.state)) process.exitCode = 1
-  print(data, terminal ? operationReport(data) : undefined)
+  report(data, (receipt) => operationReport(receipt, title))
 }
 function seconds(raw: string) {
   if (!/^\d+$/.test(raw) || Number(raw) < 1 || Number(raw) > 86400)
@@ -136,11 +143,17 @@ auth
   .requiredOption('--url <origin>', text.loginUrl)
   .requiredOption('--token-file <path>', text.loginToken)
   .option('--ca <path>', text.loginCa)
-  .action(async (o) => print(await login(home(), o)))
+  .action(async (o) => {
+    const data = await login(home(), o)
+    report(data, accountReport)
+  })
 auth
   .command('status')
   .description(text.authStatus)
-  .action(async () => print(await client().me()))
+  .action(async () => {
+    const data = await client().me()
+    report(data, accountReport)
+  })
 auth
   .command('logout')
   .description(text.logout)
@@ -161,14 +174,14 @@ for (const kind of ['status', 'players', 'saves'] as const) {
     .description(text[kind])
     .action(async (server) => {
       const data = await client().read(server, kind)
-      print(data, terminal ? gameReport(data) : undefined)
+      report(data, gameReport)
     })
 }
 write(cli.command('create <server>'))
   .description(text.create)
   .option('--context <name>', text.createContext)
   .action(async (id, opts, cmd: Command) => {
-    if (opts.context === undefined) return result(await client().submit(id, 'create', opts))
+    if (opts.context === undefined) return result(await client().submit(id, 'create', opts), text.create)
     if (
       cli.opts().json ||
       opts.wait ||
@@ -181,9 +194,11 @@ write(cli.command('create <server>'))
 for (const kind of ['start', 'stop', 'restart'] as const) {
   write(cli.command(kind + ' <server>'))
     .description(text[kind])
-    .action(async (id, opts) =>
-      result(await (kind === 'restart' ? client().restart(id, opts) : client().submit(id, kind, opts))),
-    )
+    .action(async (id, opts) => {
+      const api = client()
+      const receipt = kind === 'restart' ? await api.restart(id, opts) : await api.submit(id, kind, opts)
+      result(receipt, text[kind])
+    })
 }
 wait(cli.command('operation <server> <id>'))
   .description(text.operation)
@@ -192,27 +207,27 @@ wait(cli.command('operation <server> <id>'))
       receipt = await api.operation(server, id)
     result(opts.wait ? await api.follow(server, receipt, opts.timeout) : receipt)
   })
-async function game(server: string, opts: Options, body: unknown) {
-  result(await client().submit(server, 'actions', opts, body))
+async function game(server: string, opts: Options, body: unknown, title: string) {
+  result(await client().submit(server, 'actions', opts, body), title)
 }
 write(cli.command('save <server> [name]'))
   .description(text.save)
-  .action((s, n, o) => game(s, o, { type: 'save_world', name: n }))
+  .action((s, n, o) => game(s, o, { type: 'save_world', name: n }, text.save))
 write(cli.command('kick <server> <player-id>'))
   .description(text.kick)
-  .action((s, id, o) => game(s, o, { type: 'kick_player', player_id: id }))
+  .action((s, id, o) => game(s, o, { type: 'kick_player', player_id: id }, text.kick))
 write(cli.command('category <server> <player-name> <category>'))
   .description(text.category)
   .action((s, n, c, o) => {
     // The console of the game would register another name.
     if (/[^ -~]/.test(n)) throw Error(messages.admin.ascii)
-    return game(s, o, { type: 'set_player_category', player_name: n, category: c })
+    return game(s, o, { type: 'set_player_category', player_name: n, category: c }, text.category)
   })
 write(cli.command('whitelist <server> <setting>'))
   .description(text.whitelist)
   .action((s, v, o) => {
     if (!['on', 'off'].includes(v)) throw Error(messages.cli.onOff)
-    return game(s, o, { type: 'set_whitelist', enabled: v === 'on' })
+    return game(s, o, { type: 'set_whitelist', enabled: v === 'on' }, text.whitelist)
   })
 const rules = cli.command('acl').description(messages.acl.title)
 const deadline = (cmd: Command) => cmd.option('--timeout <seconds>', text.timeout, seconds, 30)
@@ -245,14 +260,17 @@ change(rules.command('mode <server> <mode>'))
 
 const world = cli.command('world').description(text.world)
 write(world.command('create <server> <name>'))
+  .description(text.worldCreate)
   .addOption(
     new Option('--mode <mode>').choices(['standard', 'megatech', 'glitchwalkers']).default('standard'),
   )
-  .action((s, n, o) => game(s, o, { type: 'create_world', name: n, mode: o.mode }))
-write(world.command('load <server> <name>')).action((s, n, o) => game(s, o, { type: 'load_world', name: n }))
+  .action((s, n, o) => game(s, o, { type: 'create_world', name: n, mode: o.mode }, text.worldCreate))
+write(world.command('load <server> <name>'))
+  .description(text.worldLoad)
+  .action((s, n, o) => game(s, o, { type: 'load_world', name: n }, text.worldLoad))
 write(cli.command('shutdown <server>'))
   .description(text.shutdown)
-  .action((s, o) => game(s, o, { type: 'shutdown_server' }))
+  .action((s, o) => game(s, o, { type: 'shutdown_server' }, text.shutdown))
 
 cli
   .command('updates')
@@ -315,25 +333,25 @@ cluster
   .option('--origin-ip <ip>', text.originIp)
   .option('--game-cpu <quantity>', messages.performance.cpu)
   .option('--game-memory <quantity>', messages.performance.memory)
-  .action((opts) => print(install(home(), opts)))
+  .action((opts) => report(install(home(), opts), installReport))
 apply(cluster.command('deploy'))
   .requiredOption('--overlay <name>', text.overlay)
   .description(text.deploy)
-  .action((opts) => print(deploy(home(), opts)))
+  .action((opts) => report(deploy(home(), opts), deployReport))
 apply(cluster.command('upgrade <server>'))
   .requiredOption('--image <digest>', text.image)
   .option('--game-cpu <quantity>', messages.performance.cpu)
   .option('--game-memory <quantity>', messages.performance.memory)
   .description(text.upgrade)
-  .action((server, opts) => print(upgrade(server, opts)))
+  .action((server, opts) => report(upgrade(server, opts), upgradeReport))
 apply(cluster.command('bootstrap'))
   .description(text.bootstrap)
-  .action((opts) => print(bootstrap(home(), opts)))
+  .action((opts) => report(bootstrap(home(), opts), bootstrapReport))
 apply(cluster.command('reservations'))
   .description(text.reservations)
   .requiredOption('--registry <path>')
   .requiredOption('--inventory <path>')
-  .action((o) => print(reservations(home(), o)))
+  .action((o) => report(reservations(home(), o), reservationsReport))
 apply(cli.command('certificate').description(text.certificate).command('issue'))
   .description(text.issue)
   .requiredOption('--ca <path>')
@@ -341,15 +359,15 @@ apply(cli.command('certificate').description(text.certificate).command('issue'))
   .requiredOption('--client-ca <path>')
   .option('--watch', text.watch)
   .option('--impersonate-issuer', text.impersonate)
-  .action(async (o) => print(await issue(home(), o)))
+  .action(async (o) => report(await issue(home(), o), issueReport))
 const tunnel = cli.command('playit').description(text.playit)
 target(tunnel.command('status'))
   .description(text.playitStatus)
-  .action((o) => print(playit(o)))
+  .action((o) => report(playit(o), playitReport))
 apply(tunnel.command('setup'))
   .description(text.playitSetup)
   .option('--secret-file <path>', text.secretFile)
-  .action((o) => print(playit(o)))
+  .action((o) => report(playit(o), playitReport))
 apply(cli.command('admin <server> <profile>'))
   .description(text.admin)
   .option('--remove', text.adminRemove)
@@ -415,7 +433,7 @@ apply(cli.command('backup <server>'))
   .action(async (server, o) => {
     if (o.snapshot || o.snapshotClass) {
       if (o.file || !o.save) throw Error(messages.world.snapshotOnly)
-      return print(await storage('backup', server, o))
+      return report(await storage('backup', server, o), storageReport)
     }
     const result = await backupWorld(home(), server, o, { api: client, note: progress })
     print(result.data, result.text)
@@ -430,7 +448,7 @@ apply(cli.command('restore <server>'))
   .action(async (server, o) => {
     if (o.snapshot || o.claim) {
       if (o.file || o.from || o.withSettings) throw Error(messages.world.snapshotOnly)
-      return print(await storage('restore', server, o))
+      return report(await storage('restore', server, o), storageReport)
     }
     if (!o.file) throw Error(messages.world.choose)
     const result = await restoreWorld(home(), server, o, { api: client, note: progress })

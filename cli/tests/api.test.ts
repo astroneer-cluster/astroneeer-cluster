@@ -135,6 +135,28 @@ it('keeps the status of a refused request, so that a caller can tell it from a l
   // The command line hides the text of errors that have a code, because they come from the system.
   expect(error.cause).not.toHaveProperty('code')
 })
+it('shows a readable save receipt on stdout even when piped, with JSON available on request', async () => {
+  const saved = {
+    server_id: 'my-planet',
+    operation_id: 'checker-5e02fca0-37fb-4e18-b3b6-1b973a125a5a',
+    state: 'queued',
+  }
+  replies = [[202, saved], [202, saved]]
+  const run = (...args: string[]) =>
+    promisify(execFile)(process.execPath, ['dist/index.js', '--home', home, 'save', 'my-planet', ...args], {
+      env: { ...process.env, ASTROCTL_LANG: 'ko' },
+    })
+  const result = await run()
+  expect(result.stdout).toContain('my-planet')
+  expect(result.stdout).toContain('저장')
+  expect(result.stdout).toContain('대기')
+  expect(result.stdout).toContain('작업 ID')
+  expect(result.stdout).toContain('astroctl operation my-planet ' + saved.operation_id + ' --wait')
+  expect(result.stdout).not.toMatch(/[{}\x1b]|"operation_id"/)
+  expect(result.stderr).toBe('')
+  expect(JSON.parse((await run('--json')).stdout)).toEqual(saved)
+})
+
 it('reports the initial receipt and each distinct state or stage while waiting', async () => {
   const initial = {
     server_id: 'factory',

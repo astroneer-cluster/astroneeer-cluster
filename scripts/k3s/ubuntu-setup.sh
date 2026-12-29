@@ -3116,7 +3116,7 @@ start_games() {
       check_sources "$s"
       acl_applied "$s" "$(setting "$(number_of "$s")" PORT)" "${ACL_BINDING[$s]}" || die acl_fenced "$s"
     fi
-    if astroctl status "$s" 2>/dev/null | grep -q '"state": "ready"'; then note started "$s"; continue; fi
+    if astroctl status "$s" --json 2>/dev/null | grep -q '"state":"ready"'; then note started "$s"; continue; fi
     if [ -n "$ADD_SERVER" ]; then
       astroctl start "$s" --wait --timeout 1500 || die start_failed "$s"
     else

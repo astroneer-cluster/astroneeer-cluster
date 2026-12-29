@@ -1,8 +1,9 @@
 import { createInterface } from 'node:readline'
 import type { Readable, Writable } from 'node:stream'
 import type { z } from 'zod'
-import type { reads, Receipt } from './contract.js'
+import type { reads, Receipt, identity } from './contract.js'
 import { messages } from './messages/index.js'
+import { text } from './help.js'
 
 export function interactive() {
   return !!(process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY)
@@ -108,7 +109,7 @@ export async function approveDeletion(
 type GameRead = z.infer<(typeof reads)[keyof typeof reads]>
 const labels = messages.cli.display
 
-/** Keep the full response available in JSON and on pipes. Only format validated game fields. */
+/** Keep the full response available with --json. Only format validated game fields. */
 export function gameReport(data: GameRead) {
   if (Array.isArray(data)) {
     return [
@@ -141,7 +142,7 @@ export function gameReport(data: GameRead) {
   ].join('\n')
 }
 
-export function operationReport(receipt: Receipt) {
+export function operationReport(receipt: Receipt, title = text.operation) {
   const state = messages.api.states[receipt.state]
   const stage = 'stage' in receipt && receipt.stage ? '  ' + clean(receipt.stage) : ''
   const endpoint =
@@ -150,15 +151,26 @@ export function operationReport(receipt: Receipt) {
   const reason = 'reason' in receipt && receipt.reason ? [clean(receipt.reason)] : []
   const failure = 'error' in receipt && receipt.error ? [clean(receipt.error.code)] : []
   const follow = ['queued', 'running', 'pending', 'dispatching', 'sent'].includes(receipt.state)
-    ? ['astroctl operation ' + receipt.server_id + ' ' + receipt.operation_id + ' --wait']
+    ? [labels.follow, '  astroctl operation ' + receipt.server_id + ' ' + receipt.operation_id + ' --wait']
     : []
   return [
-    receipt.server_id + '  ' + state + stage,
-    receipt.operation_id,
+    title + ' · ' + receipt.server_id,
+    labels.state + '  ' + state + stage,
+    labels.operationId + '  ' + receipt.operation_id,
     ...endpoint,
     ...join,
     ...reason,
     ...failure,
     ...follow,
+  ].join('\n')
+}
+
+export function accountReport(data: z.infer<typeof identity>) {
+  const grants = Object.entries(data.servers).map(([id, access]) => '  ' + id + '  ' + access)
+  return [
+    labels.actor + '  ' + data.actor,
+    labels.clusterPermissions + '  ' + (data.cluster_permissions.join(', ') || labels.none),
+    labels.serverPermissions,
+    ...(grants.length ? grants : ['  ' + labels.none]),
   ].join('\n')
 }

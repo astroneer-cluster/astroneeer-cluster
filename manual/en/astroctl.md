@@ -10,6 +10,8 @@ Run `astroctl` without arguments in a terminal. Choose by name or number, enter 
 
 Commands entered directly also show their current step and elapsed time. Use `--wait` to follow a start or stop to completion. The menu selects it by default. Redirected output and `--json` skip the interactive display.
 
+For structured results in scripts, use `--json`. Without it, the command prints a readable report even when redirected. A queued save shows its operation ID and the command to follow it to completion.
+
 ## Install only the CLI
 
 You need Node.js 22.14 or later.
