@@ -27,7 +27,7 @@ astroctl start factory --wait --timeout 1500      # 시작
 - 중지하기 전에 접속자가 없는지 확인하세요. 중지할 때 월드를 한 번 더 저장합니다.
 - 기본 설정에서는 서버를 중지한 뒤 시작하면 새 Pod가 게임 파일을 다시 받습니다. [월드는 전용 볼륨에 남습니다](cluster.md#저장소-고르기). 빌드마다 한 번만 받고 로컬 SSD에서 읽으려면 [게임 파일 공유하기](cluster.md#게임-파일-공유하기)를 참고하세요.
 - 접속자가 있을 때 `average_fps`는 약 30, 없을 때는 약 3입니다. 접속자가 없을 때 낮은 값은 장애가 아닙니다.
-- `save`가 `unknown · save_could_be_automatic`과 종료 코드 1을 반환할 수 있습니다. 새 저장 파일은 생겼지만 자동 저장과 구분할 수 없다는 뜻입니다. `astroctl saves factory`의 `date`가 명령을 실행한 시각 이후인지 확인하세요. 이 시각은 UTC입니다.
+- `save`가 `unknown · save_could_be_automatic`과 종료 코드 1을 반환할 수 있습니다. 새 저장 파일은 생겼지만 자동 저장과 구분할 수 없다는 뜻입니다. `astroctl --json saves factory`의 `date`가 명령을 실행한 시각 이후인지 확인하세요. 이 시각은 UTC입니다.
 
 접속자 내보내기, 화이트리스트, 월드 전환은 [astroctl 명령어](astroctl.md#게임-명령)에 있습니다. 서버와 월드를 삭제하려면 [서버 한 대 삭제](astroctl.md#서버-한-대-삭제)에서 먼저 계획을 확인하세요.
 

@@ -23,7 +23,7 @@
 
 설치 결과에 `외부 응답 없음`이 나오거나 Steam에서 서버가 보이지 않을 때 순서대로 확인합니다. Playit을 쓰지 않으면 2번과 3번은 건너뛰고, 공유기가 서버의 UDP 포트를 이 컴퓨터로 포워딩하는지와 `PublicIP`가 지금의 공인 주소인지 확인하세요.
 
-1. `astroctl status factory`를 실행합니다. 서버가 중지되어 있거나 시작 중이면 `HTTP 503`이 나올 수 있습니다. 직접 중지한 서버를 다시 열려면 `astroctl start factory --wait --timeout 1500`을 실행하세요. `local.state`가 `ready`로 바뀐 뒤 Steam에서 다시 접속하세요.
+1. `astroctl --json status factory`를 실행합니다. 서버가 중지되어 있거나 시작 중이면 `HTTP 503`이 나올 수 있습니다. 직접 중지한 서버를 다시 열려면 `astroctl start factory --wait --timeout 1500`을 실행하세요. `local.state`가 `ready`로 바뀐 뒤 Steam에서 다시 접속하세요.
 2. Playit 방화벽이 접속할 PC의 공인 IP를 허용하는지 확인합니다. 공인 IP는 그 PC에서 `curl -4 https://api.ipify.org`로 확인합니다. 가장 흔한 원인입니다. 설치 스크립트의 확인에는 서버 컴퓨터의 공인 IP도 필요합니다.
 3. Playit 에이전트의 로그를 봅니다.
 
@@ -39,7 +39,7 @@
 
    에이전트가 `ContainerCreating`에서 멈추면 키가 등록되지 않은 것입니다. 설치 스크립트를 다시 실행하세요.
 4. PC의 방화벽과 VPN이 UDP를 막지 않는지 확인합니다.
-5. 서버와 게임의 버전이 같은지 확인합니다. 서버 버전은 `astroctl status factory`의 `build`에 나옵니다.
+5. 서버와 게임의 버전이 같은지 확인합니다. 서버 버전은 `astroctl --json status factory`의 `build`에 나옵니다.
 
 ## 서버가 꺼지거나 켜지지 않을 때
 
