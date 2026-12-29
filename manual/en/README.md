@@ -2,7 +2,7 @@
 
 English · [한국어](../ko/README.md) · [日本語](../ja/README.md)
 
-These pages are for people who install and run ASTRONEER dedicated servers. They describe astroctl 0.15.0. Parts for a later version name it.
+These pages are for people who install and run ASTRONEER dedicated servers. They describe astroctl 0.16.0. Parts for a later version name it.
 
 | Task | Page |
 | --- | --- |
