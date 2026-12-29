@@ -1,0 +1,104 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: astro-playfab
+spec:
+  ipFamilyPolicy: SingleStack
+  ipFamilies: [IPv4]
+  selector:
+    app.kubernetes.io/name: astro-playfab
+  ports:
+    - {name: dns-udp, protocol: UDP, port: 53, targetPort: 1053}
+    - {name: dns-tcp, protocol: TCP, port: 53, targetPort: 1053}
+    - {name: https, protocol: TCP, port: 443, targetPort: 9443}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: restricted-game-egress
+spec:
+  podSelector:
+    matchLabels:
+      astroneer.io/egress: restricted
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: astro-playfab
+      ports:
+        - {protocol: UDP, port: 1053}
+        - {protocol: TCP, port: 1053}
+        - {protocol: TCP, port: 9443}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: playfab-from-restricted-games
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: astro-playfab
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              astroneer.io/egress: restricted
+      ports:
+        - {protocol: UDP, port: 1053}
+        - {protocol: TCP, port: 1053}
+        - {protocol: TCP, port: 9443}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: astro-playfab
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: astro-playfab
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: astro-playfab
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: true
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: dns
+          image: docker.io/coredns/coredns@sha256:94caebb89dcfb9d2c4be45bfda34410a3e1092458fbbbc0284365c9e4c9a7818
+          args: [-conf, /config/Corefile]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            # The upstream /coredns executable carries this file capability.
+            capabilities: {drop: [ALL], add: [NET_BIND_SERVICE]}
+          readinessProbe:
+            tcpSocket: {port: 1053}
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+        - name: https
+          image: docker.io/library/node@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
+          command: [node, /config/gateway.mjs]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            tcpSocket: {port: 9443}
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: tls, mountPath: /tls, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: astro-playfab}
+        - name: tls
+          secret: {secretName: astro-playfab-tls, defaultMode: 0440}

@@ -66,7 +66,8 @@ require(($init | map(select(.name != "prepare-build")) | all(.volumeMounts // []
     {op:"replace",path:"/spec/template/spec/containers",value:(
         $pod.containers | map(if .name == "game" then prepared($installer) else . end))},
     {op:"add",path:"/spec/template/spec/initContainers",value:(
-        [prepare($installer)] + [$init[] | select(.name != "prepare-build")])},
+        [$init[] | select(.name == "restrict-egress")] + [prepare($installer)] +
+        [$init[] | select(.name != "prepare-build" and .name != "restrict-egress")])},
     {op:"add",path:"/spec/template/spec/volumes",value:(
         [$pod.volumes[] | select(reserved | not)] +
         ($job.volumes | map(if .name == "build-source" then .persistentVolumeClaim.readOnly = true else . end)) +

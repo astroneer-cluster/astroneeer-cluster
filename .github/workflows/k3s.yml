@@ -27,6 +27,10 @@ jobs:
           shellcheck deploy/k3s/overlays/shared-builds/prepare.sh scripts/k3s/shared-builds.sh scripts/k3s/tests/test-{shared-builds,build-switch}.sh
           bash scripts/k3s/tests/test-shared-builds.sh
           bash scripts/k3s/tests/test-build-switch.sh
+      - name: Verify scoped PlayFab access and restricted game templates
+        run: |
+          node --test scripts/k3s/tests/restricted-egress.mjs
+          node scripts/k3s/restricted-egress.mjs --context isolated gateway > /dev/null
       - name: Verify the Ubuntu installer
         run: |
           sudo locale-gen en_US.UTF-8

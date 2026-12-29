@@ -6,10 +6,34 @@
 | `ubuntu-uninstall.sh` | Backs up the worlds and removes the installation. [Manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md#uninstall) |
 | `render-rust-candidate.sh`, `verify-workload-access.sh` | Tools for isolated test clusters, described below |
 | `shared-builds.sh` | [Install a pinned Steam build and select it for a stopped static server](#shared-steam-builds) |
+| `restricted-egress.mjs` | [Restrict outbound traffic for a prepared game in a disposable trial](#restricted-game-egress) |
 | `checker-health/`, `provisioning-game/`, `fixtures/` | Images and data for these tests |
 | `tests/` | Tests of the scripts. CI runs them. The comment at the top of each file says how to run it. |
 
 For day-to-day use, follow the [manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/operate.md). Use `astroctl cluster explain` for offline guidance, `astroctl cluster status --context "$TEST_CONTEXT"` for read-only Kubernetes inventory and `astroctl auth status` for a separate authenticated HTTPS check. Keep the isolated exercises below away from production. Several of them create resources or interrupt workloads.
+
+## Restricted game egress
+
+Use a reviewed checkout on an isolated static direct site with synthetic worlds. This is the [#153 trial](../../docs/SPEC.md#isolated-static-direct-trial). It requires Node 22 or later, OpenSSL, kubectl and the [shared Steam build](#shared-steam-builds) tools. Start with a private IPv4 K3s network, working NetworkPolicy and an unused namespace-local Service name `astro-playfab`. Use only trusted administrators and workloads in `astro-servers`. The trial relies on the Service identity, policy selectors, build cache and admission settings staying under their control.
+
+The dedicated gateway processes PlayFab credentials in memory. Use a separate trial CA and approve that trust boundary before proceeding. The gateway generates a 29-day certificate and stores its key in `astro-playfab-tls`. The game mounts only the public CA. The gateway uses cluster DNS and its own public roots for the upstream connection. Keep debug logging and request capture off. Check the system clock and build a fresh trial before expiration.
+
+Stop and back up the world, pause concurrent changes, select the pinned Rust build using the shared-build procedure and verify that the relay has the matching direct host port. Check all eligible nodes for inet nftables and conntrack support. Permit `NET_ADMIN` only on the first trusted init container in its private network namespace. The runtime containers must drop all capabilities. The init container receives neither a service account token nor world storage.
+
+Run the commands at the repository root. Review each preview before applying. The gateway is shared between restricted worlds. Repeating the setup reuses its certificate. The selection changes only the stopped server template and its restriction label.
+
+```sh
+node scripts/k3s/restricted-egress.mjs --context "$CONTEXT" gateway
+node scripts/k3s/restricted-egress.mjs --context "$CONTEXT" gateway --apply
+node scripts/k3s/restricted-egress.mjs --context "$CONTEXT" select factory
+node scripts/k3s/restricted-egress.mjs --context "$CONTEXT" select factory --apply
+```
+
+Keep public ingress closed during the trial. Start the selected world in isolation. Inspect `kubectl --context "$CONTEXT" -n astro-servers logs factory-0 -c restrict-egress`. The init container requires a counted drop to the node and the expected DNS answer over UDP and TCP. A missing filter, unsupported kernel or unreachable resolver blocks the game. A failed PlayFab health check must stop the launcher. Check the gateway's `https` logs for 403 (unrecognized request) or 502 (upstream failure). Inspect the checker status, private RCON, registration and heartbeat independently.
+
+Before allowing players, test new connections to controlled endpoints on another world, management, Kubernetes, the host, LAN, metadata, public addresses and external DNS. Check both IP families and compare backend counters with a known reachable control. Exercise DNS rotation, remove the gateway before startup and after registration, then restore it. Verify the retained save after restart. Repeat the selection and tests on the second world and every eligible node. Record external UDP and Steam entry and reconnect separately in [#156](https://github.com/astroneer-cluster/astroneeer-cluster/issues/156).
+
+If any check fails, stop the affected world and retain the claims. Restore a compatible backup and reselect the previous prepared build with `shared-builds.sh`. The filter stays first on build switches. Verify the policy, CA and Pod template again before an isolated restart. The Ubuntu installer refuses to overwrite a restricted selection. Keep general image upgrades, installer reruns and uncontrolled template changes outside this trial. Removing the controls requires the operator's explicit approval. Use the Ubuntu uninstaller for disposal of the entire trial site.
 
 ## Shared Steam builds
 
