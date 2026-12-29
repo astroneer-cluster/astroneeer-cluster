@@ -1,0 +1,8 @@
+.:1053 {
+    hosts /dev/null {
+        {$ASTRO_PLAYFAB_SERVICE_HOST} 5ea1.playfabapi.com
+        no_reverse
+        ttl 5
+        reload 0
+    }
+}

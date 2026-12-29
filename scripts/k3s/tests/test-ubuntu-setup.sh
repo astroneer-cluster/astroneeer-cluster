@@ -1020,6 +1020,7 @@ deployed() (  # objects "running game args". An object pvc is the world of secon
     case "$*" in
       *'get namespace'*) echo namespace/astro-servers ;;
       *'get configmap astroctl-deletion'*) [[ $objects != *deletion* ]] || echo configmap/astroctl-deletion ;;
+      *'get statefulsets'*'astroneer.io/egress=restricted'*) [[ $objects != *restricted* ]] || echo statefulset.apps/factory ;;
       *'get pvc'*)
         [[ $objects != *pvc* ]] || printf 'saved-second-0 '
         [[ $objects != *world=* ]] || printf 'saved-%s-0 ' "${objects##*world=}"
@@ -1037,6 +1038,7 @@ unset NODE2_DISTRO
 choose "$one"
 deployed none '' || fail 'an empty cluster was refused'
 rejects deployed deletion ''
+rejects deployed restricted ''
 two 'pvc running' "$same" || fail 'an unchanged second server was refused'
 two 'pvc running' '["--public-ip","$(PUBLIC_IP)"] [{"name":"PUBLIC_IP","value":"192.0.2.56"},{"name":"SERVER_PORT","value":"35770"}]' ||
   fail 'an address kept in env was refused'
@@ -1057,6 +1059,7 @@ rejects two 'pvc running' '["--public-ip","192.0.2.56","--public-port","8777"]'
     case "$*" in
       *'get namespace'*) echo namespace/astro-servers ;;
       *'get statefulsets'*replicas*) printf 'second ' ;;
+      *'get statefulsets'*'astroneer.io/egress=restricted'*) ;;
       *'get statefulsets'*) printf 'factory=%s second=%s ' "$old" "$other" ;;
       *'get statefulset second'*) printf '%s' "$same" ;;
       'apply -f '*) cp "$3" "$WORK/applied.json" ;;

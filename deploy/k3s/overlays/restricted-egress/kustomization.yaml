@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: astro-servers
+resources:
+  - gateway.yaml
+configMapGenerator:
+  - name: astro-playfab
+    files: [gateway.mjs, Corefile]
+    options:
+      immutable: true

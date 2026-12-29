@@ -275,6 +275,7 @@ messages_en() {
     [old_game]='{1} keeps the earlier game image. To replace it and keep the world, back up and stop the server, then run: {2}'
     [running_kept]='Running game servers ({1}) are left as they are. Players may be disconnected for a moment.'
     [games_changed]='The state of the game servers changed during the check. Run this again.'
+    [restricted_game]='A game server uses restricted outbound traffic. Keep its prepared build and network controls with the restricted-egress.mjs workflow.'
     [login]='Signing in to the management API'
 
     [settings]='Applying game settings: {1}'
@@ -502,6 +503,7 @@ messages_ko() {
     [old_game]='{1}: 이전 게임 이미지를 그대로 씁니다. 월드를 유지하면서 교체하려면 백업하고 서버를 중지한 뒤 실행하세요: {2}'
     [running_kept]='실행 중인 게임 서버({1})는 그대로 둡니다. 접속이 잠시 끊길 수 있습니다.'
     [games_changed]='확인하는 동안 게임 서버 상태가 바뀌었습니다. 다시 실행하세요.'
+    [restricted_game]='외부 통신을 제한한 게임 서버가 있습니다. 준비된 빌드와 통신 제한을 유지하려면 restricted-egress.mjs 절차를 사용하세요.'
     [login]='관리 API 로그인'
 
     [settings]='{1} 게임 설정'
@@ -729,6 +731,7 @@ messages_ja() {
     [old_game]='{1}: 以前のゲームイメージをそのまま使います。ワールドを残して交換するには、バックアップしてサーバーを停止してから実行してください: {2}'
     [running_kept]='実行中のゲームサーバー ({1}) はそのままにします。接続が一時的に切れることがあります。'
     [games_changed]='確認中にゲームサーバーの状態が変わりました。もう一度実行してください。'
+    [restricted_game]='外部通信を制限したゲームサーバーがあります。準備したビルドと通信制限を維持するために restricted-egress.mjs の手順を使用してください。'
     [login]='管理 API へのログイン'
 
     [settings]='{1} のゲーム設定'
@@ -2697,6 +2700,9 @@ check_deployed() {
   local lock
   lock=$(k -n astro-router get configmap astroctl-deletion --ignore-not-found -o name) || die cluster_lookup
   [ -z "$lock" ] || die deletion_lock
+  local restricted
+  restricted=$(k -n astro-servers get statefulsets -l astroneer.io/egress=restricted -o name) || die cluster_lookup
+  [ -z "$restricted" ] || die restricted_game
   worlds=$(k -n astro-servers get pvc -o jsonpath='{range .items[*]}{.metadata.name} {end}') || die cluster_lookup
   for s in $worlds; do
     [[ $s =~ ^saved-(.+)-0$ ]] || continue
