@@ -62,6 +62,22 @@ astroctl list
 | `operate` | The same, and start, stop and all game commands |
 | `servers:create` | Register new servers. It works only on sites with dynamic creation, which is off in the default installation. |
 
+## Add one game server
+
+If `astroctl create --help` lists `--context`, run this on the Ubuntu host where you installed the cluster. Replace `moon` with a new server ID. On WSL use `astro-wsl` instead of `astroneer`.
+
+```sh
+astroctl create moon --context astroneer
+```
+
+Run it in a terminal when nobody is playing. The relay can briefly interrupt connections. The command adds and starts only the new game. If you share game files, follow the [shared files instructions](cluster.md) before adding a server.
+
+1. **Playit**. Enter the public IPv4 address and UDP port of a free tunnel on the installed agent. If the agent is missing, complete [Playit setup](install.md) first. If there is no free tunnel, add one to that agent in Playit and rerun the command.
+2. **UPnP**. On a single native Ubuntu node, review the initial IP allowlist and confirm the router rule separately. The command checks the mapping after adding it.
+3. **Manual forwarding**. On a single native Ubuntu node, confirm the public IPv4 address and allowlist. Add the displayed UDP rule on the router, using the same external and internal port and the displayed LAN address.
+
+In Steam, open **View ? Game Servers ? Favorites** and add the displayed address and port. Test from outside the LAN. For dynamic registration through the API, omit `--context` and use `astroctl create moon --wait` with the grant above.
+
 ## Game commands
 
 | Task | Command |

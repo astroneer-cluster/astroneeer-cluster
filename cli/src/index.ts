@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { connect, login, logout, type Options } from './api.js'
+import { addServer } from './create.js'
 import { failed } from './contract.js'
 import { acl, describe } from './acl.js'
 import type { Intent } from './acl-policy.js'
@@ -130,7 +131,21 @@ for (const kind of ['status', 'players', 'saves'] as const) {
     .description(text[kind])
     .action(async (server) => print(await client().read(server, kind)))
 }
-for (const kind of ['create', 'start', 'stop', 'restart'] as const) {
+write(cli.command('create <server>'))
+  .description(text.create)
+  .option('--context <name>', text.createContext)
+  .action(async (id, opts, cmd: Command) => {
+    if (opts.context === undefined) return result(await client().submit(id, 'create', opts))
+    if (
+      cli.opts().json ||
+      opts.wait ||
+      opts.key !== undefined ||
+      cmd.getOptionValueSource('timeout') === 'cli'
+    )
+      throw Error(messages.cli.createInteractive)
+    addServer(home(), id, opts.context)
+  })
+for (const kind of ['start', 'stop', 'restart'] as const) {
   write(cli.command(kind + ' <server>'))
     .description(text[kind])
     .action(async (id, opts) =>

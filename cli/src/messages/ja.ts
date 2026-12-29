@@ -39,6 +39,8 @@ export const ja: Messages = {
     home: '--home のパスを入力してください。',
     failed: 'コマンドが失敗しました。パス、ファイル形式、アクセス権限を確認してください。',
     initPath: (path) => `インストール先  ${path}`,
+    createInteractive: 'Ubuntu の端末で --context だけを指定して対話形式で実行してください。API 登録では --context を省いてください。',
+    createSite: 'インストールしたコンピューターで元の ~/.astroneer を使って実行してください。',
     initCluster: 'クラスター管理者は、まず構成と権限を確認してください。',
     initApi: '既存のゲームサーバーを管理するには、API にログインしてください。',
     initAgents:

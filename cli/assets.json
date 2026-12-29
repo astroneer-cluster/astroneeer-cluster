@@ -94,5 +94,6 @@
   "scripts/k3s/shared-builds.jq",
   "scripts/k3s/shared-builds.sh",
   "scripts/k3s/tests/test-rust-candidate.sh",
+  "scripts/k3s/ubuntu-setup.sh",
   "scripts/k3s/verify-workload-access.sh"
 ]

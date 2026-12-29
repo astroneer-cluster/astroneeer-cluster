@@ -163,6 +163,17 @@ it('rejects substituted references and wrong action before proceeding', async ()
   await expect(connect(home).restart('factory', {})).rejects.toThrow()
   expect(requests).toHaveLength(2)
 })
+it('keeps create without a context on the API path, including JSON and retry keys', async () => {
+  replies = [[503, {}]]
+  const run = promisify(execFile)
+  await expect(
+    run(process.execPath, ['dist/index.js', '--home', home, 'create', 'moon', '--key', 'retry', '--json']),
+  ).rejects.toMatchObject({ code: 1 })
+  expect(requests).toMatchObject([
+    { url: '/api/servers', method: 'POST', body: '{"server_id":"moon"}', key: 'retry' },
+  ])
+})
+
 it('submits exact typed action and provisioning bodies without retrying ambiguous errors', async () => {
   replies = [
     [202, { ...receipt, operation_id: op.replace('router', 'checker') }],

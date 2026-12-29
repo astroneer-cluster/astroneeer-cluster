@@ -71,6 +71,9 @@ API_IPS=()
 ASSUME_YES=no
 START=yes
 CONFIG=
+ADD_SERVER=
+TUNNEL_IP=
+ADD_FORWARDING=
 SERVERS=()
 declare -A FORWARDING=()
 
@@ -140,6 +143,17 @@ messages_en() {
     [password_wrong]='sudo does not accept SUDO_PASSWORD in {1}. Quotes count as part of the password.'
 
     [connection]='{1} · Choose 1 Playit, 2 router port forwarding or 3 server only'
+    [add_connection]='{1} · Choose 1 existing Playit tunnel, 2 UPnP or 3 manual port forwarding'
+    [add_site]='Check the existing installation, saved server IDs and K3s context ({1}).'
+    [add_router]='UPnP and manual port forwarding require a single native Ubuntu node. Use Playit on WSL.'
+    [add_tunnel_ip]='Public IPv4 address of the existing Playit tunnel'
+    [add_tunnel_port]='Public UDP port of this tunnel'
+    [add_tunnel_missing]='No free Playit tunnel matches {1}:{2}. Register a UDP tunnel on the installed agent, set Local port to the public port and try again.'
+    [add_agent_missing]='Register Playit agent {1} in the installer with its key, then try again.'
+    [add_join]='In Steam open View → Game Servers → Favorites, add {1}:{2} and connect.'
+    [add_interrupted]='The addition of {1} was interrupted. Check its state and resume with the same command.'
+    [add_gateway]='The game is installed. Check the UPnP rule on the router. Retry verification with astroctl gateway {1} --context {2}.'
+    [add_agent]='The key for Playit agent {1} differs from the installed key.'
     [connection_error]='{1} requires playit, router or server.'
     [forward_method]='{1} · Choose 1 UPnP or 2 manual port forwarding'
     [forward_error]='Choose 1 or 2.'
@@ -368,6 +382,17 @@ messages_ko() {
     [password_wrong]='sudo가 {1} 의 SUDO_PASSWORD를 받아들이지 않습니다. 따옴표도 암호의 일부로 봅니다.'
 
     [connection]='{1} · 접속 방식 선택 1 Playit, 2 공유기 포트 포워딩, 3 서버만 실행'
+    [add_connection]='{1} · 접속 방식 선택 1 기존 Playit 터널, 2 UPnP, 3 직접 포트 포워딩'
+    [add_site]='기존 설치, 저장된 서버 ID와 K3s 컨텍스트({1})를 확인하세요.'
+    [add_router]='UPnP와 직접 포트 포워딩은 Ubuntu를 직접 설치한 단일 노드에서 사용할 수 있습니다. WSL에서는 Playit을 사용하세요.'
+    [add_tunnel_ip]='이미 만든 Playit 터널의 공인 IPv4 주소'
+    [add_tunnel_port]='이 터널의 공개 UDP 포트'
+    [add_tunnel_missing]='{1}:{2}에 해당하는 빈 Playit 터널이 없습니다. 이미 설치된 에이전트에 UDP 터널을 등록하고 Local port를 공개 포트와 같게 지정한 뒤 다시 시도하세요.'
+    [add_agent_missing]='설치 프로그램에서 키를 입력해 Playit 에이전트 {1}을 먼저 등록한 뒤 다시 시도하세요.'
+    [add_join]='Steam에서 보기 → 게임 서버 → 즐겨찾기를 열고 {1}:{2}을 추가한 뒤 접속하세요.'
+    [add_interrupted]='{1} 서버 추가가 중단되었습니다. 상태를 확인하고 같은 명령으로 이어서 진행하세요.'
+    [add_gateway]='게임 서버를 설치했습니다. 공유기의 UPnP 규칙을 확인한 뒤 astroctl gateway {1} --context {2} 명령으로 다시 검증하세요.'
+    [add_agent]='Playit 에이전트 {1}의 키가 설치된 키와 다릅니다.'
     [connection_error]='{1}에는 playit, router 또는 server를 입력하세요.'
     [forward_method]='{1} · 포트 포워딩 방식 선택 1 UPnP, 2 수동 설정'
     [forward_error]='1 또는 2를 입력하세요.'
@@ -596,6 +621,17 @@ messages_ja() {
     [password_wrong]='sudo が {1} の SUDO_PASSWORD を受け付けません。引用符もパスワードの一部とみなします。'
 
     [connection]='{1} · 接続方法を選択 1 Playit、2 ルーターのポート転送、3 サーバーのみ'
+    [add_connection]='{1} · 接続方法を選択 1 既存の Playit トンネル、2 UPnP、3 手動ポート転送'
+    [add_site]='既存のインストール、保存されたサーバー ID、K3s コンテキスト ({1}) を確認してください。'
+    [add_router]='UPnP と手動ポート転送は Ubuntu を直接インストールした単一ノードで利用できます。WSL では Playit を使ってください。'
+    [add_tunnel_ip]='作成済みの Playit トンネルのグローバル IPv4 アドレス'
+    [add_tunnel_port]='このトンネルの公開 UDP ポート'
+    [add_tunnel_missing]='{1}:{2} に一致する空き Playit トンネルがありません。インストール済みのエージェントに UDP トンネルを登録し、Local port を公開ポートと同じにしてから再度お試しください。'
+    [add_agent_missing]='インストーラーでキーを入力して Playit エージェント {1} を先に登録し、再度お試しください。'
+    [add_join]='Steam の表示 → ゲームサーバー → お気に入りに {1}:{2} を追加して接続してください。'
+    [add_interrupted]='{1} の追加が中断されました。状態を確認して同じコマンドで再開してください。'
+    [add_gateway]='ゲームサーバーをインストールしました。ルーターの UPnP ルールを確認し、astroctl gateway {1} --context {2} で再度検証してください。'
+    [add_agent]='Playit エージェント {1} のキーがインストール済みのキーと異なります。'
     [connection_error]='{1} に playit、router または server を指定してください。'
     [forward_method]='{1} · ポート転送方法を選択 1 UPnP、2 手動設定'
     [forward_error]='1 または 2 を入力してください。'
@@ -1036,12 +1072,88 @@ ask_servers() {
   done
 }
 
+# Reconstruct the previous assignments by ID. A stale .env cannot increase the
+# count, select another mode, or assign a different port to a stopped game.
+add_server() {
+  local n id count problem method='' key choice port address pending=''
+  count=$(saved SERVER_COUNT)
+  [[ $count =~ ^(0|[1-9][0-9]{0,2})$ && $count -le $ROUTER_LIMIT ]] || die add_site "$CTX"
+  if [ -f "$WORK/pending-create" ]; then
+    pending=$(cat "$WORK/pending-create")
+    [ "$pending" = "$ADD_SERVER" ] || die add_interrupted "$pending"
+  fi
+  SERVERS=()
+  for ((n = 1; n <= count; n++)); do
+    id=$(saved "SERVER_${n}_ID")
+    problem=$(id_problem "$id")
+    [ -z "$problem" ] || stop "$problem"
+    [ -z "$(setting "$n" ID)" ] || [ "$(setting "$n" ID)" = "$id" ] || die add_site "$CTX"
+    SERVERS+=("$id")
+    port=$(saved "PORT_$id")
+    valid_port "$port" || die add_site "$CTX"
+    choice=$(saved "CONNECTION_$id")
+    address=$(saved "ADDRESS_$id")
+    if [ "$id" = "$pending" ]; then
+      [[ $choice = playit || $choice = router ]] && valid_ip "$address" || die add_site "$CTX"
+      if [ "$choice" = router ]; then
+        [[ $(saved "FORWARD_$id") =~ ^(upnp|manual)$ ]] && valid_ip "$(saved "LAN_$id")" || die add_site "$CTX"
+      fi
+    fi
+    if [ -z "$choice" ] && [ "$(saved PLAYIT)" != no ]; then choice=playit; fi
+    [[ $choice =~ ^(playit|server|router)$ ]] || die add_site "$CTX"
+    printf -v "SERVER_${n}_CONNECTION" %s "$choice"
+    printf -v "SERVER_${n}_PORT" %s "$port"
+    printf -v "SERVER_${n}_LAN" %s "$(saved "LAN_$id")"
+    if [ "$choice" = playit ]; then
+      # Rediscover its existing local destination from the agent by public endpoint.
+      address=''
+    elif ! valid_ip "$address"; then die add_site "$CTX"
+    fi
+    printf -v "SERVER_${n}_IP" %s "$address"
+    unset "SERVER_${n}_ORIGIN" "SERVER_${n}_IP_ACL_PATH" "SERVER_${n}_EDGE_CIDR"
+  done
+  if [ -n "$pending" ] && [ "$count" -gt 0 ] && [ "${SERVERS[count-1]}" = "$pending" ]; then
+    SERVER_COUNT=$count
+    return
+  fi
+  SERVER_COUNT=$((count + 1))
+  problem=$(count_problem "$SERVER_COUNT")
+  [ -z "$problem" ] || stop "$problem"
+  problem=$(id_problem "$ADD_SERVER")
+  [ -z "$problem" ] || stop "$problem"
+  n=$SERVER_COUNT
+  id=$(setting "$n" ID)
+  [[ -z $id || $id = "$ADD_SERVER" ]] || die add_site "$CTX"
+  SERVERS+=("$ADD_SERVER")
+  for key in CONNECTION PORT IP ORIGIN LAN IP_ACL_PATH EDGE_CIDR; do unset "SERVER_${n}_$key"; done
+  ask method "$(msg add_connection "$ADD_SERVER")" ''
+  case $method in
+    1)
+      printf -v "SERVER_${n}_CONNECTION" %s playit
+      check_add_agents
+      ask_valid TUNNEL_IP "$(msg add_tunnel_ip)" '' public_ip_problem
+      ask "SERVER_${n}_PORT" "$(msg add_tunnel_port)" ''
+      valid_port "$(setting "$n" PORT)" || die value_invalid "SERVER_${n}_PORT"
+      ;;
+    2|3)
+      [[ $WSL = no && -z ${NODE2_DISTRO:-} ]] || die add_router
+      printf -v "SERVER_${n}_CONNECTION" %s router
+      if [ "$method" = 2 ]; then ADD_FORWARDING=upnp; else ADD_FORWARDING=manual; fi
+      ;;
+    *) die value_invalid "$method" ;;
+  esac
+}
+
 select_forwarding() {
   local id=$1 forwarding='' previous enrolled
   previous=$(saved "FORWARD_$id")
   enrolled=$(acl_saved "FORWARD_$id")
   if [[ -n $previous && -n $enrolled && $previous != "$enrolled" ]]; then die acl_error "$id"; fi
   previous=${previous:-$enrolled}
+  if [ "$id" = "$ADD_SERVER" ] && [ -n "$ADD_FORWARDING" ]; then
+    [[ -z $previous || $previous = "$ADD_FORWARDING" ]] || die acl_fenced "$id"
+    previous=$ADD_FORWARDING
+  fi
   if [ -n "$previous" ]; then
     [[ $previous = upnp || $previous = manual ]] || die acl_error "$id"
     FORWARDING[$id]=$previous
@@ -1145,24 +1257,30 @@ list_tunnels() {
       })' 2>/dev/null
 }
 
-use_tunnel() {  # PREFIX "domain port local_ip local_port"
+use_tunnel() {  # PREFIX "domain port local_ip local_port" [expected-ip]
   local host port origin local_port ip
   read -r host port origin local_port <<< "$2"
+  ip=$(getent ahostsv4 "$host" | awk 'NR==1{print $1}' || true)
+  [[ -z ${3:-} || $ip = "$3" ]] || return 1
   [ "$port" = "$local_port" ] || die tunnel_port "$host" "$local_port" "$port"
   [[ $origin == 10.43.* ]] || die tunnel_ip "$host" "$origin"
-  ip=$(getent ahostsv4 "$host" | awk 'NR==1{print $1}' || true)
   [ -n "$ip" ] || die tunnel_host "$host"
   printf -v "$1_IP" %s "$ip"; printf -v "$1_PORT" %s "$port"; printf -v "$1_ORIGIN" %s "$origin"
 }
 
 # Give a server the first free port, or only the wanted one. TAKEN belongs to find_tunnels.
 take_port() {  # server-number wanted-port-or-empty "domain port local_ip local_port"...
-  local prefix=SERVER_$1 wanted=$2 entry port; shift 2
+  local prefix=SERVER_$1 wanted=$2 entry port expected=''
+  if [ -n "$ADD_SERVER" ]; then
+    expected=$(saved "ADDRESS_${SERVERS[$1-1]}")
+    if [ "$1" = "$SERVER_COUNT" ] && [ -n "$TUNNEL_IP" ]; then expected=$TUNNEL_IP; fi
+  fi
+  shift 2
   for entry in "$@"; do
     port=${entry#* }; port=${port%% *}
     if retired_port "$port"; then continue; fi
     [ -z "${TAKEN[$port]:-}" ] && [ "$port" = "${wanted:-$port}" ] || continue
-    use_tunnel "$prefix" "$entry"
+    use_tunnel "$prefix" "$entry" "$expected" || continue
     TAKEN[$port]=yes
     return 0
   done
@@ -1193,13 +1311,19 @@ find_tunnels() {
     out=$(list_tunnels "$PLAYIT_KEY_2") || die tunnel_lookup
     if [ -n "$out" ]; then mapfile -t second <<< "$out"; fi
   fi
-  [ $((${#first[@]} + ${#second[@]})) -gt 0 ] || die no_tunnel
+  if [ -z "$TUNNEL_IP" ] && ((${#first[@]} + ${#second[@]} == 0)); then die no_tunnel; fi
   for port in "${first[@]}" "${second[@]}"; do
     port=${port#* }; port=${port%% *}
     if retired_port "$port"; then continue; fi
     [ -n "${TAKEN[$port]:-}" ] || free[$port]=yes
   done
-  [ ${#free[@]} -ge "$missing" ] || die tunnel_count "$missing" "${#free[@]}"
+  if [ "${#free[@]}" -lt "$missing" ]; then
+    if [ -n "$TUNNEL_IP" ]; then
+      port=$(setting "$SERVER_COUNT" PORT)
+      die add_tunnel_missing "$TUNNEL_IP" "$port"
+    fi
+    die tunnel_count "$missing" "${#free[@]}"
+  fi
   for ((n = 1; n <= SERVER_COUNT; n++)); do
     [ "$(connection "$n")" = playit ] && [ -z "$(setting "$n" IP)" ] || continue
     port=$(last_port "${SERVERS[n - 1]}")
@@ -1221,7 +1345,10 @@ find_tunnels() {
       fi
     fi
     if [ -n "$port" ]; then
-      take_port "$n" "$port" "${first[@]}" "${second[@]}" || die no_tunnel
+      if ! take_port "$n" "$port" "${first[@]}" "${second[@]}"; then
+        if [ -n "$TUNNEL_IP" ]; then die add_tunnel_missing "$TUNNEL_IP" "$port"; fi
+        die no_tunnel
+      fi
       continue
     fi
     if ((n % 2)); then take_port "$n" '' "${first[@]}" "${second[@]}"
@@ -1376,6 +1503,7 @@ install_node() {
 }
 
 install_astroctl() {
+  [ -z "$ADD_SERVER" ] || return 0
   local have; have=$(astroctl --version 2>/dev/null || true)
   # Keep a newer version that is already installed.
   if [ -n "$have" ] && dpkg --compare-versions "$have" ge "$ASTROCTL_VERSION"; then return; fi
@@ -1738,14 +1866,61 @@ verify_acl() {
   done
 }
 
+# A create may extend only the installed static routes. Include stopped servers
+# and shared relay Services. A retry may find part of the new deployment.
+check_add_inventory() {
+  local n id pending='' endpoints=()
+  if [ -f "$WORK/pending-create" ]; then pending=$(cat "$WORK/pending-create"); fi
+  for ((n=1; n<=SERVER_COUNT; n++)); do
+    id=${SERVERS[n-1]}
+    endpoints+=("$id $(setting "$n" IP) $(setting "$n" PORT) $(setting "$n" ORIGIN)")
+  done
+  k -n astro-servers get statefulsets -o json | node -e '
+    const fs = require("fs")
+    const [registry, services, add, pending, ...args] = process.argv.slice(1)
+    const expected = new Map(args.map(s => {
+      const [id, ip, port, origin] = s.split(" ")
+      return [id, {endpoint: ip + ":" + port, port: Number(port), origin}]
+    }))
+    const read = path => JSON.parse(fs.readFileSync(path, "utf8"))
+    const known = id => expected.has(id) && (id !== add || add === pending)
+    const sets = new Set()
+    for (const {metadata, spec} of read(0).items) {
+      const id = metadata.name
+      if (!known(id) || metadata.deletionTimestamp || metadata.ownerReferences?.length ||
+          metadata.labels?.["app.kubernetes.io/name"] !== "astroneer-game" ||
+          Object.keys(metadata.labels).some(k => k.includes("registration")) ||
+          spec.template.spec.volumes?.some(v => v.name === "build-cache")) process.exit(1)
+      sets.add(id)
+    }
+    const routes = new Set()
+    for (const {server_id: id, endpoint, listener_port} of read(registry).servers) {
+      if (!known(id) || routes.has(id) || expected.get(id).endpoint !== endpoint ||
+          expected.get(id).port !== listener_port) process.exit(1)
+      routes.add(id)
+    }
+    const relays = read(services).items.filter(s =>
+      s.spec.selector?.["app.kubernetes.io/name"] === "astro-router-relay")
+    for (const [id, {port, origin}] of expected) {
+      if (id === add) continue
+      if (!sets.has(id) || !routes.has(id) || !relays.some(({spec}) =>
+          spec.clusterIP === origin && spec.ports.some(p => p.protocol === "UDP" && p.port === port)))
+        process.exit(1)
+    }
+  ' "$RUN/acl-live.json" <(k -n astro-router get services -o json) "$ADD_SERVER" "$pending" "${endpoints[@]}" ||
+    die add_site "$CTX"
+}
+
 # Refuse to replace a managed registry, even after loss of the local configuration.
 check_acl_site() {
   local name id n path ns
   name=$(k -n astro-router get deployment astro-router-relay --ignore-not-found \
     -o jsonpath='{.spec.template.spec.volumes[?(@.name=="registry")].configMap.name}') || die cluster_lookup
+  if [ -n "$ADD_SERVER" ] && [ -z "$name" ]; then die add_site "$CTX"; fi
   if [ -n "$name" ]; then
     [[ $name =~ ^astro-router-registry(-[a-z0-9]+)?$ ]] || die acl_error "$name"
     k -n astro-router get configmap "$name" -o jsonpath='{.data.registry\.json}' > "$RUN/acl-live.json" || die cluster_lookup
+    if [ -n "$ADD_SERVER" ]; then check_add_inventory; fi
     if grep -q '"ip_acl_path"' "$RUN/acl-live.json"; then
       acl_enabled && [ -f "$WORK/acl.env" ] || die acl_error "$name"
       node - "$RUN/acl-live.json" "$WORK/acl.env" <<'EOF' || die acl_error "$name"
@@ -2509,6 +2684,7 @@ create_secrets() {
   secret astro-router astro-api-tokens --from-file=operator="$PKI/operator.token" --from-file=viewer="$PKI/viewer.token"
   secret astro-router astro-api-ingress-tls --type=kubernetes.io/tls --from-file=tls.crt="$PKI/ingress.crt" --from-file=tls.key="$PKI/ingress.key"
   # The key reaches kubectl through a file descriptor, never through arguments.
+  if [ -n "$ADD_SERVER" ]; then return 0; fi
   direct || secret astro-router playit-agent --from-file=secret-key=<(printf %s "$PLAYIT_KEY_1")
   if [ -n "${PLAYIT_KEY_2:-}" ]; then
     secret astro-router playit-agent-2 --from-file=secret-key=<(printf %s "$PLAYIT_KEY_2")
@@ -2757,8 +2933,14 @@ deploy() {
   keep_images "$RUN/site.json" $images > "$RUN/kept.json"
   for s in "${!SET_CLASS[@]}"; do classes+=("$s=${SET_CLASS[$s]}"); done
   place_worlds "$RUN/kept.json" "${classes[@]}" > "$RUN/placed.json"
-  # shellcheck disable=SC2086
-  drop_objects "$RUN/placed.json" StatefulSet $RUNNING > "$RUN/ready.json"
+  if [ -n "$ADD_SERVER" ]; then
+    # A retry might also find the new game already running.
+    # shellcheck disable=SC2086
+    drop_objects "$RUN/placed.json" StatefulSet "${SERVERS[@]:0:SERVER_COUNT-1}" $RUNNING > "$RUN/ready.json"
+  else
+    # shellcheck disable=SC2086
+    drop_objects "$RUN/placed.json" StatefulSet $RUNNING > "$RUN/ready.json"
+  fi
   # Traefik uses no default certificate when two namespaces have one. The one of the user stays.
   stores=$(k get tlsstores.traefik.io -A -o jsonpath='{range .items[?(@.metadata.name=="default")]}{.metadata.namespace}{"\n"}{end}') || die cluster_lookup
   if grep -qvx 'astro-router' <<< "${stores:-astro-router}"; then
@@ -2981,17 +3163,20 @@ first_end() {
   } | sort | sed -n 1p
 }
 
+offer_gateway() { astroctl --home "${WORK%/*}" gateway "$1" --context "$CTX" </dev/tty; }
+
 summary() {
-  local n end host port lan id addresses=() probes=() replies=()
+  local n end host port lan id first_game=1 addresses=() probes=() replies=()
+  if [ -n "$ADD_SERVER" ]; then first_game=$SERVER_COUNT; fi
   say finished
   host=$(host_ip)
-  for ((n = 1; n <= SERVER_COUNT; n++)); do
-    addresses+=("$(setting "$n" IP) $(setting "$n" PORT)")
+  for ((n = first_game; n <= SERVER_COUNT; n++)); do
+    addresses[n-1]="$(setting "$n" IP) $(setting "$n" PORT)"
     # Many routers do not send a packet to their public address back inside, so ask the port of this computer.
     if [ "$(connection "$n")" != playit ]; then probes+=("${host:-127.0.0.1} $(setting "$n" PORT)"); else probes+=("${addresses[n - 1]}"); fi
   done
-  if [ "$START" = yes ]; then mapfile -t replies < <(probe_public "${probes[@]}"); fi
-  for ((n = 0; n < SERVER_COUNT; n++)); do
+  if [ "$START" = yes ]; then mapfile -t -O "$((first_game - 1))" replies < <(probe_public "${probes[@]}"); fi
+  for ((n = first_game-1; n < SERVER_COUNT; n++)); do
     printf '    %-15s %s' "${SERVERS[n]}" "${addresses[n]/ /:}"
     if [ "$START" != yes ]; then printf '  %s\n' "$(msg not_started)"
     elif [ "$(connection "$((n+1))")" != playit ] && [ "${replies[n]:-0}" -gt 0 ]; then printf '  %s\n' "$(msg reply_direct "${replies[n]}")"
@@ -2999,7 +3184,7 @@ summary() {
     elif [ "${replies[n]:-0}" -gt 0 ]; then printf '  %s\n' "$(msg reply "${replies[n]}")"
     else printf '  %s\n' "$(msg no_reply)"; fi
   done
-  for ((n = 1; n <= SERVER_COUNT; n++)); do
+  for ((n = first_game; n <= SERVER_COUNT; n++)); do
     [ "$(connection "$n")" = router ] || continue
     id=${SERVERS[n-1]}; port=$(setting "$n" PORT); lan=$(setting "$n" LAN)
     if [ "$WSL" = no ]; then lan=${lan:-$host}; fi
@@ -3019,11 +3204,18 @@ summary() {
       if ! command -v upnpc >/dev/null; then
         sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends miniupnpc >/dev/null || true
       fi
-      if astroctl --home "${WORK%/*}" gateway "$id" --context "$CTX" </dev/tty; then continue; fi
+      if offer_gateway "$id"; then continue; fi
     fi
+    if [ -n "$ADD_SERVER" ]; then die add_gateway "$id" "$CTX"; fi
     note manual_rule "$id" "$port" "$lan"
   done
-  note manage "${SERVERS[0]}"
+  note manage "${SERVERS[first_game-1]}"
+  if [ -n "$ADD_SERVER" ]; then
+    host=$(setting "$first_game" IP)
+    port=$(setting "$first_game" PORT)
+    note add_join "$host" "$port"
+    return
+  fi
   if [ "$WSL" = no ] && [ -n "$host" ]; then note api_direct "$host" "$PKI"; fi
   note pki_note "$PKI"
   end=$(first_end)
@@ -3035,10 +3227,13 @@ summary() {
 collect() {
   use_old_names
   if [ "$ASSUME_YES" = no ] && ! { : </dev/tty; } 2>/dev/null; then die no_terminal; fi
-  ask_servers
+  if [ -n "$ADD_SERVER" ]; then add_server; else ask_servers; fi
   select_connections
   if direct; then
     PLAYIT_KEY_1='' PLAYIT_KEY_2=''
+  elif [ -n "$ADD_SERVER" ]; then
+    if [ "$WSL" = yes ]; then ask_valid NODE2_DISTRO "$(msg ask_node2)" '' node2_problem; fi
+    check_add_agents
   else
     ask PLAYIT_KEY_1 "$(msg ask_key_1)" '' secret
     if [ "$WSL" = yes ]; then ask_valid NODE2_DISTRO "$(msg ask_node2)" '' node2_problem; fi
@@ -3070,10 +3265,53 @@ leave() {
   fi
 }
 
+# The CLI is adding a game to this machine's existing installer site. Verify
+# the selected context itself even when other contexts share the kubeconfig.
+check_add_site() {
+  local ca host found
+  systemctl is-active --quiet k3s && sudo test -s "$K3S_KUBECONFIG" || die add_site "$CTX"
+  ca=$(k config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}') || die add_site "$CTX"
+  [[ -n $ca && $ca = "$(k3s_value certificate-authority-data)" ]] || die add_site "$CTX"
+  host=$(k -n astro-router get ingress astro-api -o jsonpath='{.spec.rules[0].host}') || die add_site "$CTX"
+  [[ -n $host && $host = "${API_HOST:-$host}" ]] || die add_site "$CTX"
+  API_HOST=$host
+  found=$(k -n astro-servers get configmap astro-route-reservations --ignore-not-found -o name) || die cluster_lookup
+  [ -z "$found" ] || die add_site "$CTX"
+  # An interrupted inventory write is recoverable. The marker alone cannot
+  # establish ownership of a workload or world that already exists.
+  found=$(k -n astro-servers get "statefulset/$ADD_SERVER" "pvc/saved-$ADD_SERVER-0" --ignore-not-found -o name) || die cluster_lookup
+  [ -z "$found" ] || die id_used "$ADD_SERVER"
+}
+
+# The regular installer preserves existing agent secrets. Never select a tunnel
+# with a different key, which would silently route through another agent.
+check_add_agents() {
+  local number agent key found credential
+  export -n PLAYIT_KEY_1 PLAYIT_KEY_2
+  for number in 1 2; do
+    key=PLAYIT_KEY_$number
+    agent=playit-agent
+    if [ "$number" = 2 ]; then
+      [ -n "${NODE2_DISTRO:-}" ] || continue
+      agent=playit-agent-2
+    fi
+    found=$(k -n astro-router get deployment "$agent" --ignore-not-found \
+      -o jsonpath='{.spec.template.spec.volumes[?(@.name=="credential")].secret.secretName}') || die cluster_lookup
+    [ "$found" = "$agent" ] || die add_agent_missing "$number"
+    credential=$(k -n astro-router get secret "$agent" --ignore-not-found -o jsonpath='{.data.secret-key}' |
+      base64 -d) || die cluster_lookup
+    valid_key "$credential" || die add_agent_missing "$number"
+    [[ -z ${!key:-} || ${!key} = "$credential" ]] || die add_agent "$number"
+    printf -v "$key" %s "$credential"
+  done
+}
+
 main() {
-  local n
+  local n context='' first_game=1
   while [ $# -gt 0 ]; do
     case $1 in
+      --add-server) valid_id "${2:-}" || die id_format "${2:-}"; ADD_SERVER=$2; shift ;;
+      --context) [ -n "${2:-}" ] || die add_site "$CTX"; context=$2; shift ;;
       --config) [ -n "${2:-}" ] || die config_argument; CONFIG=$2; shift ;;
       --yes) ASSUME_YES=yes ;;
       --no-start) START=no ;;
@@ -3086,21 +3324,36 @@ main() {
   set -E
   trap 'printf "\n%s: %s\n" "${MESSAGES[error]}" "$(msg line_failed "$LINENO")" >&2' ERR
   [ "$(id -u)" -ne 0 ] || die not_root
-  move_old_folders
-  (umask 077; mkdir -p "$WORK")
+  if [ -n "$ADD_SERVER" ]; then
+    [[ $context = "$CTX" && $ASSUME_YES = no && $START = yes && -z $CONFIG && -s $WORK/servers.env &&
+       -s $PKI/operator.token && -s $PKI/ingress-ca.crt ]] || die add_site "$CTX"
+    [ -t 0 ] && [ -t 2 ] || die no_terminal
+  else
+    [ -z "$context" ] || die add_site "$CTX"
+    move_old_folders
+    (umask 077; mkdir -p "$WORK")
+  fi
+  # Reject concurrent inventory changes before asking about the next port.
+  exec {site_lock}< "$WORK"
+  flock -n "$site_lock" || die games_changed
   RUN=$(mktemp -d)
   trap leave EXIT
   # A shell opened before the first installation does not have it, and the questions already look at the cluster.
   export KUBECONFIG=$HOME/.kube/config
   read_settings
   preflight
+  if [ -n "$ADD_SERVER" ]; then check_add_site; fi
   # The questions already look at the cluster.
   if [ -e "$KUBECONFIG" ] && sudo test -s "$K3S_KUBECONFIG" && has_context; then renew_kubeconfig; fi
   collect
-  install_node
+  if [ -n "$ADD_SERVER" ]; then
+    first_game=$SERVER_COUNT
+    AUTOSTART=no
+    if [ -n "$NODE2_NAME" ]; then node_ready "$NODE2_NAME" || die add_site "$CTX"; fi
+  else install_node; fi
   if ! direct; then find_tunnels; fi
   if has_direct; then find_ports; fi
-  for ((n = 1; n <= SERVER_COUNT; n++)); do ask_game "$n"; done
+  for ((n = first_game; n <= SERVER_COUNT; n++)); do ask_game "$n"; done
   if [ "$WSL" = no ]; then AUTOSTART=no; fi
   ask AUTOSTART "$(msg ask_autostart)" no
   check_values
@@ -3118,10 +3371,15 @@ main() {
   confirm ask_continue || die cancelled
   choose_api_ips
 
-  install_k3s
+  if [ -z "$ADD_SERVER" ]; then install_k3s; fi
   check_deployed
   check_placement
   check_acl_site
+  if [ -n "$ADD_SERVER" ]; then
+    check_add_site
+    if ! direct; then check_add_agents; fi
+    printf '%s\n' "$ADD_SERVER" > "$WORK/pending-create"
+  fi
   # Persist enrollment before writing any new server IDs so a retry cannot treat them as legacy.
   if acl_enabled; then save_acl; fi
   save_servers
@@ -3133,14 +3391,15 @@ main() {
   renew_certificates "$PKI" "$API_HOST" "${SERVERS[@]}"
   create_secrets
   restart_services
-  join_node2
+  if [ -z "$ADD_SERVER" ]; then join_node2; fi
   deploy
   restart_checkers
   login
   if acl_enabled; then verify_acl; fi
   write_agent_files
-  for ((n = 1; n <= SERVER_COUNT; n++)); do configure_game "${SERVERS[n - 1]}" "$n"; done
-  if [ "$START" = yes ]; then start_games "${SERVERS[@]}"; fi
+  for ((n = first_game; n <= SERVER_COUNT; n++)); do configure_game "${SERVERS[n - 1]}" "$n"; done
+  if [ -n "$ADD_SERVER" ]; then rm -f "$WORK/pending-create"; fi
+  if [ "$START" = yes ]; then start_games "${SERVERS[@]:first_game-1}"; fi
   autostart
   summary
   FINISHED=yes
