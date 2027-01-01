@@ -23,6 +23,8 @@ export KUBECONFIG=~/.kube/config ctx=astroneer
 - 노드마다 x86_64에 직접 설치한 Ubuntu 24.04가 필요하고, 모든 노드가 같은 사설 네트워크에 있어야 합니다. WSL에서는 [같은 PC의 두 번째 배포판](install.md#wsl)만 노드로 쓸 수 있으며 설치 스크립트가 추가합니다.
 - K3s v1.35.5, Longhorn 1.13.1, OpenEBS 4.6.2를 2026-12-26에 Ubuntu 24.04 가상 머신 2대로 시험했습니다. 노드를 추가하고 제거했으며, 저장소마다 월드를 만들고 백업, 복원, 이동을 확인했습니다. 두 번째 노드에서의 실제 플레이, 노드 3대 이상, 노드 고장, 실제 PC는 확인하지 않았습니다.
 
+astroctl 0.17.0 설치 스크립트에는 x86_64가 필요합니다. [ARM64 시험](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/verification/arm64-orbstack.md)에서는 Ubuntu 24.04 노드 1대에 고정 월드마다 별도의 `local-path` 볼륨을 사용했습니다. ARM64 WSL, ARM64 다중 노드, x86_64와 ARM64를 혼합한 클러스터, [API로 만든 월드](https://github.com/astroneer-cluster/astroneeer-cluster/issues/49)는 시험 대상에서 제외했습니다. 아래 노드와 저장소 절차는 x86_64에서 사용하세요.
+
 ## 저장소 고르기
 
 astroctl 0.13.0으로 설치하면 각 서버는 전용 영구 볼륨 클레임(PVC)의 `Astro/Saved`에 월드와 설정을 보관합니다. Longhorn을 선택하면 이 데이터가 여러 노드에 복제됩니다. 월드 저장소만 바꾸면 Steam에서 받은 게임 파일은 캐시되지 않습니다.

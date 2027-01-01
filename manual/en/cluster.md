@@ -23,6 +23,8 @@ If each command starts in a new shell, as with a coding assistant, set both agai
 - Every node needs its own Ubuntu 24.04 on x86_64 without WSL, and all nodes have to be in the same private network. With WSL only a [second distribution on the same PC](install.md#wsl) is possible, and the installer adds it.
 - K3s v1.35.5, Longhorn 1.13.1 and OpenEBS 4.6.2 were tested on 2026-12-26 with two virtual machines with Ubuntu 24.04. The test added and removed a node, created worlds on every storage, backed them up, restored and moved them. Not tested: playing on a second node, three or more nodes, the failure of a node, real PCs.
 
+The astroctl 0.17.0 installer requires x86_64. The [ARM64 test](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/verification/arm64-orbstack.md) used one Ubuntu 24.04 node and a separate `local-path` volume for each static world. ARM64 WSL, multi-node ARM64 clusters, mixed x86_64 and ARM64 clusters and [worlds created through the API](https://github.com/astroneer-cluster/astroneeer-cluster/issues/49) are outside that test. Use the node and storage procedures below on x86_64.
+
 ## Choose a storage
 
 With the astroctl 0.13.0 installer, each server keeps its world and settings in `Astro/Saved` on its own persistent volume claim (PVC). Choosing Longhorn for the world replicates this data. It does not cache the game files downloaded from Steam.

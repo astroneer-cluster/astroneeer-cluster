@@ -19,7 +19,11 @@ Run ASTRONEER dedicated servers on K3s and manage them with the `astroctl` CLI.
 
 ## Install everything on Ubuntu or WSL 2
 
-One command installs K3s, astroctl, an optional Playit agent and as many game servers as you choose on Ubuntu 24.04 (x86_64), either under WSL 2 or installed directly. Ubuntu 26.04 is supported under WSL 2 with one node.
+On x86_64, one command installs K3s, astroctl, an optional Playit agent and your game servers on Ubuntu 24.04, either under WSL 2 or installed directly. Ubuntu 26.04 is supported under WSL 2 with one node.
+
+**ARM64 installation**
+
+The [0.17.0 release](https://github.com/astroneer-cluster/astroneeer-cluster/releases/tag/astroctl-v0.17.0) requires x86_64. A [later installer](https://github.com/astroneer-cluster/astroneeer-cluster/pull/189) passed installation and reinstallation on one Ubuntu 24.04 ARM64 guest with systemd and static worlds on `local-path`. Its pinned game image v0.1.0 failed to start. The [Steam rejoin test](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/verification/arm64-orbstack.md) used a local Wine 11.19 build, prepared game files and a temporary UDP relay on the Mac. The command below is for x86_64.
 
 1. Create a [Playit](https://playit.gg) agent and one UDP port per server, as one tunnel with several ports or as separate tunnels, with [these tunnel settings](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md#2-set-up-playit). From version 0.13.0 you can leave Playit out and [connect directly](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/install.md#connect-without-playit) to UDP ports of the computer.
 2. In Ubuntu, run the installer as a regular user with `sudo` rights.

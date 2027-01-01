@@ -13,7 +13,9 @@ Management HTTPS enters through `astro-api`. Game UDP enters through the relay. 
 
 ## Ubuntu installer architecture
 
-For [#186](https://github.com/astroneer-cluster/astroneeer-cluster/issues/186), the installer accepts native Ubuntu 24.04 on `aarch64` for a single K3s node with static worlds. Reject ARM64 WSL, a second node and unsupported architectures before installing packages or changing the cluster. Keep the existing `x86_64` paths. The existing image references select the host platform. The ARM64 game launcher runs Wine through Box64.
+The [astroctl 0.17.0 installer](https://github.com/astroneer-cluster/astroneeer-cluster/releases/tag/astroctl-v0.17.0) requires `x86_64`. The [reviewed installer at 6da3dae](https://github.com/astroneer-cluster/astroneeer-cluster/blob/6da3dae3a2adfd17d0353b077afc5be2923a3fca/scripts/k3s/ubuntu-setup.sh#L1463-L1472) from [#189](https://github.com/astroneer-cluster/astroneeer-cluster/pull/189) preserves those paths and accepts Ubuntu 24.04 running natively on `aarch64`, including an ARM64 guest. Reject ARM64 WSL, second-node requests and unsupported architectures before installing packages or changing the cluster.
+
+The ARM64 verification scope is one systemd node, static worlds and a separate `local-path` PVC per world. Run as a regular user with sudo and free TCP ports 80, 443, 6443 and 10250. Verify the Ready node reports `arm64`, then check management access and game readiness separately. ARM64 multi-node and mixed-architecture clusters, other storage classes and [API-created worlds #49](https://github.com/astroneer-cluster/astroneeer-cluster/issues/49) are outside this scope.
 
 Installation and removal require a successful privileged command before changing the site. A host that permits passwordless commands must work even when `sudo -v` requires a password. When a settings file supplies a password, validate it independently of any cached credentials.
 
@@ -21,7 +23,7 @@ For [#190](https://github.com/astroneer-cluster/astroneeer-cluster/issues/190), 
 
 Reuse a compatible Node.js installation. Otherwise select exactly one Node 24 Linux tar.xz archive from SHASUMS256.txt, using `x64` for `x86_64` and `arm64` for `aarch64`. Verify the archive before extraction. Missing, ambiguous or invalid entries and checksum failures stop installation.
 
-This is the candidate behavior. [Native acceptance #187](https://github.com/astroneer-cluster/astroneeer-cluster/issues/187) requires Steam joins over direct UDP and Playit, clean shutdown and world recovery after restart, Pod replacement and reinstall. Publish the verified support matrix under [#188](https://github.com/astroneer-cluster/astroneeer-cluster/issues/188). API-created worlds follow [#49](https://github.com/astroneer-cluster/astroneeer-cluster/issues/49).
+The [OrbStack record and image pins](verification/arm64-orbstack.md) distinguish the installer cycle, the v0.1.0 startup failure and the local Wine 11.19 recovery test. The operator closed [#187](https://github.com/astroneer-cluster/astroneeer-cluster/issues/187#issuecomment-8292954923) after a Steam rejoin through a temporary Mac relay. Before expanding the [support matrix #188](https://github.com/astroneer-cluster/astroneeer-cluster/issues/188), test each access path with the proposed release image and standard startup. Verify external Steam joins, direct source and reply handling and managed ACLs, private Playit ingress, clean shutdown and world recovery after restart, independent Pod replacement and reinstall.
 
 ## Installation home
 
