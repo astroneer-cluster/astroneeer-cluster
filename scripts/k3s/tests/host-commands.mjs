@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -55,6 +56,27 @@ test('test failure retains the machine and failed cleanup prevents deletion', t 
   assert.throws(() => run('delete', 'uninstall'), /simulated/)
   assert.ok(!calls.some(c => c.args.includes('--unregister')))
   run('delete')
+})
+
+test('cleanup accepts an empty preflight directory but retains a partial K3s installation', t => {
+  const { home } = fixture(t, 'darwin', 'arm64')
+  const name = 'astro-test-000000000000'
+  mkdirSync(join(home, '.astroneer/setup'), { recursive: true })
+  writeFileSync(join(home, 'marker'), name)
+  const guest = readFileSync(join(import.meta.dirname, 'host-guest.sh'), 'utf8')
+    .replace('/etc/astroneer-k3s-test', '$HOME/marker')
+    .replaceAll(/\/(etc|usr|var)\//g, '$HOME/$1/')
+  const cleanup = () => spawnSync('bash', ['-s', '--', name, 'arm64', 'uninstall'], {
+    env: { HOME: home, PATH: process.env.PATH },
+    input: 'id() { echo 1000; }; sudo() { return 1; };\n' + guest,
+    encoding: 'utf8',
+  })
+  const result = cleanup()
+  assert.equal(result.status, 0, result.stderr)
+  mkdirSync(join(home, 'etc/rancher/k3s'), { recursive: true })
+  assert.notEqual(cleanup().status, 0)
+  writeFileSync(join(home, 'marker'), 'another-machine')
+  assert.match(cleanup().stderr, /ownership check failed/)
 })
 
 test('unsupported hosts never invoke a machine command', t => {

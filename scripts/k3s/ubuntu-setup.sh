@@ -1484,7 +1484,8 @@ preflight() {
     die other_cluster "$HOME/.kube/config"
   fi
   [ ! -e /etc/systemd/system/k3s-agent.service ] || die is_agent
-  sudo -v
+  # A host can allow commands without a password but require one for sudo -v.
+  sudo true || return 1
   for tool in curl openssl xz ss; do command -v "$tool" >/dev/null || missing=yes; done
   if [ "$missing" = yes ]; then
     say packages

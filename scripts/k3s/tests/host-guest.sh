@@ -26,10 +26,19 @@ if [ "$action" = create ]; then
 fi
 [ "$(cat "$marker")" = "$name" ] || fail 'machine ownership check failed'
 if [ "$action" = uninstall ]; then
-  if [ -e /etc/systemd/system/k3s.service ] || [ -d "$HOME/.astroneer" ]; then
+  if [ -e /etc/systemd/system/k3s.service ]; then
     sudo systemctl start k3s
     ASTROCTL_LANG=en bash "$source_dir/scripts/k3s/ubuntu-uninstall.sh" --yes
     [ ! -e /etc/systemd/system/k3s.service ] || fail 'K3s is still installed'
+  else
+    # Preflight creates setup before installing K3s. Keep partial installations for inspection.
+    for path in /usr/local/bin/k3s /usr/local/bin/k3s-uninstall.sh /etc/rancher/k3s /var/lib/rancher/k3s; do
+      [ ! -e "$path" ] || fail 'K3s files remain without a service'
+    done
+    if [ -d "$HOME/.astroneer" ]; then
+      remaining=$(find "$HOME/.astroneer" -mindepth 1 ! -path "$HOME/.astroneer/setup" -print -quit)
+      [ -z "$remaining" ] || fail 'site files remain without a K3s service'
+    fi
   fi
   exit
 fi

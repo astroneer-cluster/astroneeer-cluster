@@ -1128,12 +1128,14 @@ check_host() (  # listening sockets, WSL, network links, K3s unit
   HOME=$tmp
   ps() { echo systemd; }
   systemctl() { [ "$1 $unit" = 'cat installed' ]; }
-  sudo() { :; }
+  # OrbStack permits commands but sudo -v still requires a password.
+  sudo() { [[ $1 != -v && ${deny_sudo:-no} = no ]]; }
   ss() { printf '%s' "$listening"; }
   ip() { [[ " $links " == *" ${!#} "* ]]; }
   preflight >/dev/null
 )
 check_host '' || fail 'clean host was refused'
+deny_sudo=yes rejects check_host ''
 rejects check_host $'LISTEN 0 4096 *:6443 *:*\n'
 # A WSL distribution deleted with its K3s leaves rules that send port 443 to a Pod that is gone.
 check_host '' yes 'lo eth0' || fail 'a clean WSL distribution was refused'

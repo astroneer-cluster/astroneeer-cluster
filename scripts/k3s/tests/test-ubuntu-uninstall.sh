@@ -54,7 +54,8 @@ uninstall() (  # stubs options...
   id() { echo 1000; }
   sudo() {
     case $1 in
-      -v) ;;
+      -v) return 1 ;;
+      true) ;;
       find | du) "$@" ;;
       tar) echo "sudo tar $2" >> "$tmp/log"; "$@" ;;
       test) on_test_files "$@" ;;

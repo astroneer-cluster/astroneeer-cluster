@@ -811,7 +811,8 @@ main() {
   say check
   ASKPASS=$(mktemp)
   use_password "$ROOT/.env" "$ASKPASS"
-  sudo -v
+  # A host can allow commands without a password but require one for sudo -v.
+  sudo true || return 1
   inspect_cluster
   inspect_files
   find_astroctl
