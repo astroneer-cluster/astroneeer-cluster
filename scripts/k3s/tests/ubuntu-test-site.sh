@@ -21,11 +21,16 @@ install() (  # changes for this run
     eval "fixture_$(declare -f stage_site)"
     stage_site() {
       fixture_stage_site
-      node - "$RUN/site.json" <<'JS'
+      node - "$RUN/site.json" "$PLAYIT" <<'JS'
 const fs = require('node:fs')
 const path = process.argv[2]
 const site = JSON.parse(fs.readFileSync(path))
 const agent = site.items.find(item => item.kind === 'Deployment' && item.metadata.name === 'playit-agent')
+if (process.argv[3] === 'no') {
+  if (agent) throw new Error('Unexpected Playit agent in direct mode')
+  process.exit(0)
+}
+if (!agent) throw new Error('Missing Playit agent in Playit mode')
 agent.spec.replicas = 0
 fs.writeFileSync(path, JSON.stringify(site))
 JS
