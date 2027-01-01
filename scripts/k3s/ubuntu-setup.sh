@@ -229,7 +229,8 @@ messages_en() {
     [moved]='Moved {1} to {2}'
     [wsl_systemd]='Set systemd=true under [boot] in /etc/wsl.conf and restart the distribution.'
     [no_systemd]='Ubuntu must be booted with systemd.'
-    [x86_only]='Only x86_64 is supported.'
+    [cpu_unsupported]='Use x86_64 or a single native Ubuntu 24.04 node on ARM64. ARM64 does not support WSL or a second node.'
+    [node_archive]='Could not select and verify a single Node.js 24 archive for Linux {1}.'
     [ubuntu_only]='Run this on Ubuntu.'
     [other_cluster]='{1} has the settings of another cluster. Move the file and run this again.'
     [is_agent]='This Ubuntu is a node of another cluster. Run this on node 1.'
@@ -469,7 +470,8 @@ messages_ko() {
     [moved]='폴더를 옮겼습니다: {1} → {2}'
     [wsl_systemd]='/etc/wsl.conf에 [boot] systemd=true를 설정하고 배포판을 다시 시작하세요.'
     [no_systemd]='systemd로 부팅한 Ubuntu가 필요합니다.'
-    [x86_only]='x86_64만 지원합니다.'
+    [cpu_unsupported]='x86_64 또는 Ubuntu 24.04를 직접 설치한 ARM64 노드 1대를 사용하세요. ARM64에서는 WSL과 두 번째 노드를 지원하지 않습니다.'
+    [node_archive]='Linux {1}용 Node.js 24 압축 파일을 찾거나 검증하지 못했습니다.'
     [ubuntu_only]='Ubuntu에서 실행하세요.'
     [other_cluster]='{1} 에 다른 클러스터 설정이 있습니다. 옮긴 뒤 다시 실행하세요.'
     [is_agent]='이 Ubuntu는 다른 클러스터의 노드입니다. 노드 1에서 실행하세요.'
@@ -709,7 +711,8 @@ messages_ja() {
     [moved]='フォルダーを移動しました: {1} → {2}'
     [wsl_systemd]='/etc/wsl.conf の [boot] に systemd=true を設定し、ディストリビューションを再起動してください。'
     [no_systemd]='systemd で起動した Ubuntu が必要です。'
-    [x86_only]='x86_64 のみ対応しています。'
+    [cpu_unsupported]='x86_64 または Ubuntu 24.04 を直接インストールした ARM64 ノード 1 台を使用してください。ARM64 では WSL と 2 台目のノードには対応していません。'
+    [node_archive]='Linux {1} 用の Node.js 24 アーカイブを 1 つに絞って検証できませんでした。'
     [ubuntu_only]='Ubuntu で実行してください。'
     [other_cluster]='{1} に別のクラスターの設定があります。ファイルを移動してから、もう一度実行してください。'
     [is_agent]='この Ubuntu は別のクラスターのノードです。ノード 1 で実行してください。'
@@ -862,6 +865,7 @@ read_settings() {
   if [ -z "$CONFIG" ]; then return; fi
   note config_from "$CONFIG"
   load_config "$CONFIG"
+  if [ "${NODE_ARCH:-}" = arm64 ] && [ -n "${NODE2_DISTRO:-}" ]; then die cpu_unsupported; fi
   use_password "$CONFIG" "$RUN/askpass"
 }
 
@@ -1456,6 +1460,17 @@ host_warnings() {
   fi
 }
 
+select_host() {
+  case $(uname -m) in
+    x86_64) NODE_ARCH=x64 ;;
+    aarch64)
+      [ "$WSL" = no ] && [ -z "${NODE2_DISTRO:-}" ] &&
+        grep -qx 'ID=ubuntu' "$1" && grep -qx 'VERSION_ID="24.04"' "$1" || die cpu_unsupported
+      NODE_ARCH=arm64 ;;
+    *) die cpu_unsupported ;;
+  esac
+}
+
 preflight() {
   local port tool missing=no
   say check
@@ -1464,13 +1479,13 @@ preflight() {
     [ "$WSL" = no ] || die wsl_systemd
     die no_systemd
   fi
-  [ "$(uname -m)" = x86_64 ] || die x86_only
   grep -q 'ID=ubuntu' /etc/os-release || die ubuntu_only
   if [ -e "$HOME/.kube/config" ] && ! grep -qE "name: $CTX\$" "$HOME/.kube/config"; then
     die other_cluster "$HOME/.kube/config"
   fi
   [ ! -e /etc/systemd/system/k3s-agent.service ] || die is_agent
-  sudo -v
+  # A host can allow commands without a password but require one for sudo -v.
+  sudo true || return 1
   for tool in curl openssl xz ss; do command -v "$tool" >/dev/null || missing=yes; done
   if [ "$missing" = yes ]; then
     say packages
@@ -1491,15 +1506,22 @@ preflight() {
 }
 
 install_node() {
-  local base file
+  local base file entry
   # astroctl needs Node.js 22.14 or later.
   if ! node -e 'const [a, b] = process.versions.node.split("."); process.exit(a > 22 || (a == 22 && b >= 14) ? 0 : 1)' 2>/dev/null; then
     say install 'Node.js 24'
     base=https://nodejs.org/dist/latest-v24.x
-    curl -fsS "$base/SHASUMS256.txt" -o "$RUN/SHASUMS256.txt"
-    file=$(awk '/linux-x64\.tar\.xz$/{print $2}' "$RUN/SHASUMS256.txt")
-    curl -fsS "$base/$file" -o "$RUN/$file"
-    (cd "$RUN" && grep " $file\$" SHASUMS256.txt | sha256sum -c -)
+    curl -fsS "$base/SHASUMS256.txt" -o "$RUN/SHASUMS256.txt" || die node_archive "$NODE_ARCH"
+    entry=$(awk -v arch="$NODE_ARCH" '
+      $2 ~ ("^node-v24\\.[0-9]+\\.[0-9]+-linux-" arch "\\.tar\\.xz$") {
+        if (++matches > 1 || NF != 2 || length($1) != 64 || $1 !~ /^[[:xdigit:]]+$/) exit 1
+        print $1 "  " $2
+      }
+      END { if (matches != 1) exit 1 }
+    ' "$RUN/SHASUMS256.txt") || die node_archive "$NODE_ARCH"
+    file=${entry##* }
+    curl -fsS "$base/$file" -o "$RUN/$file" || die node_archive "$NODE_ARCH"
+    (cd "$RUN" && printf '%s\n' "$entry" | sha256sum -c -) || die node_archive "$NODE_ARCH"
     sudo tar -xJf "$RUN/$file" -C /usr/local --strip-components=1 --no-same-owner
     rm "$RUN/SHASUMS256.txt" "$RUN/$file"
   fi
@@ -3331,6 +3353,7 @@ main() {
   set -E
   trap 'printf "\n%s: %s\n" "${MESSAGES[error]}" "$(msg line_failed "$LINENO")" >&2' ERR
   [ "$(id -u)" -ne 0 ] || die not_root
+  select_host /etc/os-release
   if [ -n "$ADD_SERVER" ]; then
     [[ $context = "$CTX" && $ASSUME_YES = no && $START = yes && -z $CONFIG && -s $WORK/servers.env &&
        -s $PKI/operator.token && -s $PKI/ingress-ca.crt ]] || die add_site "$CTX"
