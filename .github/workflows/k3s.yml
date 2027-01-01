@@ -19,6 +19,8 @@ jobs:
           persist-credentials: false
       - name: Verify isolated world authority and storage fencing
         run: python3 -B lab/world-authority/test_authority.py -v
+      - name: Verify isolated Longhorn admission and machine fencing
+        run: python3 -B lab/longhorn-fence/test_fence.py -v
       - name: Verify both Rust game renders
         run: |
           kubectl version --client
