@@ -20,10 +20,10 @@ export KUBECONFIG=~/.kube/config ctx=astroneer
 
 - **ノード**は、K3s クラスターに属するコンピューターです。1 台目のノードはインストールスクリプトを実行したコンピューターで、クラスターを制御します。このコンピューターが止まると、サーバーの管理も参加もできません。
 - ノードを増やすと、より多くのゲームを動かせます。故障に備える機能ではありません。ノードが故障しても、そのサーバーが別のノードで起動し直すことは**ありません**。
-- どのノードにも、x86_64 で WSL を使わない Ubuntu 24.04 が必要です。すべてのノードが同じプライベートネットワークにある必要があります。WSL では[同じ PC の 2 つ目のディストリビューション](install.md#wsl)だけをノードにでき、インストールスクリプトが追加します。
+- 複数ノードを構成する場合、どのノードにも、x86_64 で WSL を使わない Ubuntu 24.04 が必要です。すべてのノードが同じプライベートネットワークにある必要があります。WSL では[同じ PC の 2 つ目のディストリビューション](install.md#wsl)だけをノードにでき、インストールスクリプトが追加します。
 - K3s v1.35.5、Longhorn 1.13.1、OpenEBS 4.6.2 を、2026-12-26 に Ubuntu 24.04 の仮想マシン 2 台で試しました。ノードを追加して削除し、それぞれのストレージでワールドの作成、バックアップ、復元、移動を確認しました。2 台目のノードでの実際のプレイ、3 台以上のノード、ノードの故障、実際の PC は確認していません。
 
-astroctl 0.17.0 のインストーラーには x86_64 が必要です。[ARM64 の試験](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/verification/arm64-orbstack.md)では Ubuntu 24.04 のノード 1 台で、固定ワールドごとに専用の `local-path` ボリュームを使用しました。ARM64 版 WSL、ARM64 の複数ノード、x86_64 と ARM64 の混在クラスター、[API で作成したワールド](https://github.com/astroneer-cluster/astroneeer-cluster/issues/49)は試験対象外です。以下のノードとストレージの手順は x86_64 で使用してください。
+astroctl 0.18.0 のインストーラーは ARM64 では WSL を使わない Ubuntu 24.04 の単一ノードだけを受け付けます。[ARM64 の試験](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/verification/arm64-orbstack.md)では Ubuntu 24.04 のノード 1 台で、固定ワールドごとに専用の `local-path` ボリュームを使用しました。ARM64 版 WSL、ARM64 の複数ノード、x86_64 と ARM64 の混在クラスター、[API で作成したワールド](https://github.com/astroneer-cluster/astroneeer-cluster/issues/49)は試験対象外です。以下のノードとストレージの手順は x86_64 で使用してください。
 
 ## ストレージを選ぶ
 
@@ -45,9 +45,11 @@ astroctl 0.13.0 でインストールすると、各サーバーは専用の永�
 
 astroctl 0.13.0 から、既存の静的サーバーを 1 台ずつ切り替えられます。1 つの Job が Steam からビルドをダウンロードして別の PVC に保存します。各ノードはビルドごとに 1 回だけ SSD にコピーし、ゲームはそこからファイルを読みます。各サーバーは元のワールド用 PVC を使い続けます。CLI の更新や `astroctl init` だけでは切り替わりません。
 
+ゲームファイルの共有には、[ゲームイメージ v0.1.0](https://github.com/astroneer-cluster/astro-game-server/releases/tag/v0.1.0) の `sha256:6b148b5ba838d0c57c3ab7271c7a13bf2c32765582de23b67582b4abec56ed1e` を使用している既存のサーバーが必要です。インストール用 Job とゲームのイメージが一致する必要があります。`astroctl updates` に v0.1.1 が表示されても、既存のイメージを維持してください。v0.1.1 を使う新しいサーバーにはこの手順を適用できません。
+
 共有用スクリプトと復旧コマンドは運用者が直接実行します。コーディングアシスタントは現在の構成を読み取り専用で確認し、手順を案内します。
 
-**1. インストールを確認します。** 1 台目で [CLI を更新](astroctl.md#cli-だけをインストールする)します。Bash、`jq`、`sha256sum`、`kubectl` と[指定の Rust ゲームイメージ](operate.md#ゲームイメージの交換) 0.1.0 が必要です。上で設定したコンテキスト (WSL では `astro-wsl`) を使います。CLI と Kubernetes が同じ環境を指すことを確認し、`factory` をサーバー ID に置き換えます。API で作成したサーバーは対象外です。
+**1. インストールを確認します。** 1 台目で [CLI を更新](astroctl.md#cli-だけをインストールする)します。Bash、`jq`、`sha256sum`、`kubectl` とゲームイメージ v0.1.0 が必要です。上で設定したコンテキスト (WSL では `astro-wsl`) を使います。CLI と Kubernetes が同じ環境を指すことを確認し、`factory` をサーバー ID に置き換えます。API で作成したサーバーは対象外です。
 
 ```sh
 astroctl --version

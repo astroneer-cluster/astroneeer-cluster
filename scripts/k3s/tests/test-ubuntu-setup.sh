@@ -589,6 +589,7 @@ one='factory 192.0.2.55 35769 10.43.0.77' two='second 192.0.2.56 35770 10.43.0.7
 # One server, also when it takes the default ID of the second one.
 render one "${one/factory/second}"
 check one "$sets | [.[].metadata.name] == [\"second\"]"
+check one "$sets | .[0].spec.template.spec.containers[] | select(.name == \"game\") | .image == \"$GAME_IMAGE@$GAME_DIGEST\""
 check one "[${registry}[].server_id] == [\"second\"]"
 check one "$config | [.servers[].id] == [\"second\"] and [.callers[].permissions] == [{second: \"operate\"}, {second: \"view\"}]"
 check one '[.[] | select(.kind == "Deployment") | .metadata.name] | index("playit-agent-2") == null'
@@ -834,10 +835,14 @@ kept() { drop_objects "$tmp/nodes.json" StatefulSet "$@" | jq -r '.items[] | sel
 [ -z "$(kept factory second)" ] || fail 'existing games would be reapplied'
 [ "$(drop_objects "$tmp/nodes.json" StatefulSet factory second | jq '.items | length')" = "$(jq '.items | length - 2' "$tmp/nodes.json")" ] || fail 'other objects were dropped'
 
-# A stopped game keeps the image it was upgraded to; the other one is left alone.
-images() { keep_images "$tmp/nodes.json" "$@" | jq -r '.items[] | select(.kind == "StatefulSet") | .spec.template.spec.containers[] | select(.name == "game") | .image | sub("@.*"; "")' | xargs; }
-[ "$(images)" = 'ghcr.io/astroneer-cluster/astroneer-game-server ghcr.io/astroneer-cluster/astroneer-game-server' ] || fail 'game images changed on a fresh install'
-[ "$(images second=example.test/upgraded@sha256:1 factory=)" = 'ghcr.io/astroneer-cluster/astroneer-game-server example.test/upgraded' ] ||
+# Only a new static world receives the current game image.
+images() { keep_images "$tmp/nodes.json" "$@" | jq -r '.items[] | select(.kind == "StatefulSet") | .spec.template.spec.containers[] | select(.name == "game") | .image' | xargs; }
+current_game=$GAME_IMAGE@$GAME_DIGEST
+previous_game=$GAME_IMAGE@$(jq -er '.images["astroneer-game-server"]["0.1.0"]' cli/updates.json)
+[ "$GAME_DIGEST" = "$(jq -er '.images["astroneer-game-server"]["0.1.1"]' cli/updates.json)" ] || fail 'wrong game release'
+[ "$(images)" = "$current_game $current_game" ] || fail 'game images changed on a fresh install'
+[ "$(images "factory=$previous_game")" = "$previous_game $current_game" ] || fail 'an existing game was upgraded'
+[ "$(images second=example.test/upgraded@sha256:1 factory=)" = "$current_game example.test/upgraded@sha256:1" ] ||
   fail 'an upgraded game image was reverted'
 [ "$(keep_images "$tmp/nodes.json" x=y | cksum)" = "$(drop_objects "$tmp/nodes.json" StatefulSet | cksum)" ] || fail 'keep_images changed something else'
 

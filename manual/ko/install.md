@@ -6,7 +6,7 @@ Ubuntu에서 명령 한 줄로 K3s, astroctl, ASTRONEER 서버를 설치합니�
 
 ## 지원 환경
 
-표는 astroctl 0.17.0과 함께 배포된 설치 스크립트 기준입니다. 처음 네 행은 x86_64에 해당합니다.
+표는 astroctl 0.18.0과 함께 배포된 설치 스크립트 기준입니다. 처음 네 행은 x86_64에 해당합니다.
 
 | 환경 | 노드 1대 | 노드 2대 |
 | --- | --- | --- |
@@ -14,23 +14,24 @@ Ubuntu에서 명령 한 줄로 K3s, astroctl, ASTRONEER 서버를 설치합니�
 | Windows 11의 WSL 2 Ubuntu 26.04 | 지원 | 미검증 |
 | 직접 설치한 Ubuntu 24.04 | 지원 | 미지원 |
 | 직접 설치한 Ubuntu 26.04 | 미검증 | 미지원 |
-| ARM64(WSL 2 포함) | 미지원 | 미지원 |
+| WSL을 사용하지 않는 Ubuntu 24.04 ARM64 | OrbStack에서 단일 노드 설치 확인 | 미지원 |
+| ARM64의 WSL 2 또는 다른 Ubuntu 버전 | 미지원 | 미지원 |
 
 - 표는 설치 스크립트가 직접 준비하는 구성입니다. 직접 설치한 Ubuntu 컴퓨터를 노드로 더 추가하려면 [노드와 저장소](cluster.md)를 따르세요.
-- x86_64 CPU와 systemd가 필요합니다.
+- x86_64 또는 WSL을 사용하지 않는 Ubuntu 24.04 ARM64(`aarch64`) 단일 노드에서 systemd가 필요합니다.
 - `sudo`를 쓸 수 있는 일반 사용자로 실행하세요.
 - 80, 443, 6443, 10250번 TCP 포트가 비어 있어야 합니다.
 
-Ubuntu 24.04 가상 머신에서 설치, 두 번째 노드 추가, 저장소와 삭제를 시험했습니다.
+x86_64 Ubuntu 24.04 가상 머신에서 설치, 두 번째 노드 추가, 저장소와 삭제를 시험했습니다.
 
 - 직접 설치한 Ubuntu 24.04는 가상 머신에서 설치와 삭제를 시험했습니다. 두 번째 노드는 [노드와 저장소](cluster.md)에 따라 직접 연결했습니다. 실제 PC와 게임 접속은 확인하지 않았습니다.
 - [두 노드 시험 #144](https://github.com/astroneer-cluster/astroneeer-cluster/issues/144)에서 Ubuntu 가상 머신 두 대 모두 실제 게임 서버를 실행하고 월드가 따로 저장되는 것을 확인했습니다. 두 번째 노드에 Steam 플레이어가 접속하는 것과 노드 장애는 아직 확인하지 않았습니다.
 - WSL에서 서비스 이미지 v0.1.0으로 노드 2대를 시험했습니다. 설치 스크립트가 노드 2를 연결하는 과정은 시험하지 않았습니다.
-- 새 게임 이미지는 WSL 2의 노드 1대에서 한 명이 약 3분 동안 접속해 확인했습니다. 여러 명의 동시 접속과 긴 플레이는 확인하지 않았습니다.
+- 이전 게임 이미지는 WSL 2의 노드 1대에서 한 명이 약 3분 동안 접속해 확인했습니다. 여러 명의 동시 접속과 긴 플레이는 확인하지 않았습니다.
 
 **ARM64 시험 결과**
 
-WSL을 사용하지 않는 Ubuntu 24.04 ARM64(`aarch64`) 가상 머신 1대에서 systemd와 별도 설치 스크립트로 시험했습니다. 게임을 실행하지 않은 상태에서 재설치 후에도 `local-path` 볼륨 2개와 서버 목록이 유지됐습니다. 기본 게임 이미지 v0.1.0은 시작하지 못했습니다. [Steam 재접속 시험](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/verification/arm64-orbstack.md)에는 Wine 11.19로 만든 로컬 이미지, 미리 준비한 게임 파일과 Mac의 임시 UDP 릴레이를 사용했습니다. ARM64에서 외부 직접 접속과 Playit은 미검증입니다.
+노드 1대에서 정적 월드마다 별도의 `local-path` 볼륨을 사용하세요. Apple Silicon의 [OrbStack 시험](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/verification/arm64-orbstack.md)에서는 게임 두 개를 모두 중지한 상태에서 재설치한 뒤에도 볼륨 2개와 서버 목록이 유지됐습니다. 이전 v0.1.0 이미지는 시작하지 못했습니다. 0.18.0으로 새로 설치했을 때 게임을 시작하지 않고 Wine 11.23이 포함된 v0.1.1 이미지가 선택됐는지 확인했습니다. 별도 노드에서 v0.1.1로 교체한 서버는 재시작 전후 모두 준비 상태에 도달했고 Mac의 UDP 요청에 응답했습니다. Steam 재접속 시험에는 Wine 11.19로 만든 로컬 이미지, 미리 준비한 게임 파일과 Mac의 임시 UDP 릴레이를 사용했습니다. ARM64에서 외부 직접 접속과 Playit은 미검증입니다.
 
 ### 설치 전 경고
 
@@ -217,7 +218,7 @@ astroctl 0.11.0 이상에는 [노드와 저장소](cluster.md)를 정하는 `STO
 | 1 | 환경 점검, 필요한 Ubuntu 패키지와 Node.js 24 설치 | |
 | 2 | Playit 터널 조회 또는 UDP 포트 선택, 요약 표시와 확인 | |
 | 3 | K3s v1.35.5 설치 | `~/.kube/config`, `~/.astroneer/storage` |
-| 4 | astroctl 0.17.0 설치 | `/usr/local/bin/astroctl`, `/etc/hosts`의 관리 API 호스트 이름. WSL에서는 `/etc/wsl.conf`의 `generateHosts=false`도 추가 |
+| 4 | astroctl 0.18.0 설치 | `/usr/local/bin/astroctl`, `/etc/hosts`의 관리 API 호스트 이름. WSL에서는 `/etc/wsl.conf`의 `generateHosts=false`도 추가 |
 | 5 | 배포 파일, 인증서, 토큰 생성 | `~/.astroneer/site`, `~/.astroneer/pki` |
 | 6 | 노드가 2대면 노드 2 연결 | 브리지 `astro-br0`, 네임스페이스 `astro-node2` |
 | 7 | 서비스 배포(Playit을 쓰면 에이전트도 배포), 관리 API 로그인, 코딩 어시스턴트용 파일 준비 | 네임스페이스 `astro-router`, `astro-servers` |
@@ -268,7 +269,7 @@ astroctl 0.11.0 이상에는 [노드와 저장소](cluster.md)를 정하는 `STO
 
 `~/astro-setup`, `~/astro-pki`, `~/astro-site`, `~/astro-backup`은 이전 스크립트가 만든 폴더입니다. 다시 실행하면 `~/.astroneer`로 옮기니 직접 옮기거나 지우지 마세요. 옮긴 뒤에는 전에 받아 둔 스크립트를 쓰지 마세요.
 
-특정 버전을 쓰려면 주소의 `latest/download`를 `download/astroctl-v0.17.0`처럼 바꿉니다.
+특정 버전을 쓰려면 주소의 `latest/download`를 `download/astroctl-v0.18.0`처럼 바꿉니다.
 
 ## 4. 게임 접속
 

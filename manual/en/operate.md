@@ -86,9 +86,9 @@ The installer writes the game settings only for a new world. After that, change 
 
 ## Change the game image
 
-New servers use the image `ghcr.io/astroneer-cluster/astroneer-game-server`. Servers from installers up to 0.9.0 keep the earlier image `ghcr.io/birdhimself/astroneer-server`. When you run the installer again, it shows the command to change it. Worlds and settings are outside the image and stay.
+The astroctl 0.18.0 installer uses `ghcr.io/astroneer-cluster/astroneer-game-server` v0.1.1 with Wine 11.23 for new static servers. Running it again keeps each existing image. API-created servers keep their separate image policy. Servers from installers up to 0.9.0 keep the earlier image `ghcr.io/birdhimself/astroneer-server`. When you run the installer again, it shows the command to change it. Worlds and settings are outside the image and stay.
 
-For a server using shared files, keep the pinned Rust image. To change or roll back the Steam build, use the version selection in [Share game files](cluster.md#share-game-files).
+For a server using shared files, keep v0.1.0 and skip the image change below. To change or roll back the Steam build, use the version selection in [Share game files](cluster.md#share-game-files).
 
 **You need astroctl 0.10.0 or later.** Check with `astroctl --version`. Earlier versions change only the image and not the start command, so the game does not start.
 
@@ -96,7 +96,7 @@ For a server using shared files, keep the pinned Rust image. To change or roll b
 astroctl players factory
 astroctl backup factory --context $ctx
 astroctl stop factory --wait
-astroctl cluster upgrade factory --context $ctx --image ghcr.io/astroneer-cluster/astroneer-game-server@sha256:6b148b5ba838d0c57c3ab7271c7a13bf2c32765582de23b67582b4abec56ed1e
+astroctl cluster upgrade factory --context $ctx --image ghcr.io/astroneer-cluster/astroneer-game-server@sha256:55a59f443cb8d54662f521f878364bf7031758b1a105d8dc1e06caeed7fe1144
 ```
 
 The last command is a preview. Continue like this.
