@@ -39,6 +39,43 @@ The [standalone admission fixture](../../deploy/k3s/fixtures/world-reattachment-
 
 This test records Pod admission behavior. Independent enforcement of write exclusion and positive authorization at CSI attachment remain prerequisites for injecting a game-node fault.
 
+### Test the independent world authority
+
+The [isolated authority](../../lab/world-authority/authority.py) stores synthetic world bytes on an independent Linux host. It exercises the [grant and mount contract](../SPEC.md#isolated-world-authority) with real SQLite transactions and mutual TLS. The driver name `lab.astro.invalid`, class `astro-worlds-lab` and Pod, PVC and PV identities belong to the fixture. Here a mount means an authenticated read-write binding to the service's object. There is no CSI plugin, filesystem mount, storage replication or game process. These results cannot authorize Longhorn recovery.
+
+From the repository root on Linux, run the first check with Python 3.11+ and OpenSSL 3. It creates temporary credentials and two volumes. It checks concurrent grants, a write already in progress, denial on an open TLS connection after revocation, replay, clock rollback, lost storage, restart and isolation of the second world. No cluster or existing credentials are required.
+
+```sh
+python3 -B lab/world-authority/test_authority.py -v
+```
+
+For the optional Router check, build an [astro-router](https://github.com/astroneer-cluster/astro-router) binary supporting the isolated profile. Provide its absolute path. The [harness](../../lab/world-authority/test-router.sh) uses `ip`, `sudo -n`, `unshare` and `runuser` on a disposable Linux host to create private mount and network namespaces with only loopback, synthetic service account files and a private hosts file. The unprivileged test runs Router control and relay against the authority, a simulated Kubernetes API and a simulated checker.
+
+```sh
+bash lab/world-authority/test-router.sh /absolute/path/to/astro-router
+```
+
+#### Run the provider separately
+
+1. Use an isolated trusted storage account with a private directory (mode `0700`) on a local durable filesystem. Keep the SQLite database, journal, certificates, keys and input JSON outside Git. Deny every writer filesystem access to the authority and its backups. Run one authority for the database. Do not copy, roll back, replace or reinitialize it after a failure. This fixture assumes a trusted host, clock, enrollment process and private network. It provides no protection against a malicious administrator, database rollback or copied client keys.
+2. Issue a dedicated server certificate for the authority hostname, a controller client certificate and one new client key and certificate per scheduled writer. Use a test CA with certificate signing key usage. Only the operator holds the CA key. For each client, compute the lowercase leaf fingerprint with `openssl x509 -in client.crt -outform DER | sha256sum` and use only the hex value. The controller can read and request grants. Its key must never reach a writer.
+3. Set `$LAB` to the private directory. In `initial.json` use `{"authority":"lab","controller_sha256":"…","worlds":[{"server_id":"alpha","volume":{…},"writer":{…},"sha256":"…"}]}`. Supply each distinct volume and initial writer from the [contract](../SPEC.md#isolated-world-authority), including the exact UIDs and handle. Use the writer fingerprint in `sha256`. Initialize a fresh database once, then start the [server](../../lab/world-authority/server.py) on loopback. Restart with the same database and identity.
+
+```sh
+python3 -B lab/world-authority/server.py init "$LAB/worlds.sqlite3" "$LAB/initial.json"
+python3 -B lab/world-authority/server.py serve "$LAB/worlds.sqlite3" \
+  --cert "$LAB/server.crt" --key "$LAB/server.key" --ca "$LAB/clients-ca.crt"
+```
+
+4. The initial writer attaches with an empty `POST /v1/world/alpha/1` to the HTTPS listener on port 9443. A successful attachment returns 204. At the same path `PUT` replaces the object with up to 1 MiB of bytes and returns 204. `GET` reads it back. Every operation checks the current generation and the writer's certificate inside the transaction, including on existing connections. A durable attachment survives service restarts. A missing database, failed transaction or backward clock holds operations.
+5. Only after the replacement is scheduled, independently verify its assigned Pod UID, owner, node name and UID, and volume identity against the fixture. Have that isolated client generate a fresh private key and provide a certificate signing request. Verify the requester through the trusted lab supervisor before signing. Deliver the certificate only to that client. Never reuse a shared workload Secret or let clients self-enroll. Register that leaf fingerprint locally in `target.json` with `{"server_id":"alpha","writer":{…},"sha256":"…"}`. Enrollment can run while the provider is online. It gives no attachment or write permission.
+
+```sh
+python3 -B lab/world-authority/server.py enroll "$LAB/worlds.sqlite3" "$LAB/target.json"
+```
+
+6. Router records the original writer before loss and checks the live Lease and intent before submitting the replacement. The provider has no Kubernetes credentials. It serializes the generation check, revocation of every earlier binding and the new grant with all data operations. A request from a former leader already in flight may win the generation check. A successor must reread the durable grant after takeover or timeout and reconcile intent before proceeding. The new client can attach only after a grant for its exact identity, using the granted generation in the URL. Keep the old client running and verify further writes fail while the replacement reads the final committed bytes. Recheck the second world separately.
+
 ### Prepare the test environment
 
 1. Select an isolated context, two disposable worlds and a separate off-cluster backup destination. Record cluster version, image digests, game, launcher and Steam builds, placement across failure domains, approved test addresses and recovery time and data-loss targets. Ensure the control plane and storage can maintain quorum during each planned node loss.

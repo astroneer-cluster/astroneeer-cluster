@@ -17,6 +17,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Verify isolated world authority and storage fencing
+        run: python3 -B lab/world-authority/test_authority.py -v
       - name: Verify both Rust game renders
         run: |
           kubectl version --client
