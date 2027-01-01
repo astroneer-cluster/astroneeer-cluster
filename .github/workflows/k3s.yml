@@ -51,7 +51,7 @@ jobs:
           done
       - name: Verify disposable WSL and OrbStack test commands
         run: |
-          node --test scripts/k3s/tests/host.test.mjs
+          node --test scripts/k3s/tests/host-commands.mjs
           shellcheck -S warning scripts/k3s/tests/{host-guest,test-host-site,ubuntu-test-site}.sh
       - name: Test the game-only shutdown hook with real Linux process descriptors
         run: |
