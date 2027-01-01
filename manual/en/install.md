@@ -6,15 +6,18 @@ One command on Ubuntu installs K3s, astroctl and your ASTRONEER servers, with or
 
 ## Supported environments
 
+The table covers the installer released with astroctl 0.17.0. The first four rows are for x86_64.
+
 | Environment | One node | Two nodes |
 | --- | --- | --- |
 | Ubuntu 24.04 in WSL 2 on Windows 11 | Supported | Supported. Two distributions on the same PC |
 | Ubuntu 26.04 in WSL 2 on Windows 11 | Supported | Not tested |
 | Ubuntu 24.04 without WSL | Supported | Not supported |
 | Ubuntu 26.04 without WSL | Not tested | Not supported |
+| ARM64, including WSL 2 | Not supported | Not supported |
 
 - The table shows what the installer sets up itself. To add other computers with Ubuntu and no WSL as nodes, follow [Nodes and storage](cluster.md).
-- You need an x86_64 CPU and systemd. arm64 is not supported.
+- You need an x86_64 CPU and systemd.
 - Run the installer as a regular user who can use `sudo`.
 - TCP ports 80, 443, 6443 and 10250 must be free.
 
@@ -24,6 +27,10 @@ Tests on Ubuntu 24.04 virtual machines covered installation, adding a second nod
 - [Two-node test #144](https://github.com/astroneer-cluster/astroneeer-cluster/issues/144) ran real game servers on both Ubuntu VMs and confirmed separate saves. A Steam player joining the second node and node failure remain untested.
 - In WSL, two nodes were tested with service images v0.1.0. The step in which the installer connects node 2 is not tested.
 - The new game image was tested by one player for about 3 minutes, on one node in WSL 2. Several players at once and long sessions are not tested.
+
+**ARM64 test results**
+
+On a single Ubuntu 24.04 ARM64 (`aarch64`) guest with systemd and no WSL, a separate installer test retained both `local-path` volumes and the server list after reinstalling. Neither game ran during that test. The default game image v0.1.0 failed to start. The [Steam rejoin test](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/verification/arm64-orbstack.md) used a local Wine 11.19 build, prepared game files and a temporary UDP relay on the Mac. External direct access and Playit remain unverified on ARM64.
 
 ### Warnings before the installation
 
@@ -266,6 +273,8 @@ To use a specific version, replace `latest/download` in the address with, for ex
 ## 4. Join the game
 
 Joining through Steam does not start a stopped server. If you used `--no-start`, ask an operator to [start the server](operate.md#basic-commands) before you join.
+
+Check game readiness with `astroctl status factory`, replacing `factory` with your server ID. To verify external access, join from a different network using the advertised UDP address for direct access or the public Playit tunnel address. Confirm that the expected world opens.
 
 At the end, the installer shows the address of each server and the number of replies from outside. In Steam, open **View → Game Servers → Favorites**, add `address:port` and join. The server and your game must have the same version.
 
