@@ -179,7 +179,7 @@ grep -E '^(ServerPassword|ServerName|ServerGuid|PublicIP|AutoSaveGameInterval)='
     print("Original Steam save and settings match")
 
 
-def failure(steam=False):
+def failure(steam=False, handover=False):
     # Only the registered disposable game VM is eligible. Never target a guessed PID.
     state = provider.load(ROOT/"fence")
     require(state["phase"] == "original" and state["config"]["previous_node"] == "lab3",
@@ -222,6 +222,9 @@ def failure(steam=False):
     print("Independent host quarantine persisted", flush=True)
     require(authority("factory")["mount"] is None, "retired writer is still authorized")
     denied()
+    if handover:
+        from continuity import storage
+        storage()
     k("taint", "node", "lab3", "node.kubernetes.io/out-of-service=nodeshutdown:NoExecute")
     print("Out-of-service taint applied only after shutdown and quarantine", flush=True)
     wait_for(lambda: check_udp("second"), 160)
@@ -245,12 +248,18 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("stage", choices=["bootstrap", "denied", "failure", "recovered"])
     parser.add_argument("--steam", action="store_true")
+    parser.add_argument("--handover", action="store_true",
+                        help="exercise a leadership change during the simulated storage hold")
     args = parser.parse_args()
+    if args.handover and (args.stage != "failure" or args.steam):
+        parser.error("--handover requires the simulated failure stage")
     guard()
     if args.stage == "denied":
         denied()
+    elif args.stage == "failure":
+        failure(args.steam, args.handover)
     else:
-        {"bootstrap": bootstrap, "failure": failure, "recovered": recovered}[args.stage](args.steam)
+        {"bootstrap": bootstrap, "recovered": recovered}[args.stage](args.steam)
 
 
 if __name__ == "__main__":

@@ -515,6 +515,16 @@ Allow a scheduled replacement Pod for the original StatefulSet after quarantine.
 
 Run `python3 -B lab/longhorn-fence/test_fence.py -v` on isolated Linux with OpenSSL and QEMU. The test uses a disposable VM without networking or a guest OS and simulated Kubernetes state. Report an absent QEMU binary as a skipped check. Record the three-VM CSI trial, recovery timing, external backup and Steam reconnection separately.
 
+For the private lab, use local endpoint selection on the HTTPS NodePort. Both ingress nodes must host a ready API replica. Query the surviving ingress node during a peer failure and record any timeout before Kubernetes updates its endpoint list. Keep the single movable relay reachable through either node. Measure UDP withdrawal and restoration separately from HTTPS availability.
+
+#### Restore a real game in the disposable Longhorn lab
+
+The [off-cluster Steam exercise](../lab/longhorn-fence/README.md#restore-a-steam-world-without-a-client) for [#42](https://github.com/astroneer-cluster/astroneeer-cluster/issues/42) is independent of the same-claim relocation. Capture only `factory`'s `SaveGames` and `Config` from the authenticated original writer with no players. Require stable saved content, settings, writer and storage identities across two reads. Store an exclusive, private archive and receipt outside Git and the cluster. Reject links, special files, duplicate paths, traversal, unexpected ownership, empty saves and altered evidence.
+
+Stop the original games, controllers, public forwarding and relay. Require detached volumes and removal of the old lab admission gate. Verify the original VM in a planned shutdown trial, or continued quarantine after a failure. Restore into a newly provisioned, retained `astro-worlds` claim with fresh PVC and PV UIDs and CSI handle. Preserve the original claims. Compare every path, type, permission mode, numeric owner and group, modification time in whole seconds, file size and SHA-256 digest before and after remount. Refuse to overwrite an existing archive, volume or workload.
+
+Launching the real server is a separate explicit operation. Keep its original public endpoint and checker, use only the verified new claim and hold the original controllers at zero. Route the test through a private lab NodePort because the recovery authority cannot approve a different volume under the original identity. Check the saved file, stable settings, loaded world and absence of Steam players. Record any external connection and recovery time separately. A client-free preflight does not verify a Steam rejoin.
+
 ## Unified operator distribution
 
 The astroneeer-cluster repository owns the TypeScript CLI, npm release workflow, approved K3s templates and the user manual. Publish @mirolab/astroctl only from reviewed main through GitHub Actions. Include version-matched approved templates, excluding site overrides, credentials, backups and world data. A clean packed install must stage locally with no Git, Python, GitHub credentials or network. Preserve --source for reviewed overrides and preserve existing homes. Keep HTTPS and explicit context boundaries unchanged.
