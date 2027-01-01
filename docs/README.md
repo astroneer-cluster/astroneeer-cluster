@@ -37,6 +37,7 @@ Each service has its own SPEC: [astro-api](https://github.com/astroneer-cluster/
 | --- | --- |
 | [Provisioning](verification/provisioning-verification.md) | Test procedure and results for dynamic provisioning |
 | [Two live worlds](verification/live-worlds.md) | Evidence from two running worlds on a test cluster |
+| [ARM64 K3s on OrbStack](verification/arm64-orbstack.md) | Installer cycle, failure of the pinned game image and a Steam join with a local Wine 11.19 build |
 
 ## Contributing and releases
 
