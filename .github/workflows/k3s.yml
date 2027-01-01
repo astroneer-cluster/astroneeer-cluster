@@ -49,6 +49,10 @@ jobs:
           for ubuntu in 24.04 26.04; do
             docker run --rm -v "$PWD:/repo:ro" "ubuntu:$ubuntu" bash /repo/scripts/k3s/tests/test-agent-sudo.sh
           done
+      - name: Verify disposable WSL and OrbStack test commands
+        run: |
+          node --test scripts/k3s/tests/host.test.mjs
+          shellcheck -S warning scripts/k3s/tests/{host-guest,test-host-site,ubuntu-test-site}.sh
       - name: Test the game-only shutdown hook with real Linux process descriptors
         run: |
           set -euo pipefail
