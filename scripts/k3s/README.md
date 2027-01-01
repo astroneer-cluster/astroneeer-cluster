@@ -12,6 +12,33 @@
 
 For day-to-day use, follow the [manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/en/operate.md). Use `astroctl cluster explain` for offline guidance, `astroctl cluster status --context "$TEST_CONTEXT"` for read-only Kubernetes inventory and `astroctl auth status` for a separate authenticated HTTPS check. Keep the isolated exercises below away from production. Several of them create resources or interrupt workloads.
 
+## Disposable host tests
+
+Run from the repository root on the host with Git and Node.js 22.14 or later. On Windows x64, use PowerShell with WSL 2 enabled and an existing default distribution. On Apple Silicon, use a native arm64 Node.js and start OrbStack with the `orb` CLI available. The tool creates a new Ubuntu 24.04 WSL distribution or OrbStack Linux machine. It uses the guest's own K3s installation and never selects the host's Kubernetes context.
+
+```sh
+node scripts/k3s/tests/host.mjs run
+```
+
+The tool tests the committed `HEAD` using `git archive`. It installs K3s and the management services with two synthetic worlds, verifies the guest and Node.js architectures, checks management access, and repeats installation. It compares the PVC identities, certificates and server inventory. The synthetic Playit agent stays scaled to zero. This test requires Internet access for downloads. It leaves the game stopped and does not prove Steam entry or UDP reachability.
+
+On success `run` uninstalls K3s and deletes the machine. On failure it keeps the machine for inspection. To inspect each step separately, use the following commands. Run one command at a time. Each test needs a fresh machine.
+
+```sh
+node scripts/k3s/tests/host.mjs create
+node scripts/k3s/tests/host.mjs status
+node scripts/k3s/tests/host.mjs test
+node scripts/k3s/tests/host.mjs delete
+```
+
+The tool records one machine name in `~/.astroneer-k3s-test` and checks the matching guest marker before deletion. It refuses to reuse another distribution. The test needs TCP ports 80, 443, 6443 and 10250 free. WSL shares these ports and network state with other distributions. Keep the test distribution open while inspecting a running site. The tool never shuts down all of WSL. If a failed first boot leaves an unmarked machine, check the printed name and inspect it before removing it manually.
+
+### Optional game test
+
+For a fresh test site with a dedicated Playit agent and one UDP tunnel, follow the [tunnel setup](../../manual/en/install.md#2-set-up-playit). Set `ASTRO_TEST_PLAYIT_KEY` privately in the host process environment. Run `create` and then `node scripts/k3s/tests/host.mjs test --playit` instead of the synthetic test. The key goes to the guest through stdin. This starts one real world, stops it, starts it again and verifies that a new Pod uses the original PVC. The game stays running for a Steam join. Use a separate external client to verify the advertised address and saved progress. The test machine and its local backups are discarded by `delete`. Never use a production agent or world.
+
+Record the platform and results separately for [#187](https://github.com/astroneer-cluster/astroneeer-cluster/issues/187). A WSL run tests x86_64. An OrbStack run tests ARM64 in a virtualized environment. The direct UDP path still needs a separate check of the original client address and return route.
+
 ## Restricted game egress
 
 Use a reviewed checkout on an isolated static direct site with synthetic worlds. This is the [#153 trial](../../docs/SPEC.md#isolated-static-direct-trial). It requires Node 22 or later, OpenSSL, kubectl and the [shared Steam build](#shared-steam-builds) tools. Start with a private IPv4 K3s network, working NetworkPolicy and an unused namespace-local Service name `astro-playfab`. Use only trusted administrators and workloads in `astro-servers`. The trial relies on the Service identity, policy selectors, build cache and admission settings staying under their control.
