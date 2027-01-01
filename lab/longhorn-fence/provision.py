@@ -67,11 +67,13 @@ def label(name):
     return {"app.kubernetes.io/name": name}
 
 
-def service(ns, name, ports, node_port=None, selector=None):
+def service(ns, name, ports, node_port=None, selector=None, local=False):
     spec = dict(selector=label(selector or name), ports=ports)
     if node_port:
         spec.update(type="NodePort")
         spec["ports"][0]["nodePort"] = node_port
+        if local:
+            spec["externalTrafficPolicy"] = "Local"
     create("Service", name, ns, spec)
 
 
@@ -143,7 +145,9 @@ def setup():
                data={"state.json": json.dumps(dict(server_id=sid, intent="automatic", operations=[]))})
         service(ROUTER, RELAY+"-"+sid, [port("game", p, True)], p+12000, selector=RELAY)
     service(ROUTER, CONTROL, [port("control", 8443), port("relay", 8445)])
-    service(ROUTER, "astro-api", [port("https", 8443)], 30443)
+    # Both ingress nodes host an API replica. Avoid sending a request to
+    # the failed peer while Kubernetes still lists its endpoint as ready.
+    service(ROUTER, "astro-api", [port("https", 8443)], 30443, local=True)
     fingerprint = hashlib.sha256(subprocess.check_output(
         ["openssl", "x509", "-in", str(TLS/"provider-client.crt"), "-outform", "DER"])).hexdigest()
     config = dict(authority="fence-a", controller_sha256=fingerprint, server_id="factory",
@@ -170,7 +174,7 @@ def checker(sid):
     return instance
 
 
-def game(sid, steam):
+def game_spec(sid, steam):
     p = SERVERS[sid]
     volumes = [runtime(), tls("checker"), dict(name="socket", emptyDir={})]
     instance = dict(name="game", image=IMAGE, command=["python3", "-B", "/probe/probe_game.py"],
@@ -207,6 +211,11 @@ def game(sid, steam):
             preferredDuringSchedulingIgnoredDuringExecution=[dict(weight=100, preference=expr(["lab3"]))]))
     else:
         spec["nodeSelector"] = {"kubernetes.io/hostname": "lab2"}
+    return spec
+
+
+def game(sid, steam):
+    spec = game_spec(sid, steam)
     claim = dict(metadata=dict(name="saved"), spec=dict(storageClassName="astro-worlds",
                 accessModes=["ReadWriteOnce"], resources=dict(requests=dict(storage="1Gi"))))
     template = dict(metadata=dict(labels=label(sid)), spec=spec)
