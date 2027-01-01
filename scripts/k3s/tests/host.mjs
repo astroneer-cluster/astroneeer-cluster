@@ -1,5 +1,5 @@
 // Run from a committed checkout. Only this tool's disposable machine is managed.
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -25,7 +25,11 @@ export function manage(action, options = {}) {
     throw Error('Unsupported host. Use Windows x64 with WSL 2 or Apple Silicon macOS with OrbStack.')
   }
   if (!['create', 'status', 'test', 'delete', 'run'].includes(action)) {
-    throw Error('Usage: node scripts/k3s/tests/host.mjs create|status|test|delete|run')
+    throw Error('Usage: node scripts/k3s/tests/host.mjs create|status|test [--playit]|delete|run')
+  }
+  const { playitKey } = options
+  if (playitKey !== undefined && (action !== 'test' || !/^[0-9a-f]{64}$/.test(playitKey))) {
+    throw Error('Live testing requires test --playit and a 64-character lowercase hexadecimal test key.')
   }
   const state = join(home, '.astroneer-k3s-test')
   const creating = action === 'create' || action === 'run'
@@ -55,26 +59,42 @@ export function manage(action, options = {}) {
     }
     step('create')
   }
-  if (action === 'status') step('status')
-  if (action === 'test' || action === 'run') {
-    step('prepare')
-    const revision = exec('git', ['rev-parse', 'HEAD']).toString().trim()
-    console.log(`Testing committed revision ${revision}`)
-    const source = exec('git', ['archive', '--format=tar', revision])
-    inside(['tar', '-xf', '-', '-C', '/tmp/astro-source'], source)
-    step('test')
-  }
-  if (action === 'delete' || action === 'run') {
-    step('uninstall')
-    if (windows) invoke(['--unregister', name])
-    else invoke(['delete', name], Buffer.from('y\n'))
-    unlinkSync(state)
+  // Keep this distribution alive across separate WSL commands, including the archive transfer.
+  const keeper = windows && exec === execute && ['test', 'run'].includes(action)
+    ? spawn(tool, ['-d', name, '-u', 'astrotest', '--exec', '/bin/sleep', 'infinity'], { windowsHide: true, stdio: 'ignore' })
+    : undefined
+  try {
+    if (action === 'status') step('status')
+    if (action === 'test' || action === 'run') {
+      step('prepare')
+      const revision = exec('git', ['rev-parse', 'HEAD']).toString().trim()
+      console.log(`Testing committed revision ${revision}`)
+      const source = exec('git', ['archive', '--format=tar', revision])
+      inside(['tar', '-xf', '-', '-C', '/tmp/astro-source'], source)
+      if (playitKey) {
+        inside(['bash', '/tmp/astro-source/scripts/k3s/tests/test-host-site.sh', arch, 'playit'], Buffer.from(playitKey + '\n'))
+      } else {
+        step('test')
+      }
+    }
+    if (action === 'delete' || action === 'run') {
+      step('uninstall')
+      if (windows) invoke(['--unregister', name])
+      else invoke(['delete', name], Buffer.from('y\n'))
+      unlinkSync(state)
+    }
+  } finally {
+    keeper?.kill()
   }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    manage(process.argv[2])
+    const [action, flag, extra] = process.argv.slice(2)
+    if (extra || (flag && flag !== '--playit')) throw Error('Only test accepts the optional --playit flag.')
+    const playitKey = flag === '--playit' ? process.env.ASTRO_TEST_PLAYIT_KEY ?? '' : undefined
+    delete process.env.ASTRO_TEST_PLAYIT_KEY
+    manage(action, { playitKey })
   } catch (error) {
     console.error(error.message)
     process.exitCode = 1

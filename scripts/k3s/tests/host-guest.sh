@@ -53,7 +53,8 @@ fi
 if [ "$action" = prepare ]; then
   [ ! -e "$source_dir" ] || fail 'test already started. Inspect the machine or delete it before repeating.'
   # WSL distributions share ports. Never stop a service in another distribution.
-  if ss -lntH | awk '$4 ~ /:(80|443|6443|10250)$/ {busy=1} END {exit !busy}'; then
+  listeners=$(ss -lntH)
+  if awk '$4 ~ /:(80|443|6443|10250)$/ {busy=1} END {exit !busy}' <<< "$listeners"; then
     fail 'another service is using a required port (80, 443, 6443 or 10250)'
   fi
   mkdir -m 700 "$source_dir"

@@ -2,7 +2,7 @@
 # Shared synthetic site for the disposable GitHub runner and host tests.
 # The caller supplies a private temporary directory in tmp.
 : "${tmp:?}"
-PLAYIT_KEY_1=$(openssl rand -hex 32)
+if [ "${live_playit:-no}" = no ]; then PLAYIT_KEY_1=$(openssl rand -hex 32); fi
 mkdir "$tmp/runs"
 install() (  # changes for this run
   export TMPDIR=$tmp/runs
@@ -11,10 +11,27 @@ install() (  # changes for this run
   export SERVER_2_ID=moon SERVER_2_IP=192.0.2.55 SERVER_2_PORT=35770 SERVER_2_ORIGIN=10.43.0.77
   # shellcheck source=scripts/k3s/ubuntu-setup.sh
   source scripts/k3s/ubuntu-setup.sh
-  # No Playit account takes part, so its agent must never start.
-  # shellcheck disable=SC2034
-  PLAYIT_IMAGE=registry.invalid/playit-agent:none
-  k() { [[ $* == *'rollout status deploy/playit-agent '* ]] || kubectl --context "$CTX" "$@"; }
+  if [ "${live_playit:-no}" = yes ]; then
+    SERVER_COUNT=1
+    unset SERVER_1_IP SERVER_1_PORT SERVER_1_ORIGIN
+    SERVER_1_PASSWORD=$(openssl rand -hex 12)
+  else
+    # The first agent is pinned in the rendered overlay. Keep it scaled to zero
+    # before the installer applies the site, including on subsequent runs.
+    eval "fixture_$(declare -f stage_site)"
+    stage_site() {
+      fixture_stage_site
+      node - "$RUN/site.json" <<'JS'
+const fs = require('node:fs')
+const path = process.argv[2]
+const site = JSON.parse(fs.readFileSync(path))
+const agent = site.items.find(item => item.kind === 'Deployment' && item.metadata.name === 'playit-agent')
+agent.spec.replicas = 0
+fs.writeFileSync(path, JSON.stringify(site))
+JS
+    }
+    k() { [[ $* == *'rollout status deploy/playit-agent '* ]] || kubectl --context "$CTX" "$@"; }
+  fi
   # The package on npm is tested when it has the content of this checkout. Before a release the checkout takes its place.
   eval "published_$(declare -f install_astroctl)"
   install_astroctl() {

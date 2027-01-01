@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -9,8 +9,8 @@ function fixture(t, platform, arch) {
   const home = mkdtempSync(join(tmpdir(), 'astro-host-'))
   t.after(() => rmSync(home, { recursive: true, force: true }))
   const calls = []
-  const run = (action, failAt) => manage(action, {
-    platform, arch, home,
+  const run = (action, failAt, playitKey) => manage(action, {
+    platform, arch, home, playitKey,
     exec(command, args, input) {
       const operation = args.at(-1)
       calls.push({ command, args, input })
@@ -18,7 +18,7 @@ function fixture(t, platform, arch) {
       return Buffer.from('fixture')
     },
   })
-  return { run, calls }
+  return { run, calls, home }
 }
 
 test('Windows provisions only a uniquely named Ubuntu WSL distribution', t => {
@@ -63,4 +63,22 @@ test('unsupported hosts never invoke a machine command', t => {
     assert.throws(() => run('run'), /Unsupported/)
     assert.equal(calls.length, 0)
   }
+})
+
+test('live testing needs an explicit test key and sends it only through guest stdin', t => {
+  const { run, calls } = fixture(t, 'darwin', 'arm64')
+  run('create')
+  assert.throws(() => run('test', undefined, 'invalid'), /test key/)
+  const key = '1'.repeat(64)
+  run('test', undefined, key)
+  assert.ok(calls.every(c => !c.args.join(' ').includes(key)))
+  assert.equal(calls.at(-1).args.at(-1), 'playit')
+  assert.equal(calls.at(-1).input.toString().trim(), key)
+})
+
+test('an invalid ownership record cannot target another machine', t => {
+  const { run, calls, home } = fixture(t, 'win32', 'x64')
+  writeFileSync(join(home, '.astroneer-k3s-test'), 'Ubuntu-24.04')
+  assert.throws(() => run('delete'), /Invalid test/)
+  assert.equal(calls.length, 0)
 })
