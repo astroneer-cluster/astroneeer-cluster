@@ -11,6 +11,14 @@
 
 Management HTTPS enters through `astro-api`. Game UDP enters through the relay. The checker is accessible only through an internal `ClusterIP`. A NetworkPolicy admits checker traffic from `astro-api` and the controller and game UDP from the relay. The checker verifies the caller's identity and checks management and read permissions separately. RCON uses `1234/TCP` over the game Pod's loopback interface. The controller can read registered workloads and their route reservations. Its game workload write permission covers the StatefulSet `scale` subresource.
 
+## Ubuntu installer architecture
+
+For [#186](https://github.com/astroneer-cluster/astroneeer-cluster/issues/186), the installer accepts native Ubuntu 24.04 on `aarch64` for a single K3s node with static worlds. Reject ARM64 WSL, a second node and unsupported architectures before installing packages or changing the cluster. Keep the existing `x86_64` paths. The existing image references select the host platform. The ARM64 game launcher runs Wine through Box64.
+
+Reuse a compatible Node.js installation. Otherwise select exactly one Node 24 Linux tar.xz archive from SHASUMS256.txt, using `x64` for `x86_64` and `arm64` for `aarch64`. Verify the archive before extraction. Missing, ambiguous or invalid entries and checksum failures stop installation.
+
+This is the candidate behavior. [Native acceptance #187](https://github.com/astroneer-cluster/astroneeer-cluster/issues/187) requires Steam joins over direct UDP and Playit, clean shutdown and world recovery after restart, Pod replacement and reinstall. Publish the verified support matrix under [#188](https://github.com/astroneer-cluster/astroneeer-cluster/issues/188). API-created worlds follow [#49](https://github.com/astroneer-cluster/astroneeer-cluster/issues/49).
+
 ## Installation home
 
 The Ubuntu installer, astroctl and the Compose installer share one folder for their files. Keep runtime data outside Git. The home of astroctl and the Compose installer comes from `--home PATH`, then a nonblank `ASTRONEER_HOME`, then `~/.astroneer`. The Ubuntu installer and uninstaller always use `~/.astroneer`. Resolve all paths below relative to that home.

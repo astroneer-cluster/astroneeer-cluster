@@ -466,18 +466,73 @@ no_runs 'a cancelled run'
 try_run ''
 [ "$status" = 0 ] && [ ! -e "$setup/failed-run" ] && [ -e "$setup/notes" ] || fail 'the files of the failed run stay after a finished one'
 
-# The downloads are not needed after the installation of Node.js.
+# Select the host before moving existing files or installing packages.
 (
-  RUN=$tmp/runs
-  node() { return 1; }
-  sudo() { [ -s "${3:-}" ] || fail "wrong installation of Node.js: $*"; }
-  curl() {
-    local file=node-v24.0.0-linux-x64.tar.xz
-    case $2 in */SHASUMS256.txt) printf '%s  %s\n' "$(echo node | sha256sum | cut -d' ' -f1)" "$file" ;; *) echo node ;; esac > "$4"
-  }
-  install_node > /dev/null
+  WSL=no NODE2_DISTRO='' CPU=aarch64
+  uname() { echo "$CPU"; }
+  id() { echo 1000; }
+  move_old_folders() { touch "$tmp/moved"; }
+  preflight() { touch "$tmp/moved"; exit 1; }
+  WORK=$tmp/unsupported
+  HOME=$tmp/unsupported-home
+  rejects eval 'CPU=armv7l; main --yes'
+  rejects eval 'WSL=yes; main --yes'
+  [ ! -e "$tmp/moved" ] || fail 'an unsupported host reached installation'
+  printf 'ID=ubuntu\nVERSION_ID="24.04"\n' > "$tmp/os-release"
+  select_host "$tmp/os-release"
+  rejects eval 'NODE2_DISTRO=second; select_host "$tmp/os-release"'
+  CONFIG=$tmp/arm.env
+  echo NODE2_DISTRO=second > "$CONFIG"
+  rejects read_settings
+  printf 'ID=ubuntu\nVERSION_ID="26.04"\n' > "$tmp/os-release"
+  rejects select_host "$tmp/os-release"
 )
-no_runs 'the installation of Node.js'
+
+# Only the selected Node.js archive may be downloaded and extracted.
+(
+  RUN=$tmp/runs WSL=no NODE2_DISTRO='' CPU=x86_64
+  uname() { echo "$CPU"; }
+  node() { return 0; }
+  sudo() {
+    [ "$1" = tar ] && [ -s "$3" ] || fail "wrong installation of Node.js: $*"
+    basename "$3" >> "$tmp/extracted"
+  }
+  curl() {
+    case $2 in
+      */SHASUMS256.txt) cat "$tmp/checksums" ;;
+      *) echo "${2##*/}" >> "$tmp/downloads"; echo node ;;
+    esac > "$4"
+  }
+  select_host "$tmp/os-release"
+  install_node > /dev/null
+  [ -z "$(ls -A "$RUN")" ] && [ ! -e "$tmp/extracted" ] || fail 'compatible Node.js was replaced'
+  node() { return 1; }
+  hash=$(echo node | sha256sum | cut -d' ' -f1)
+  x64='node-v24.0.0-linux-x64.tar.xz'
+  arm64='node-v24.0.0-linux-arm64.tar.xz'
+  printf '%s  %s\n' "$hash" "$arm64" "$hash" "$x64" > "$tmp/checksums"
+  install_node > /dev/null
+  CPU=aarch64
+  printf 'ID=ubuntu\nVERSION_ID="24.04"\n' > "$tmp/os-release"
+  select_host "$tmp/os-release"
+  install_node > /dev/null
+  printf '%s\n' "$x64" "$arm64" > "$tmp/expected"
+  cmp "$tmp/expected" "$tmp/downloads" && cmp "$tmp/expected" "$tmp/extracted" || fail 'wrong Node.js architecture'
+  no_runs 'the installation of Node.js'
+
+  printf '%s  %s\n' "$hash" "$x64" > "$tmp/checksums"
+  rejects install_node
+  printf '%s  %s\n' "$hash" "$arm64" "$hash" "$arm64" > "$tmp/checksums"
+  rejects install_node
+  printf '%s  %s\n' "$hash" "../$arm64" > "$tmp/checksums"
+  rejects install_node
+  printf '%s  %s\n' invalid "$arm64" > "$tmp/checksums"
+  rejects install_node
+  cmp "$tmp/expected" "$tmp/downloads" || fail 'downloaded an invalid Node.js archive'
+  printf '%064d  %s\n' 0 "$arm64" > "$tmp/checksums"
+  rejects install_node
+  cmp "$tmp/expected" "$tmp/extracted" || fail 'extracted an unverified Node.js archive'
+)
 
 # Stage the site the way astroctl cluster install does.
 SITE_HOME=$tmp/home WORK=$tmp/work RUN=$tmp/run
