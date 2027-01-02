@@ -36,9 +36,11 @@ To remove players, use the whitelist or switch worlds, see [astroctl commands](a
 astroctl updates --context "$ctx"
 ```
 
-Review [the results](astroctl.md#check-for-updates) and [rerun the installer](install.md#run-it-again-and-update) in a maintenance window for service updates. The installer in this release uses [astro-router v0.3.0](https://github.com/astroneer-cluster/astro-router/releases/tag/v0.3.0) for both control and relay. After updating, check both with the same command.
+Review [the results](astroctl.md#check-for-updates) and [rerun the installer](install.md#run-it-again-and-update) in a maintenance window for service updates. The installer in this release uses [astro-router v0.4.0](https://github.com/astroneer-cluster/astro-router/releases/tag/v0.4.0) for control and relay, along with [astro-checker v0.3.0](https://github.com/astroneer-cluster/astro-checker/releases/tag/v0.3.0). After updating, check the versions with the same command.
 
-`ghcr.io/astroneer-cluster/astro-router@sha256:2515ae0a79ca7d1a8a9c83f1ec261f9a469321cd04530506cfc2fd3bc433b56a`
+`ghcr.io/astroneer-cluster/astro-router@sha256:5b6372dbcb90da483dff7321945bca293700348ff89adfe917960982cc94055c`
+
+`ghcr.io/astroneer-cluster/astro-checker@sha256:67ccfe3903904d111a91596b3a4dab2668f088aa2c66a649cc8c9a3afb9c67ff`
 
 ## Back up and restore a world
 
@@ -88,7 +90,7 @@ The installer writes the game settings only for a new world. After that, change 
 
 ## Change the game image
 
-The astroctl 0.18.0 installer uses `ghcr.io/astroneer-cluster/astroneer-game-server` v0.1.1 with Wine 11.23 for new static servers. Running it again keeps each existing image. API-created servers keep their separate image policy. Servers from installers up to 0.9.0 keep the earlier image `ghcr.io/birdhimself/astroneer-server`. When you run the installer again, it shows the command to change it. Worlds and settings are outside the image and stay.
+The astroctl 0.19.0 installer uses `ghcr.io/astroneer-cluster/astroneer-game-server` v0.1.2 with Wine 11.23 for new static servers. Running it again keeps each existing image. API-created servers keep their separate image policy. Servers from installers up to 0.9.0 keep the earlier image `ghcr.io/birdhimself/astroneer-server`. When you run the installer again, it shows the command to change it. Worlds and settings are outside the image and stay.
 
 For a server using shared files, keep v0.1.0 and skip the image change below. To change or roll back the Steam build, use the version selection in [Share game files](cluster.md#share-game-files).
 
@@ -98,7 +100,7 @@ For a server using shared files, keep v0.1.0 and skip the image change below. To
 astroctl players factory
 astroctl backup factory --context $ctx
 astroctl stop factory --wait
-astroctl cluster upgrade factory --context $ctx --image ghcr.io/astroneer-cluster/astroneer-game-server@sha256:55a59f443cb8d54662f521f878364bf7031758b1a105d8dc1e06caeed7fe1144
+astroctl cluster upgrade factory --context $ctx --image ghcr.io/astroneer-cluster/astroneer-game-server@sha256:6fd7a28809de322fe7af9282c64e62dd8d39cd1ffafff64c179aa6d5c8324fce
 ```
 
 The last command is a preview. Continue like this.

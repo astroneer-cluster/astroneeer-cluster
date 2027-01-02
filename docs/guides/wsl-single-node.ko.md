@@ -23,7 +23,7 @@ Steam 클라이언트
 | Node.js, astroctl | 24.24.0, 0.2.0 |
 | 서비스 이미지 | astro-api, astro-router, astro-checker v0.1.0 |
 
-표는 2026-12-24에 검증한 버전입니다. 아래 명령은 설치 스크립트와 같은 astroctl 0.18.0, astro-router v0.3.0, astro-api v0.3.0, astro-checker v0.2.0과 게임 이미지 v0.1.1을 설치합니다. 이 조합으로 문서 전체를 다시 따라 해 보지는 않았습니다.
+표는 2026-12-24에 검증한 버전입니다. 아래 명령은 설치 스크립트와 같은 astroctl 0.19.0, astro-router v0.4.0, astro-api v0.3.0, astro-checker v0.3.0과 게임 이미지 v0.1.2를 설치합니다. 이 조합으로 문서 전체를 다시 따라 해 보지는 않았습니다.
 
 | 확인 항목 | 상태 |
 | --- | --- |
@@ -117,7 +117,7 @@ f=$(awk '/linux-x64\.tar\.xz$/{print $2}' SHASUMS256.txt)
 curl -fsS "$base/$f" -o "$f"
 grep " $f\$" SHASUMS256.txt | sha256sum -c -
 sudo tar -xJf "$f" -C /usr/local --strip-components=1 --no-same-owner
-sudo npm install -g @mirolab/astroctl@0.18.0
+sudo npm install -g @mirolab/astroctl@0.19.0
 echo "export ASTROCTL_LANG=ko" >> ~/.bashrc   # 한국어로 표시
 export ASTROCTL_LANG=ko
 astroctl --version
@@ -172,10 +172,10 @@ images:
     digest: sha256:1ae957a51c54f62657fe7e057d24f1b042685aa0ab829851c76483d980f3559d
   - name: astro-router
     newName: ghcr.io/astroneer-cluster/astro-router
-    digest: sha256:2515ae0a79ca7d1a8a9c83f1ec261f9a469321cd04530506cfc2fd3bc433b56a
+    digest: sha256:5b6372dbcb90da483dff7321945bca293700348ff89adfe917960982cc94055c
   - name: astro-checker
     newName: ghcr.io/astroneer-cluster/astro-checker
-    digest: sha256:7cc15aaa3ac55abbb5d7c5e28b334373b739736a95ce8e1dac33da9c0bf7febc
+    digest: sha256:67ccfe3903904d111a91596b3a4dab2668f088aa2c66a649cc8c9a3afb9c67ff
 YAML
 kubectl kustomize "$site" | grep 'image:' | sort | uniq -c
 ```
@@ -308,7 +308,7 @@ astroctl status factory
 `astroctl cluster install`이 만든 파일은 이전 게임 이미지(`ghcr.io/birdhimself/astroneer-server`)를 씁니다. 설치 스크립트로 만든 서버와 같은 이미지를 쓰려면 게임을 처음 시작하기 전에 바꿉니다. 첫 명령은 바뀔 내용만 보여 줍니다.
 
 ```sh
-image=ghcr.io/astroneer-cluster/astroneer-game-server@sha256:55a59f443cb8d54662f521f878364bf7031758b1a105d8dc1e06caeed7fe1144
+image=ghcr.io/astroneer-cluster/astroneer-game-server@sha256:6fd7a28809de322fe7af9282c64e62dd8d39cd1ffafff64c179aa6d5c8324fce
 astroctl cluster upgrade factory --context astro-wsl --image $image
 astroctl cluster upgrade factory --context astro-wsl --image $image --apply
 ```
@@ -501,7 +501,7 @@ kubectl --context astro-wsl -n astro-router delete service second-relay
 kubectl --context astro-wsl apply -f ~/.astroneer/setup/two-apply.yaml
 kubectl --context astro-wsl -n astro-router rollout status deploy/astro-router-control
 kubectl --context astro-wsl -n astro-router rollout status deploy/astro-router-relay
-image=ghcr.io/astroneer-cluster/astroneer-game-server@sha256:55a59f443cb8d54662f521f878364bf7031758b1a105d8dc1e06caeed7fe1144
+image=ghcr.io/astroneer-cluster/astroneer-game-server@sha256:6fd7a28809de322fe7af9282c64e62dd8d39cd1ffafff64c179aa6d5c8324fce
 astroctl cluster upgrade second --context astro-wsl --image $image --apply
 astroctl start second --key second-first-start --wait --timeout 1500
 astroctl status second

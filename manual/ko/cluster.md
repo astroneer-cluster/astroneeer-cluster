@@ -23,7 +23,7 @@ export KUBECONFIG=~/.kube/config ctx=astroneer
 - 여러 노드를 구성하려면 노드마다 x86_64에 직접 설치한 Ubuntu 24.04가 필요하고, 모든 노드가 같은 사설 네트워크에 있어야 합니다. WSL에서는 [같은 PC의 두 번째 배포판](install.md#wsl)만 노드로 쓸 수 있으며 설치 스크립트가 추가합니다.
 - K3s v1.35.5, Longhorn 1.13.1, OpenEBS 4.6.2를 2026-12-26에 Ubuntu 24.04 가상 머신 2대로 시험했습니다. 노드를 추가하고 제거했으며, 저장소마다 월드를 만들고 백업, 복원, 이동을 확인했습니다. 두 번째 노드에서의 실제 플레이, 노드 3대 이상, 노드 고장, 실제 PC는 확인하지 않았습니다.
 
-astroctl 0.18.0 설치 스크립트는 ARM64에서 WSL을 사용하지 않는 Ubuntu 24.04 노드 1대만 허용합니다. [ARM64 시험](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/verification/arm64-orbstack.md)에서는 Ubuntu 24.04 노드 1대에 정적 월드마다 별도의 `local-path` 볼륨을 사용했습니다. ARM64 WSL, ARM64 다중 노드, x86_64와 ARM64를 혼합한 클러스터, [API로 만든 월드](https://github.com/astroneer-cluster/astroneeer-cluster/issues/49)는 시험 대상에서 제외했습니다. 아래 노드와 저장소 절차는 x86_64에서 사용하세요.
+astroctl 0.19.0 설치 스크립트는 ARM64에서 WSL을 사용하지 않는 Ubuntu 24.04 노드 1대만 허용합니다. [ARM64 시험](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/verification/arm64-orbstack.md)에서는 Ubuntu 24.04 노드 1대에 정적 월드마다 별도의 `local-path` 볼륨을 사용했습니다. ARM64 WSL, ARM64 다중 노드, x86_64와 ARM64를 혼합한 클러스터, [API로 만든 월드](https://github.com/astroneer-cluster/astroneeer-cluster/issues/49)는 시험 대상에서 제외했습니다. 아래 노드와 저장소 절차는 x86_64에서 사용하세요.
 
 ## 저장소 고르기
 
@@ -45,7 +45,7 @@ astroctl 0.13.0으로 설치하면 각 서버는 전용 영구 볼륨 클레임(
 
 astroctl 0.13.0부터 기존 정적 서버를 한 대씩 전환할 수 있습니다. 설치 작업(Job) 하나가 Steam에서 받은 빌드를 별도 PVC에 저장합니다. 각 노드는 빌드마다 한 번만 SSD에 복사하고 게임은 그곳에서 파일을 읽습니다. 각 서버는 기존 월드 PVC를 계속 씁니다. CLI 업데이트나 `astroctl init`만으로는 서버가 전환되지 않습니다.
 
-게임 파일 공유 도구는 [게임 이미지 v0.1.0](https://github.com/astroneer-cluster/astro-game-server/releases/tag/v0.1.0)의 다이제스트 `sha256:6b148b5ba838d0c57c3ab7271c7a13bf2c32765582de23b67582b4abec56ed1e`을 쓰는 기존 서버에서만 사용할 수 있습니다. 설치 작업(Job)과 게임의 이미지가 일치해야 합니다. `astroctl updates`에 v0.1.1이 표시돼도 기존 이미지를 유지하세요. v0.1.1을 쓰는 새 서버에는 이 절차를 적용할 수 없습니다.
+게임 파일 공유 도구는 [게임 이미지 v0.1.0](https://github.com/astroneer-cluster/astro-game-server/releases/tag/v0.1.0)의 다이제스트 `sha256:6b148b5ba838d0c57c3ab7271c7a13bf2c32765582de23b67582b4abec56ed1e`을 쓰는 기존 서버에서만 사용할 수 있습니다. 설치 작업(Job)과 게임의 이미지가 일치해야 합니다. `astroctl updates`에 새 버전이 표시돼도 기존 이미지를 유지하세요.
 
 공유 스크립트와 복구 명령은 운영자가 직접 실행합니다. 코딩 어시스턴트는 현재 구성을 읽기 전용으로 확인하고 절차를 안내합니다.
 
