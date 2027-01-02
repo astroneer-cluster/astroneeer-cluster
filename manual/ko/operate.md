@@ -54,6 +54,8 @@ astroctl restore factory --context $ctx --file ~/.astroneer/backup/<파일 이�
 
 > 백업 파일에는 서버 비밀번호가 들어 있으니 공유하지 마세요. PC 고장에 대비해 다른 컴퓨터에도 복사해 두세요.
 
+`backup`, `restore`, `admin` 실행 중에 Ctrl+C를 누르면 정리가 끝날 때까지 기다리세요. Ctrl+C를 한 번 더 누르면 즉시 종료합니다. 보조 Pod가 남아 있어도 한 시간 안에 멈춥니다. 같은 월드에서 다시 시도하려면 이 Pod가 멈출 때까지 기다리세요.
+
 `restore`는 `--apply`가 없으면 백업에 든 저장 목록과 진행 순서만 보여 줍니다. `--apply`를 추가하면 다음 순서로 복원합니다.
 
 1. 접속자가 있거나 접속자를 확인할 수 없으면 멈춥니다. 게임이 응답하지 않으면 먼저 `astroctl stop factory --wait`로 중지하세요.

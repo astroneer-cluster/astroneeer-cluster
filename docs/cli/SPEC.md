@@ -134,7 +134,9 @@ Write and check everything next to the world before the replacement, so that onl
 
 Every failure says whether the world changed and what the server does, from a fresh look at the cluster instead of the failed request.
 
-Both commands use a helper Pod with the fixed name `SERVER-world-copy`, which also keeps two of them apart. It uses the image of the installer, no API token and no labels of a game server, mounts the world read-only for a backup, is removed at the end and stops by itself after an hour. Each run labels its own Pod and removes no other.
+Both commands and `admin` share the helper Pod name `SERVER-world-copy`, which keeps concurrent operations apart. The Pod uses the image of the installer, no API token and no labels of a game server, mounts the world read-only for a backup and stops by itself after an hour.
+
+Before creating a helper, remove a finished helper by its run label. If Ctrl+C interrupts that deletion, report the interruption. Wait for the create request to finish even on interruption. Clean up by the current run's label, including after a lost create response. If cleanup fails after a signal, try the same selector once more and warn if it still fails. Preserve the operation result and any new helper that reused the name. Verify both interrupted deletions with real subprocess signals and check world data and Pod ownership across backup, restore and admin.
 
 With `--snapshot` the commands use CSI instead: for a stopped, retained CSI world with no active mounts, support a VolumeSnapshot and restoration to a separate new claim. Never replace the original claim, start a world automatically, or describe a snapshot as an off-cluster backup.
 
