@@ -1,16 +1,17 @@
 # ARM64 K3s on OrbStack
 
-On 1 January 2027 the installer completed a two-world test on Apple Silicon. The pinned game image failed during Wine startup. A player joined through a temporary Mac UDP relay with a local Wine 11.19 build, then confirmed a saved structure after restarting and rejoining on 2 January. The operator [closed #187](https://github.com/astroneer-cluster/astroneeer-cluster/issues/187#issuecomment-8292954923) on that evidence and a report of earlier Playit use.
+On 1 January 2027 the installer completed a two-world test on Apple Silicon. The image pinned in that test, v0.1.0, failed during Wine startup. A player joined through a temporary Mac UDP relay with a local Wine 11.19 build, then confirmed a saved structure after restarting and rejoining on 2 January. The operator [closed #187](https://github.com/astroneer-cluster/astroneeer-cluster/issues/187#issuecomment-8292954923) on that evidence and a report of earlier Playit use.
 
-## Scope for the next installer release
+## Installer versions and test scope
 
 | Configuration | Evidence and limits |
 | --- | --- |
-| [Released installer 0.17.0](https://github.com/astroneer-cluster/astroneeer-cluster/blob/1fc130295925ae67690e94f6d1f168ac3d0f1a02/scripts/k3s/ubuntu-setup.sh#L1467) | Requires x86_64. See the [released environments](../../manual/en/install.md#supported-environments) for Ubuntu and WSL 2. |
+| [Released installer 0.17.0](https://github.com/astroneer-cluster/astroneeer-cluster/blob/1fc130295925ae67690e94f6d1f168ac3d0f1a02/scripts/k3s/ubuntu-setup.sh#L1467) | Requires x86_64. See the [0.17.0 manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/1fc130295925ae67690e94f6d1f168ac3d0f1a02/manual/en/install.md#supported-environments) for Ubuntu and WSL 2. |
 | [Reviewed installer 6da3dae](https://github.com/astroneer-cluster/astroneeer-cluster/blob/6da3dae3a2adfd17d0353b077afc5be2923a3fca/scripts/k3s/ubuntu-setup.sh#L39-L50) | The setup script matches the tested revision below. One native ARM64 Ubuntu 24.04 guest with systemd and static worlds on `local-path` passed installation, reinstall and removal. The pinned v0.1.0 game failed to start. |
 | ARM64 K3s with Wine 11.19 | The trial used prepared game files, a local image, a custom startup command and a temporary relay. External client location, source preservation and managed ACLs were unverified. |
 | ARM64 Playit | The operator reported prior success without identifying the environment, image or tunnel. The Mac installation kept the synthetic agent at zero replicas. There is no ARM64 tunnel or Steam acceptance result. |
-| Published Wine 11.23 game | Standalone checks passed. The installer still pins v0.1.0. K3s startup, Steam access and recovery with this image are unverified. |
+| Wine 11.23 main-branch image | Standalone checks passed with a prepared build. The v0.1.1 tag has a separate image index. |
+| Installer 0.18.0 | A fresh installation with the locally packed CLI selected [game v0.1.1](https://github.com/astroneer-cluster/astro-game-server/releases/tag/v0.1.1) for a stopped static server. A separate site tested the running image after an explicit upgrade. |
 
 The ARM64 trial excludes bare metal, WSL, additional or mixed-architecture nodes, other storage classes and [API-created worlds](https://github.com/astroneer-cluster/astroneeer-cluster/issues/49). The [installer contract](../SPEC.md#ubuntu-installer-architecture) lists prerequisites.
 
@@ -51,9 +52,24 @@ In the [follow-up test](https://github.com/astroneer-cluster/astroneeer-cluster/
 
 The [published game image](https://github.com/astroneer-cluster/astro-game-server/actions/runs/53153670008) from [1242ddc](https://github.com/astroneer-cluster/astro-game-server/commit/1242ddc8958a312d7d743eff92682c02b3623cdc) has index digest `sha256:f8ab34c5acc546c53e35685d368aaccc5142de202252b92c4a904fc63be851af`. The [standalone checks](https://github.com/astroneer-cluster/astro-game-server/issues/17#issuecomment-8283585701) used prepared game files in Docker on ARM64 and the extracted launcher with Wine on x86_64 WSL. Both reached PlayFab registration and readiness, received 15 of 15 local UDP replies per start and exited with code 0. Neither check ran on K3s.
 
+## Game v0.1.1 on K3s, 2 January 2027
+
+Two fresh ARM64 guests ran without Playit. Both selected the [release image index](https://github.com/astroneer-cluster/astro-game-server/actions/runs/53218559896) `sha256:55a59f443cb8d54662f521f878364bf7031758b1a105d8dc1e06caeed7fe1144` with Wine 11.23. Neither trial included a Steam player or an external network probe.
+
+**Explicit upgrade.** On Ubuntu 24.04 with systemd, K3s `v1.35.5+k3s1` reported Ready and Node.js reported `arm64`. The [b08f3b5 installer](https://github.com/astroneer-cluster/astroneeer-cluster/blob/b08f3b55cd64c3c737c38e8ffcf2297e5e5ae0a7/scripts/k3s/ubuntu-setup.sh) and npm astroctl 0.17.0 created one stopped static server on `local-path`. After an explicit upgrade to the release image, the default launcher downloaded game 1.47.12.0 from Steam. The server registered with PlayFab, the checker reported ready, RCON and UDP were bound and the Mac received 15 of 15 UDP replies from the guest. An astroctl stop succeeded. Restart created a different Pod with the same bound PVC UID and save SHA-256. The server registered with PlayFab again, reached readiness and returned another 15 of 15 UDP replies to the Mac.
+
+**Fresh 0.18.0 installation.** On a second guest, npm installed the locally packed 0.18.0 CLI from a prefilled cache in offline mode. The matching installer ran with `--yes --no-start`. The node was Ready, API login succeeded, the PVC was Bound and the StatefulSet selected the v0.1.1 digest at zero replicas. This verified default selection without starting the game.
+
+| Validation artifact | SHA-256 |
+| --- | --- |
+| Candidate installer | `7f21fc56eec53a8c46575ad231cba1bfad6b78355797f99a4ad6a16636d185b4` |
+| Local validation tarball before final manual edits | `952e5e83c29443451246983546e605aaa13c54d746119f3e316364158b72eca5` |
+
+The npm publication workflow builds its own release artifact. Verify that archive against its workflow digest.
+
 ## Remaining acceptance checks
 
-Repeat the [game image checks](../SPEC.md#game-image-of-installed-servers) with a released candidate and the standard startup path. The run changed several inputs together, so it cannot isolate the effect of the Wine upgrade. Track the runtime work in [astro-game-server #17](https://github.com/astroneer-cluster/astro-game-server/issues/17).
+Complete the [game image checks](../SPEC.md#game-image-of-installed-servers) with the released image and the standard startup path. The original Wine 11.19 trial changed several inputs together, so it cannot isolate the effect of the Wine upgrade. Track the runtime work in [astro-game-server #17](https://github.com/astroneer-cluster/astro-game-server/issues/17).
 
 1. For direct UDP, verify an external Steam client, the advertised endpoint, original client address, reply path and both allowed and denied traffic under the managed ACL.
 2. For Playit, use a separate world and PVC. Verify the advertised tunnel, private relay Service, absence of a direct host port and an external Steam join.

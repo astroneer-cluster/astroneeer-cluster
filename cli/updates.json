@@ -18,7 +18,8 @@
       "0.2.0": "sha256:7cc15aaa3ac55abbb5d7c5e28b334373b739736a95ce8e1dac33da9c0bf7febc"
     },
     "astroneer-game-server": {
-      "0.1.0": "sha256:6b148b5ba838d0c57c3ab7271c7a13bf2c32765582de23b67582b4abec56ed1e"
+      "0.1.0": "sha256:6b148b5ba838d0c57c3ab7271c7a13bf2c32765582de23b67582b4abec56ed1e",
+      "0.1.1": "sha256:55a59f443cb8d54662f521f878364bf7031758b1a105d8dc1e06caeed7fe1144"
     }
   }
 }

@@ -56,6 +56,10 @@ jq '.status.conditions = [{"type":"Complete","status":"True"}]' "$tmp/job" > "$t
 cp "$tmp/complete" "$tmp/job"
 "${op[@]}" install "${build[@]}" --apply
 test ! -e "$tmp/created"
+game_digest=$(jq -er '.images["astroneer-game-server"]["0.1.1"]' cli/updates.json)
+jq --arg digest "$game_digest" '.spec.template.spec.containers[0].image |= (split("@")[0] + "@" + $digest)' "$tmp/original" > "$tmp/sts"
+reject select_build --apply
+cp "$tmp/original" "$tmp/sts"
 select_build > "$tmp/patch"
 test ! -e "$tmp/patched"
 jq -e '.[0] == {"op":"test","path":"/metadata/resourceVersion","value":"17"}' "$tmp/patch"

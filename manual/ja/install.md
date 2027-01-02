@@ -6,7 +6,7 @@ Ubuntu でコマンドを 1 つ実行すると、K3s、astroctl、ASTRONEER サ�
 
 ## 対応環境
 
-表は astroctl 0.17.0 とともに配布されたインストーラーが対象です。先頭の 4 行は x86_64 が対象です。
+表は astroctl 0.18.0 とともに配布されたインストーラーが対象です。先頭の 4 行は x86_64 が対象です。
 
 | 環境 | ノード 1 台 | ノード 2 台 |
 | --- | --- | --- |
@@ -14,23 +14,24 @@ Ubuntu でコマンドを 1 つ実行すると、K3s、astroctl、ASTRONEER サ�
 | Windows 11 の WSL 2 上の Ubuntu 26.04 | 対応 | 未検証 |
 | WSL を使わない Ubuntu 24.04 | 対応 | 非対応 |
 | WSL を使わない Ubuntu 26.04 | 未検証 | 非対応 |
-| ARM64（WSL 2 を含む） | 非対応 | 非対応 |
+| WSL を使わない Ubuntu 24.04 ARM64 | OrbStack で単一ノードへのインストールを確認 | 非対応 |
+| ARM64 版 WSL 2 または他の Ubuntu バージョンの ARM64 | 非対応 | 非対応 |
 
 - 表は、インストールスクリプトが自分で準備する構成です。WSL を使わない Ubuntu のコンピューターをノードとして追加するには、[ノードとストレージ](cluster.md)に従ってください。
-- x86_64 の CPU と systemd が必要です。
+- x86_64 または WSL を使わない Ubuntu 24.04 ARM64（`aarch64`）の単一ノードで systemd が必要です。
 - `sudo` を使える一般ユーザーで実行してください。
 - TCP ポート 80、443、6443、10250 が空いている必要があります。
 
-Ubuntu 24.04 の仮想マシンでインストール、2 台目のノードの追加、ストレージ、削除を試しました。
+x86_64 Ubuntu 24.04 の仮想マシンでインストール、2 台目のノードの追加、ストレージ、削除を試しました。
 
 - WSL を使わない Ubuntu 24.04 は、仮想マシンでインストールと削除を確認しました。2 台目のノードは[ノードとストレージ](cluster.md)の手順で手動追加しました。実際の PC とゲームへの参加は確認していません。
 - [2 ノードの試験 #144](https://github.com/astroneer-cluster/astroneeer-cluster/issues/144) では、Ubuntu の仮想マシン 2 台で実際のゲームサーバーを起動し、個別にセーブできることを確認しました。2 台目への Steam プレイヤーの参加とノード障害は未検証です。
 - WSL でサービスイメージ v0.1.0 を使ってノード 2 台を確認しました。インストーラーによるノード 2 の接続手順は未確認です。
-- 新しいゲームイメージは、WSL 2 のノード 1 台で 1 人が約 3 分間参加して確認しました。複数人の同時参加と長時間のプレイは確認していません。
+- 以前のゲームイメージは、WSL 2 のノード 1 台に 1 人が約 3 分間参加して確認しました。複数人の同時参加と長時間のプレイは未検証です。
 
 **ARM64 の試験結果**
 
-WSL を使わず、systemd が動作する Ubuntu 24.04 ARM64（`aarch64`）の仮想マシン 1 台で、別のインストーラーを試しました。ゲームを起動せずに再インストールし、`local-path` の 2 つのボリュームとサーバー一覧が保持されることを確認しました。標準のゲームイメージ v0.1.0 は起動に失敗しました。[Steam での再参加試験](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/verification/arm64-orbstack.md)では、Wine 11.19 を使ったローカルイメージ、準備済みのゲームファイル、Mac 上の一時的な UDP リレーを使用しました。ARM64 での外部からの直接接続と Playit は未検証です。
+ノード 1 台で、固定ワールドごとに専用の `local-path` ボリュームを使ってください。Apple Silicon の [OrbStack 試験](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/verification/arm64-orbstack.md)では、両方のゲームを停止した状態で再インストールし、2 つのボリュームとサーバー一覧が保持されることを確認しました。以前の v0.1.0 イメージは起動に失敗しました。0.18.0 の新規インストールでは、ゲームを起動せずに Wine 11.23 を含む v0.1.1 が選ばれたことを確認しました。別のノードで明示的に v0.1.1 に交換したサーバーは再起動の前後とも準備完了になり、Mac からの UDP 要求に応答しました。Steam での再参加試験では、Wine 11.19 のローカルイメージ、準備済みのゲームファイル、Mac 上の一時的な UDP リレーを使用しました。ARM64 での外部からの直接接続と Playit は未検証です。
 
 ### インストール前の警告
 
@@ -217,7 +218,7 @@ astroctl 0.11.0 以降には、[ノードとストレージ](cluster.md)を決�
 | 1 | 環境の確認、必要な Ubuntu パッケージと Node.js 24 のインストール | |
 | 2 | Playit トンネルの確認または UDP ポートの選択、概要の表示と確認 | |
 | 3 | K3s v1.35.5 のインストール | `~/.kube/config`、`~/.astroneer/storage` |
-| 4 | astroctl 0.17.0 のインストール | `/usr/local/bin/astroctl`、`/etc/hosts` の管理 API のホスト名。WSL では `/etc/wsl.conf` の `generateHosts=false` も追加 |
+| 4 | astroctl 0.18.0 のインストール | `/usr/local/bin/astroctl`、`/etc/hosts` の管理 API のホスト名。WSL では `/etc/wsl.conf` の `generateHosts=false` も追加 |
 | 5 | 配置ファイル、証明書、トークンの作成 | `~/.astroneer/site`、`~/.astroneer/pki` |
 | 6 | ノードが 2 台ならノード 2 の接続 | ブリッジ `astro-br0`、ネームスペース `astro-node2` |
 | 7 | サービスの配置 (Playit を使う場合はエージェントも配置)、管理 API へのログイン、コーディングアシスタント用ファイルの準備 | ネームスペース `astro-router`、`astro-servers` |
@@ -268,7 +269,7 @@ astroctl 0.11.0 以降には、[ノードとストレージ](cluster.md)を決�
 
 `~/astro-setup`、`~/astro-pki`、`~/astro-site`、`~/astro-backup` は以前のスクリプトが作ったフォルダーです。再実行すると `~/.astroneer` に移動するので、自分で移動したり削除したりしないでください。移動した後は、以前に保存したスクリプトを使わないでください。
 
-特定のバージョンを使うには、アドレスの `latest/download` を `download/astroctl-v0.17.0` のように変えます。
+特定のバージョンを使うには、アドレスの `latest/download` を `download/astroctl-v0.18.0` のように変えます。
 
 ## 4. ゲームに参加する
 

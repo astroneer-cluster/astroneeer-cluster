@@ -87,9 +87,9 @@ astroctl admin factory https://steamcommunity.com/profiles/<번호> --context $c
 
 ## 게임 이미지 교체
 
-새로 만드는 서버는 `ghcr.io/astroneer-cluster/astroneer-game-server` 이미지를 씁니다. 0.9.0 이하의 스크립트로 만든 서버는 이전 이미지(`ghcr.io/birdhimself/astroneer-server`)를 계속 쓰며, 설치 스크립트를 다시 실행하면 교체 명령을 알려 줍니다. 월드와 서버 설정은 이미지 밖에 있어서 교체해도 유지됩니다.
+astroctl 0.18.0 설치 스크립트로 새로 만드는 정적 서버는 Wine 11.23을 포함한 `ghcr.io/astroneer-cluster/astroneer-game-server` v0.1.1을 씁니다. 다시 실행해도 기존 서버의 이미지는 유지됩니다. API로 만든 서버의 이미지 정책도 그대로입니다. 0.9.0 이하의 스크립트로 만든 서버는 이전 이미지(`ghcr.io/birdhimself/astroneer-server`)를 계속 쓰며, 설치 스크립트를 다시 실행하면 교체 명령을 알려 줍니다. 월드와 서버 설정은 이미지 밖에 있어서 교체해도 유지됩니다.
 
-게임 파일을 공유하는 서버는 지정된 Rust 이미지를 유지합니다. Steam 빌드를 바꾸거나 이전 버전으로 되돌리려면 [게임 파일 공유하기](cluster.md#게임-파일-공유하기)에서 버전을 선택하세요.
+게임 파일을 공유하는 서버는 v0.1.0을 유지하고 아래 이미지 교체 절차를 건너뛰세요. Steam 빌드를 바꾸거나 이전 버전으로 되돌리려면 [게임 파일 공유하기](cluster.md#게임-파일-공유하기)에서 버전을 선택하세요.
 
 **astroctl 0.10.0 이상이 필요합니다.** `astroctl --version`으로 먼저 확인하세요. 이전 버전은 이미지만 바꾸고 시작 명령을 고치지 않아서 게임이 켜지지 않습니다.
 
@@ -97,7 +97,7 @@ astroctl admin factory https://steamcommunity.com/profiles/<번호> --context $c
 astroctl players factory
 astroctl backup factory --context $ctx
 astroctl stop factory --wait
-astroctl cluster upgrade factory --context $ctx --image ghcr.io/astroneer-cluster/astroneer-game-server@sha256:6b148b5ba838d0c57c3ab7271c7a13bf2c32765582de23b67582b4abec56ed1e
+astroctl cluster upgrade factory --context $ctx --image ghcr.io/astroneer-cluster/astroneer-game-server@sha256:55a59f443cb8d54662f521f878364bf7031758b1a105d8dc1e06caeed7fe1144
 ```
 
 마지막 명령은 미리보기입니다. 다음 순서로 마무리합니다.

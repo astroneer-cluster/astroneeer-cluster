@@ -6,7 +6,7 @@ One command on Ubuntu installs K3s, astroctl and your ASTRONEER servers, with or
 
 ## Supported environments
 
-The table covers the installer released with astroctl 0.17.0. The first four rows are for x86_64.
+The table covers the installer released with astroctl 0.18.0. The first four rows are for x86_64.
 
 | Environment | One node | Two nodes |
 | --- | --- | --- |
@@ -14,23 +14,24 @@ The table covers the installer released with astroctl 0.17.0. The first four row
 | Ubuntu 26.04 in WSL 2 on Windows 11 | Supported | Not tested |
 | Ubuntu 24.04 without WSL | Supported | Not supported |
 | Ubuntu 26.04 without WSL | Not tested | Not supported |
-| ARM64, including WSL 2 | Not supported | Not supported |
+| Ubuntu 24.04 ARM64 without WSL | Single-node installation tested on OrbStack | Not supported |
+| ARM64 in WSL 2 or other Ubuntu versions | Not supported | Not supported |
 
 - The table shows what the installer sets up itself. To add other computers with Ubuntu and no WSL as nodes, follow [Nodes and storage](cluster.md).
-- You need an x86_64 CPU and systemd.
+- Use systemd on x86_64 or on a single Ubuntu 24.04 ARM64 (`aarch64`) node without WSL.
 - Run the installer as a regular user who can use `sudo`.
 - TCP ports 80, 443, 6443 and 10250 must be free.
 
-Tests on Ubuntu 24.04 virtual machines covered installation, adding a second node, storage and removal.
+Tests on x86_64 Ubuntu 24.04 virtual machines covered installation, adding a second node, storage and removal.
 
 - On Ubuntu 24.04 without WSL, installation and removal were tested in virtual machines. The second node was joined by hand as described in [Nodes and storage](cluster.md). Real computers and joining a game are not tested.
 - [Two-node test #144](https://github.com/astroneer-cluster/astroneeer-cluster/issues/144) ran real game servers on both Ubuntu VMs and confirmed separate saves. A Steam player joining the second node and node failure remain untested.
 - In WSL, two nodes were tested with service images v0.1.0. The step in which the installer connects node 2 is not tested.
-- The new game image was tested by one player for about 3 minutes, on one node in WSL 2. Several players at once and long sessions are not tested.
+- One player tested the earlier game image for about 3 minutes on one WSL 2 node. Multiple players and long sessions remain untested.
 
 **ARM64 test results**
 
-On a single Ubuntu 24.04 ARM64 (`aarch64`) guest with systemd and no WSL, a separate installer test retained both `local-path` volumes and the server list after reinstalling. Neither game ran during that test. The default game image v0.1.0 failed to start. The [Steam rejoin test](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/verification/arm64-orbstack.md) used a local Wine 11.19 build, prepared game files and a temporary UDP relay on the Mac. External direct access and Playit remain unverified on ARM64.
+Use one node and a separate `local-path` volume per static world. On Apple Silicon, the [OrbStack tests](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/verification/arm64-orbstack.md) retained both volumes and the server list on reinstall with both games stopped. The earlier v0.1.0 image failed at startup. A fresh 0.18.0 installation selected v0.1.1 with Wine 11.23 and left the game stopped. A separate server upgraded to v0.1.1 reached readiness and answered UDP probes from the Mac before and after restart. The Steam rejoin test used a local Wine 11.19 build, prepared game files and a temporary Mac UDP relay. External direct access and Playit on ARM64 remain unverified.
 
 ### Warnings before the installation
 
@@ -217,7 +218,7 @@ The games start one after the other, so many servers take a long time. A setup w
 | 1 | Check the computer, install the needed Ubuntu packages and Node.js 24 | |
 | 2 | Look up the Playit tunnels or choose the UDP ports, show a summary and ask for confirmation | |
 | 3 | Install K3s v1.35.5 | `~/.kube/config`, `~/.astroneer/storage` |
-| 4 | Install astroctl 0.17.0 | `/usr/local/bin/astroctl`, the host name of the management API in `/etc/hosts`. In WSL also `generateHosts=false` in `/etc/wsl.conf` |
+| 4 | Install astroctl 0.18.0 | `/usr/local/bin/astroctl`, the host name of the management API in `/etc/hosts`. In WSL also `generateHosts=false` in `/etc/wsl.conf` |
 | 5 | Create deployment files, certificates and tokens | `~/.astroneer/site`, `~/.astroneer/pki` |
 | 6 | Connect node 2 if you use two nodes | Bridge `astro-br0`, namespace `astro-node2` |
 | 7 | Deploy the services and, if you use it, the Playit agent, sign in to the management API, prepare the files for coding assistants | Namespaces `astro-router` and `astro-servers` |
@@ -268,7 +269,7 @@ A running server keeps its current settings. The installer does not change the g
 
 Earlier installers created `~/astro-setup`, `~/astro-pki`, `~/astro-site` and `~/astro-backup`. Another run moves them to `~/.astroneer`, so do not move or delete them yourself. Do not use an older copy of the script after that.
 
-To use a specific version, replace `latest/download` in the address with, for example, `download/astroctl-v0.17.0`.
+To use a specific version, replace `latest/download` in the address with, for example, `download/astroctl-v0.18.0`.
 
 ## 4. Join the game
 

@@ -87,9 +87,9 @@ astroctl admin factory https://steamcommunity.com/profiles/<番号> --context $c
 
 ## ゲームイメージの交換
 
-新しく作るサーバーは `ghcr.io/astroneer-cluster/astroneer-game-server` イメージを使います。0.9.0 以前のスクリプトで作ったサーバーは以前のイメージ (`ghcr.io/birdhimself/astroneer-server`) を使い続け、インストールスクリプトを再実行すると交換のコマンドが表示されます。ワールドと設定はイメージの外にあるので、交換しても残ります。
+astroctl 0.18.0 のインストーラーで新しく作成する静的サーバーには、Wine 11.23 を含む `ghcr.io/astroneer-cluster/astroneer-game-server` v0.1.1 を使います。再実行時には既存の各サーバーのイメージを維持します。API で作成したサーバーのイメージ選択も変わりません。0.9.0 以前のスクリプトで作ったサーバーは以前のイメージ (`ghcr.io/birdhimself/astroneer-server`) を使い続け、インストールスクリプトを再実行すると交換のコマンドが表示されます。ワールドと設定はイメージの外にあるので、交換しても残ります。
 
-ゲームファイルを共有するサーバーでは、指定の Rust イメージを使い続けます。Steam ビルドの変更や切り戻しには[ゲームファイルを共有する](cluster.md#ゲームファイルを共有する)のバージョン選択を使います。
+ゲームファイルを共有するサーバーでは v0.1.0 を維持し、以下のイメージ交換手順をスキップしてください。Steam ビルドの変更や切り戻しには[ゲームファイルを共有する](cluster.md#ゲームファイルを共有する)のバージョン選択を使います。
 
 **astroctl 0.10.0 以降が必要です。** 先に `astroctl --version` で確認してください。以前のバージョンはイメージだけを変えて起動コマンドを直さないので、ゲームが起動しません。
 
@@ -97,7 +97,7 @@ astroctl admin factory https://steamcommunity.com/profiles/<番号> --context $c
 astroctl players factory
 astroctl backup factory --context $ctx
 astroctl stop factory --wait
-astroctl cluster upgrade factory --context $ctx --image ghcr.io/astroneer-cluster/astroneer-game-server@sha256:6b148b5ba838d0c57c3ab7271c7a13bf2c32765582de23b67582b4abec56ed1e
+astroctl cluster upgrade factory --context $ctx --image ghcr.io/astroneer-cluster/astroneer-game-server@sha256:55a59f443cb8d54662f521f878364bf7031758b1a105d8dc1e06caeed7fe1144
 ```
 
 最後のコマンドはプレビューです。次の順に進めます。
