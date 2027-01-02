@@ -108,6 +108,8 @@ Run `astroctl delete SERVER --context NAME --preview` from the installation home
 
 API-created servers require [router support for terminating registrations](https://github.com/astroneer-cluster/astro-router/issues/40). Check that every ready control Pod runs the Deployment's digest-pinned image and belongs to the Deployment via its ReplicaSet. In each control container, require `/usr/local/bin/astro-router capabilities` to print a line exactly equal to `skip-terminating-registrations/v1`. An unavailable Pod, unsupported image or denied exec prevents deletion. A router lacking this behavior could lose unrelated dynamic routes when a retired workload disappears.
 
+If Ctrl+C arrives while waiting for the stop result or the final stopped-state check, report the interruption and cancel deletion before maintenance. Keep the registration, workload, world and claim. A completed stop leaves the server stopped.
+
 After a graceful stop, create the immutable `astro-router/astroctl-deletion` ConfigMap with the original replica counts and object identities. Scale the API, control and relay to zero and wait for their Pods to disappear. Recheck operations and storage, mount the stopped world read-only and compare the archive to its files with tar. Verify the local private archive, nonempty saves and digest. Record the digest and identities in `astro-router/astroctl-retired-SERVER`. This record contains no tokens or backup contents. Restore and admin changes check this maintenance lock after acquiring the exclusive helper Pod and before committing a write.
 
 If interrupted while removing the backup helper, finish cleanup and stop before retirement even when a retry succeeds. Keep the workload and claim and restore shared services.
