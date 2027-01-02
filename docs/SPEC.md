@@ -57,6 +57,28 @@ For [checker #20](https://github.com/astroneer-cluster/astro-checker/issues/20),
 
 For [router #9](https://github.com/astroneer-cluster/astro-router/issues/9), inspect the game and checker before and after the request. Require the same running instances, identified by container ID, start time and network namespace, with the checker sharing the game's namespace. Require the registered server ID, a ready state, a bound UDP port, an RCON response and a nonblank world. The game must have started strictly before the probe, and the probe must have started at or before completion. Accept an age from 0 through 30000 ms. Missing or invalid evidence leaves readiness unconfirmed. Integrate the checker first and verify that a restart during a probe invalidates the old result.
 
+### Durable Compose operations and local control
+
+For [router #9](https://github.com/astroneer-cluster/astro-router/issues/9), opt in on a Linux Docker host with the [registered Compose projects](https://github.com/astroneer-cluster/astro-router/blob/main/docs/SPEC.md#local-compose-runtime) in `ROUTER_COMPOSE_REGISTRY_FILE`. As root, use `astro-router compose-init <server-id>` to create missing state for one project with on-demand policy, automatic intent and no operations. Bind the record to the registered ID and canonical project directory. Initialization preserves existing records and takes the same exclusive writer lock as `astro-router compose-control`. Keep Docker access in the host adapter and accept only registered IDs. Preserve the `compose-runtime` commands, direct UDP bindings and world mounts.
+
+Store each project's state in `/var/lib/astro-router/compose/<server-id>.json`. Serve HTTP locally on `/run/astro-router/compose.sock`, separate from the checker's `run/checker.sock`. Require root ownership, mode `0700` on the two containing directories and `0600` on state files and the socket. Reject symlinks and unsafe ancestors. Acquire the writer lock before removing a stale socket. On shutdown remove only the socket inode this process bound. Require peer UID 0 via `SO_PEERCRED`. Expose no network listener.
+
+| Request | Response |
+| --- | --- |
+| Empty `POST /servers/{id}/start` or `POST /servers/{id}/stop` with one `Idempotency-Key` of 1–128 visible ASCII characters without spaces | `202` for new or active work, `200` for a completed replay |
+| `GET /servers/{id}/operations/{operation_id}` | `200` for that project's operation in any state |
+| `GET /servers/{id}/status` | `200` with `server_id`, `ready` and `reason` from `compose-readiness`, including a stopped game, an unavailable checker and an RCON failure |
+
+Return JSON with `Cache-Control: no-store`. Both submission and lookup return `server_id`, `operation_id` (`router-<uuid>`), `action`, `state` and nullable `reason`. Active states are `queued` and `running`. Terminal states are `succeeded`, `failed` and `interrupted`. Reject malformed requests with `400`, unknown projects or operations with `404`, new opposing transitions with `409`, and unavailable state or exhausted capacity with `503`. A status request returns `503` if the project lock is busy or Docker is unavailable.
+
+Scope replay to the project, local root actor, action and key. Concurrent requests for the same transition share an operation. Retain each association while active and for 24 hours after completion. At 512 associations per project allow lookups and replays but refuse new keys. Persist intent, operation ID, associations, deadline, retry state and result by atomic replacement with file and directory sync. Commit acceptance before replying and each attempt before invoking Compose. Treat missing or invalid state as unavailable.
+
+Serialize state updates per project. Keep submissions and operation lookups independent of the Docker project lock. Workers and status probes take the same project lock as `compose-runtime`. Keep the lock until the bounded child command exits, even if the controller dies. A busy lock or failed inspection defers work without spending an attempt or extending the deadline. Revalidate the registration and inspect both containers before each decision, including after controller replacement or a command timeout. Apply the same service and container safety checks as `compose-runtime`. Resume active operations with the original deadline and retry history. Fail expired work before issuing any command. Without an active operation the controller leaves the containers alone. Preserve explicit stop across restarts.
+
+Allow 15 minutes for start and five for stop. Defer only startup during Docker recovery. Stop uses the configured grace periods and succeeds when both services have stopped. Limit mutations to five attempts with waits of 2, 4, 8, 16 and 32 seconds. After the last wait, fail if the containers still need a mutation. Once both are running, wait for [current readiness](#compose-readiness-for-the-local-router) until the start deadline, even after the fifth attempt. A checker or RCON outage alone cannot justify a game restart. A network namespace mismatch requires the operator to rejoin the checker to the running game as described in the router's Compose contract.
+
+With two isolated projects and real checkers, kill and replace the controller during a Compose command. Verify retry exhaustion, timeouts, key retention and capacity, conflicting requests and explicit stop. Test denied socket access, unsafe paths, a second writer and damaged state. A delayed command or invalid record in one project must leave the other responsive, with its containers, sockets, world and UDP mapping intact.
+
 ## Shared Management Contract
 
 | Public route | Internal request |
