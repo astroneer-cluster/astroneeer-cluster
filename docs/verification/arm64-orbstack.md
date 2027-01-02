@@ -11,7 +11,7 @@ On 1 January 2027 the installer completed a two-world test on Apple Silicon. The
 | ARM64 K3s with Wine 11.19 | The trial used prepared game files, a local image, a custom startup command and a temporary relay. External client location, source preservation and managed ACLs were unverified. |
 | ARM64 Playit | The operator reported prior success without identifying the environment, image or tunnel. The Mac installation kept the synthetic agent at zero replicas. There is no ARM64 tunnel or Steam acceptance result. |
 | Wine 11.23 main-branch image | Standalone checks passed with a prepared build. The v0.1.1 tag has a separate image index. |
-| Installer 0.18.0 | A fresh offline installation selected [game v0.1.1](https://github.com/astroneer-cluster/astro-game-server/releases/tag/v0.1.1) for a stopped static server. A separate site tested the running image after an explicit upgrade. |
+| Installer 0.18.0 | A fresh installation with the locally packed CLI selected [game v0.1.1](https://github.com/astroneer-cluster/astro-game-server/releases/tag/v0.1.1) for a stopped static server. A separate site tested the running image after an explicit upgrade. |
 
 The ARM64 trial excludes bare metal, WSL, additional or mixed-architecture nodes, other storage classes and [API-created worlds](https://github.com/astroneer-cluster/astroneeer-cluster/issues/49). The [installer contract](../SPEC.md#ubuntu-installer-architecture) lists prerequisites.
 
@@ -58,7 +58,7 @@ Two fresh ARM64 guests ran without Playit. Both selected the [release image inde
 
 **Explicit upgrade.** On Ubuntu 24.04 with systemd, K3s `v1.35.5+k3s1` reported Ready and Node.js reported `arm64`. The [b08f3b5 installer](https://github.com/astroneer-cluster/astroneeer-cluster/blob/b08f3b55cd64c3c737c38e8ffcf2297e5e5ae0a7/scripts/k3s/ubuntu-setup.sh) and npm astroctl 0.17.0 created one stopped static server on `local-path`. After an explicit upgrade to the release image, the default launcher downloaded game 1.47.12.0 from Steam. The server registered with PlayFab, the checker reported ready, RCON and UDP were bound and the Mac received 15 of 15 UDP replies from the guest. An astroctl stop succeeded. Restart created a different Pod with the same bound PVC UID and save SHA-256. The server registered with PlayFab again, reached readiness and returned another 15 of 15 UDP replies to the Mac.
 
-**Fresh 0.18.0 installation.** A second guest installed a locally packed 0.18.0 candidate offline. The matching installer ran with `--yes --no-start`. The node was Ready, API login succeeded, the PVC was Bound and the StatefulSet selected the v0.1.1 digest at zero replicas. This verified default selection without starting the game.
+**Fresh 0.18.0 installation.** On a second guest, npm installed the locally packed 0.18.0 CLI from a prefilled cache in offline mode. The matching installer ran with `--yes --no-start`. The node was Ready, API login succeeded, the PVC was Bound and the StatefulSet selected the v0.1.1 digest at zero replicas. This verified default selection without starting the game.
 
 | Validation artifact | SHA-256 |
 | --- | --- |
