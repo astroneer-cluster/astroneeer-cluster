@@ -146,6 +146,7 @@ Help, results and error messages follow your language in English, Korean or Japa
 | [User manual](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/manual/README.md) (English, Korean, Japanese) | Coding assistants, installation, operation, server settings, nodes and storage, commands and troubleshooting |
 | [Development documents](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/README.md) | Requirements, contracts, design, guides and test procedures |
 | [K3s deployment templates](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/deploy/k3s/README.md) | Use the templates on your own cluster |
+| [Managed Kubernetes deployment guides](deploy/README.md) | Prepare and verify a static site on GKE Autopilot or EKS Fargate |
 | [Docker Compose](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/guides/dedicated-server.md) | Run servers without Kubernetes |
 | [Release notes](https://github.com/astroneer-cluster/astroneeer-cluster/releases) (Korean) | Changes and upgrade steps for each version |
 
