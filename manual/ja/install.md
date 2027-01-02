@@ -197,6 +197,10 @@ Playit なしで接続するには、キーの代わりに `PLAYIT=no` と書き
 | `--no-start` | 配置だけを行い、ゲームは起動しません。 |
 | `--help` | すべての設定項目を表示します。 |
 
+インストール時と更新時に `~/.astroneer/.env` がなければ、所有者だけが読み書きできるファイル（`0600`）を作成します。既存のファイルは保持します。新しいファイルには `SUDO_PASSWORD=`、`API_HOST=`、`ASTROCTL_LANG=` の 3 行があり、空欄の場合は初期値またはシェルの設定を使います。選択した設定ファイルの `API_HOST` に値を指定すると、シェルの設定より優先されます。[CLI の言語設定](astroctl.md) は次回の astroctl 実行時に反映されます。
+
+astroctl 0.19.0 のインストーラーを再度実行する場合は、`ASTROCTL_LANG` の行を除いた別の設定ファイルを `--config FILE` で指定してください。このバージョンでは値が空でも、このキーがあるとインストールが中止されます。
+
 astroctl 0.11.0 以降には、[ノードとストレージ](cluster.md)を決める `STORAGE_CLASS` と `SERVER_1_NODE`、[ターミナルなしで実行する](assistant.md#設定ファイル)ときに使う `SUDO_PASSWORD` もあります。
 
 `curl` とパイプで実行する場合は、`ASTROCTL_LANG=ja bash -s --` の後にオプションを書きます。

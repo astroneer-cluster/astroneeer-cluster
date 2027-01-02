@@ -20,6 +20,49 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 for tool in node jq kubectl openssl; do command -v $tool >/dev/null || fail "$tool is required"; done
 rejects() { if ("$@") >/dev/null 2>&1; then fail "accepted: $*"; fi; }
 
+# Publish a complete owner-only template once, even with competing creators.
+(
+  HOME=$tmp/env-user CONFIG='' API_HOST=from-shell.test
+  settings=$HOME/.astroneer/.env
+  mkdir -p "$HOME/.astroneer"
+  main --help > /dev/null
+  [ ! -e "$settings" ] || fail 'help created a settings file'
+  (
+    WORK=$HOME/.astroneer/setup
+    id() { echo 1000; }
+    move_old_folders() { :; }
+    select_host() { :; }
+    preflight() { exit 7; }
+    main
+  ) > /dev/null 2>&1 && fail 'failed preflight accepted'
+  [ ! -e "$settings" ] || fail 'failed preflight created a settings file'
+  jobs=()
+  for _ in {1..8}; do
+    create_settings &
+    jobs+=("$!")
+  done
+  for pid in "${jobs[@]}"; do wait "$pid"; done
+  [ "$(stat -c %a "$settings")" = 600 ] || fail 'wrong permissions on the settings template'
+  printf 'SUDO_PASSWORD=\nAPI_HOST=\nASTROCTL_LANG=\n' | cmp - "$settings" || fail 'wrong settings template'
+  read_settings > /dev/null
+  [ "$API_HOST" = from-shell.test ] && [ "$ASTROCTL_LANG" = en ] || fail 'a blank setting replaced the environment'
+  printf 'API_HOST=from-file.test\nASTROCTL_LANG=ja\n' > "$settings"
+  create_settings
+  read_settings > /dev/null
+  [ "$API_HOST" = from-file.test ] && [ "$ASTROCTL_LANG" = en ] || fail 'the installer lost its settings or changed its own language'
+  CONFIG=$tmp/selected
+  echo API_HOST=selected.test > "$CONFIG"
+  read_settings > /dev/null
+  [ "$API_HOST" = selected.test ] || fail 'the template overrode --config'
+  rm "$settings"
+  ln -s "$HOME/missing" "$settings"
+  create_settings
+  [ -L "$settings" ] && [ ! -e "$HOME/missing" ] || fail 'the installer followed a dangling link'
+  echo kept > "$HOME/missing"
+  create_settings
+  [ -L "$settings" ] && grep -qx kept "$HOME/missing" || fail 'the installer replaced a link or its target'
+)
+
 # An interactive create appends to the inventory. Older .env values cannot choose
 # another endpoint for the new game or change the ID of a previous one.
 (

@@ -197,6 +197,10 @@ To connect without Playit, write `PLAYIT=no` instead of the key. `PUBLIC_IP` set
 | `--no-start` | Set everything up but do not start the games. |
 | `--help` | Show all settings. |
 
+During installation and updates, the installer creates `~/.astroneer/.env` with owner-only permissions (`0600`) if it is missing. It preserves existing files. The new file contains three blank settings, `SUDO_PASSWORD=`, `API_HOST=` and `ASTROCTL_LANG=`. Leave them blank to keep the defaults or shell settings. A nonempty `API_HOST` in the selected file overrides the shell. The [CLI language](astroctl.md) applies the next time you run astroctl.
+
+If you run the astroctl 0.19.0 installer again, use `--config FILE` with a separate settings file that omits `ASTROCTL_LANG`. That installer rejects the key even when its value is blank.
+
 With `curl` and a pipe, write the options after `bash -s --`.
 
 astroctl 0.11.0 or later has two more settings for [nodes and storage](cluster.md), `STORAGE_CLASS` and `SERVER_1_NODE`, and `SUDO_PASSWORD` for [runs without a terminal](assistant.md#the-settings-file).

@@ -26,7 +26,9 @@ astroctl init
 
 npm updates the CLI and the bundled tools. Run `astroctl init` as the installation owner with the same home folder. It refreshes the assistant instructions and skills and lists local edits it kept. Merge those edits by hand and start a new assistant session. To switch existing servers, follow [Share game files](cluster.md#share-game-files).
 
-Help and results follow the language of your system in English, Korean or Japanese. Any other language uses English. To choose one, add this to `~/.bashrc`.
+To choose the language for help, results and errors, set `ASTROCTL_LANG=en`, `ko` or `ja` in the private `.env` file in your installation directory. The CLI looks in the directory selected by `--home`, then `ASTRONEER_HOME`, then `~/.astroneer`. It ignores symbolic links and reads only the language setting. A blank value uses your system locale, with English as the fallback.
+
+To override the file in your shell, run this command.
 
 ```sh
 export ASTROCTL_LANG=en      # en, ko, ja

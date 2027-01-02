@@ -37,6 +37,7 @@ The Ubuntu installer, astroctl and the Compose installer share one folder for th
 
 | Path | Ownership and lifetime |
 | --- | --- |
+| `.env` | [Private installer settings and CLI language](cli/SPEC.md#scope-and-ownership). The Ubuntu installer creates a missing template on installation or update. Existing files and links belong to the operator and are preserved through removal. |
 | `installs/dedicated-server/<version>/` | A complete dedicated server build. Populate a new version once, leave its `Astro/Saved/` mount point empty and share the build read-only. |
 | `servers/<id>/` | One Compose project with `compose.yml`, `compose.checker.yml` and its own `launcher.toml`. Use the same ID for the directory, Compose project, checker and any router registration. |
 | `servers/<id>/saved/` | One writable game tree containing `Config/WindowsServer/`, `SaveGames/` and `Backup/`. Keep join and RCON passwords in this server's private game configuration. |

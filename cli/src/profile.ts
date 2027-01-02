@@ -1,20 +1,10 @@
 import { request } from 'node:https'
-import {
-  closeSync,
-  constants,
-  fstatSync,
-  lstatSync,
-  openSync,
-  readFileSync,
-  mkdirSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { lstatSync, readFileSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { messages } from './messages/index.js'
+import { readPrivateFile } from './home.js'
 
 const profile = z.object({ url: z.string(), tokenFile: z.string().min(1), ca: z.string().min(1).optional() })
 export type Profile = z.infer<typeof profile>
@@ -38,20 +28,9 @@ export function normalize(options: Profile): Profile {
   return { url: origin.origin, tokenFile: resolve(tokenFile), ca: ca ? resolve(ca) : undefined }
 }
 export function privateFile(path: string, max: number) {
-  const error = Error(messages.profile.privateFile)
-  let fd
-  try {
-    if (!lstatSync(path).isFile()) throw error
-    fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0))
-    const st = fstatSync(fd)
-    if (!st.isFile() || st.size > max || (process.getuid && (st.uid !== process.getuid() || st.mode & 0o077)))
-      throw error
-    return readFileSync(fd, 'utf8')
-  } catch {
-    throw error
-  } finally {
-    if (fd !== undefined) closeSync(fd)
-  }
+  const data = readPrivateFile(path, max)
+  if (data === undefined) throw Error(messages.profile.privateFile)
+  return data
 }
 const configPath = (home: string) => join(home, 'auth.json')
 const stored = profile.extend({ format: z.literal('astroctl/v1') }).strict()

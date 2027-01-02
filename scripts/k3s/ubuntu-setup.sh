@@ -839,8 +839,11 @@ load_config() {
     esac
     if [[ $value =~ ^\"(.*)\"$ || $value =~ ^\'(.*)\'$ ]]; then value=${BASH_REMATCH[1]}; fi
     [[ ! $value =~ ^\<.*\>$ ]] || die config_open "$key"
-    # Only the program for sudo uses this one.
-    if [ "$key" = SUDO_PASSWORD ]; then continue; fi
+    # The installer has already chosen its language. Only sudo reads the password.
+    case $key in
+      SUDO_PASSWORD | ASTROCTL_LANG) continue ;;
+      API_HOST) [[ -n ${value//[[:space:]]/} ]] || continue ;;
+    esac
     if [[ " ${KEYS[*]} " == *" $key "* || $key =~ ^(SERVER_[1-9][0-9]*|FACTORY|SECOND)_($SERVER_KEYS)$ ]]; then
       printf -v "$key" %s "$value"
     elif [[ $key != *.* ]]; then die config_key "$key"; fi
@@ -862,6 +865,17 @@ use_password() {  # file-with-SUDO_PASSWORD program-to-write
   # Without -k a password that sudo remembers hides a wrong one until it runs out.
   sudo -k -v || die password_wrong "$1"
 }
+
+# Link a complete private template into place without following or replacing an existing name.
+create_settings() (
+  local file=$HOME/.astroneer/.env staged
+  if [[ -e $file || -L $file ]]; then return; fi
+  staged=$(mktemp "$file.XXXXXXXX")
+  trap 'rm -f -- "$staged"' EXIT
+  chmod 600 "$staged"
+  printf 'SUDO_PASSWORD=\nAPI_HOST=\nASTROCTL_LANG=\n' > "$staged"
+  ln -T -- "$staged" "$file" 2>/dev/null || [[ -e $file || -L $file ]]
+)
 
 read_settings() {
   if [ -z "$CONFIG" ] && [ -e "$HOME/.astroneer/.env" ]; then CONFIG=$HOME/.astroneer/.env; fi
@@ -3504,6 +3518,7 @@ main() {
   login
   if acl_enabled; then verify_acl; fi
   write_agent_files
+  if [ -z "$ADD_SERVER" ]; then create_settings; fi
   for ((n = first_game; n <= SERVER_COUNT; n++)); do configure_game "${SERVERS[n - 1]}" "$n"; done
   if [ -n "$ADD_SERVER" ]; then rm -f "$WORK/pending-create"; fi
   if [ "$START" = yes ]; then start_games "${SERVERS[@]:first_game-1}"; fi
