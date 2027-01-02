@@ -260,6 +260,7 @@ export async function deleteServer(home: string, server: string, options: Option
     try {
       note(messages.world.stopping(server))
       await lifecycle(world, ports.api, server, options, life, pause).stop()
+      check(life.signal)
     } finally {
       life.end()
     }

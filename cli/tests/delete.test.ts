@@ -38,6 +38,7 @@ function lab(dynamic = false) {
     pvStuck: false,
     compareFails: false,
     interruptCleanup: false,
+    interruptStop: '',
     compatible: true,
     profile: true,
   }
@@ -313,6 +314,10 @@ function lab(dynamic = false) {
       return { code: 0, stdout: mods.compatible ? 'skip-terminating-registrations/v1\n' : 'older\n' }
     }
     if (verb === 'get') {
+      if (target === 'pods' && mods.interruptStop === 'target' && writes.includes('stop red')) {
+        mods.interruptStop = ''
+        process.emit('SIGINT', 'SIGINT')
+      }
       if (!target.includes('/'))
         return ok({
           items: [...objects.entries()]
@@ -393,6 +398,11 @@ function lab(dynamic = false) {
             sts.status.replicas = 0
             sts.metadata.resourceVersion = '2'
             objects.delete(games + '/pods/red-0')
+            if (mods.interruptStop === 'operation') return { state: 'running', operation_id: 'op' }
+            return { state: 'succeeded' }
+          },
+          operation: async () => {
+            if (mods.interruptStop === 'operation') process.emit('SIGINT', 'SIGINT')
             return { state: 'succeeded' }
           },
         }) as any,
@@ -679,6 +689,28 @@ it('gracefully stops the selected server before the shared maintenance window', 
   await x.go()
   expect(x.writes[0]).toBe('stop red')
   expect(x.writes.filter((w) => w.startsWith('stop '))).toHaveLength(1)
+})
+it.each([
+  ['static', 'operation'],
+  ['static', 'target'],
+  ['API-created', 'operation'],
+  ['API-created', 'target'],
+])('cancels deletion of the %s server on Ctrl+C during the final stop %s', async (source, step) => {
+  const x = lab(source === 'API-created')
+  x.running()
+  x.mods.interruptStop = step
+  const save = join(home, 'saved-red-0', 'world', 'SaveGames', 'SAVE_1$2026.12.25-06.10.27.savegame')
+  const before = structuredClone(x.objects)
+  before.delete(games + '/pods/red-0')
+  before.delete(games + '/statefulsets.apps/red')
+  await expect(x.go()).rejects.toThrow(messages.world.interrupted)
+  expect(x.writes).toEqual(['stop red'])
+  expect(x.sts.spec.replicas).toBe(0)
+  expect(x.objects.get(games + '/statefulsets.apps/red')).toBe(x.sts)
+  const remaining = new Map(x.objects)
+  remaining.delete(games + '/statefulsets.apps/red')
+  expect(remaining).toEqual(before)
+  expect(readFileSync(save, 'utf8')).toBe('world')
 })
 it.each(['players', 'unknown', 'operation', 'profile'])('refuses %s before stopping', async (what) => {
   const x = lab()
