@@ -427,6 +427,7 @@ describe('backing up a world', () => {
       const replacement = { phase: 'Running', labels: managed('other') }
       l.ports.run = async (args, call) => {
         if (args.includes('create')) {
+          expect(call?.signal).toBeUndefined()
           process.emit('SIGINT', 'SIGINT')
           await new Promise<void>((resolve) => setImmediate(resolve))
         }
