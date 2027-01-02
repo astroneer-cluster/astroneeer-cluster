@@ -40,6 +40,9 @@ set +e; install 'STORAGE_CLASS=second' 2>&1 | tee "$tmp/log"; status=${PIPESTATU
 [ -z "$(k get namespaces -o name | grep astro)" ] || fail 'something was deployed without the storage'
 k get storageclass local-path -o json | jq '{apiVersion, kind, provisioner, reclaimPolicy, volumeBindingMode, metadata: {name: "second"}}' | k apply -f -
 install 'STORAGE_CLASS=second'
+settings=$HOME/.astroneer/.env
+printf 'SUDO_PASSWORD=\nAPI_HOST=\nASTROCTL_LANG=\n' | cmp - "$settings" || fail 'missing initial settings'
+rm "$settings"
 [ "$(k -n astro-servers get pvc,statefulset -o jsonpath='{.items[*].spec.storageClassName} {.items[*].spec.volumeClaimTemplates[0].spec.storageClassName}')" = 'second second second second' ] || fail 'the worlds are in another storage'
 [ -d "$HOME/.astroneer/pki" ] && [ -x /usr/local/bin/astroctl ] && grep -q 'astro.cycle.test' /etc/hosts || fail 'the installation is incomplete'
 [ "$(k -n astro-servers get pvc -o name | wc -l)" = 2 ] || fail 'the worlds are missing'
@@ -68,6 +71,7 @@ again='unset SERVER_COUNT SERVER_{1,2}_{ID,IP,PORT,ORIGIN}
 set +e; install "$again; login() { false; }"; status=$?; set -e
 [ "$status" != 0 ] && [ -s "$HOME/.astroneer/setup/failed-run/apply.json" ] || fail 'a failed run does not keep its working files'
 install "$again"
+printf 'SUDO_PASSWORD=\nAPI_HOST=\nASTROCTL_LANG=\n' | cmp - "$settings" || fail 'missing settings on update'
 only_answers 'apply.log network.env notes servers.env'
 state | diff "$tmp/state" - || fail 'another run changes the worlds, certificates, IDs or ports'
 
@@ -226,7 +230,8 @@ file=$(find "$HOME/.astroneer/backup" -name 'worlds-*.tar.gz')
 tar -tzf "$file"
 tar -xzOf "$file" --wildcards '*_astro-servers_saved-late-0/last.savegame' | grep -qx 'saved on exit' || fail 'the last save is not in the backup'
 tar -xzOf "$file" --wildcards '*_astro-servers_saved-base-0/world/Config/WindowsServer/AstroServerSettings.ini' | grep -q '^ServerName=Base' || fail 'the settings are not in the backup'
-[ "$(ls -A "$HOME/.astroneer")" = backup ] || fail 'more than the backup is left in ~/.astroneer'
+[ "$(ls -A "$HOME/.astroneer" | LC_ALL=C sort | xargs)" = '.env backup' ] || fail 'expected only the settings and backup'
+printf 'SUDO_PASSWORD=\nAPI_HOST=\nASTROCTL_LANG=\n' | cmp - "$settings" || fail 'the uninstaller changed the settings'
 rm -r "$HOME/.astroneer"
 hash -r
 if pgrep -af '^/usr/local/bin/k3s|^k3s |/var/lib/rancher/k3s/data|-namespace k8s\.io'; then fail 'processes of K3s are left'; fi

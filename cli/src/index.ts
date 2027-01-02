@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { lab, exercises } from './lab.js'
 import { Command, InvalidArgumentError, Option } from 'commander'
-import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
+import { installationHome } from './home.js'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { connect, login, logout, type Options } from './api.js'
 import { addServer } from './create.js'
@@ -48,10 +48,9 @@ const cli = new Command()
   .option('--json', text.json)
   .showHelpAfterError()
 function home() {
-  const value =
-    cli.opts().home ?? (process.env.ASTRONEER_HOME?.trim() ? process.env.ASTRONEER_HOME : '~/.astroneer')
-  if (!value.trim()) throw Error(messages.cli.home)
-  return /^~(?:[\\/]|$)/.test(value) ? resolve(homedir(), value.slice(2)) : resolve(value)
+  const value = installationHome(cli.opts().home)
+  if (!value) throw Error(messages.cli.home)
+  return value
 }
 let terminal: Terminal | undefined
 cli.hook('preAction', (_root, cmd) => {
