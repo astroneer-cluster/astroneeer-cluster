@@ -72,7 +72,7 @@ python3 servers/install.py astroneer-main --home "$astro_home" \
   --install-dir "$build_dir" --port 8777
 ```
 
-The installer creates `servers/astroneer-main/` under the selected home and rejects an existing directory. Choose a unique [server ID](../SPEC.md#request-and-durable-state) and an available port. The default game port is `8777/UDP`. Start the containers and register the project separately. It uses `astro-checker:local` and the pinned game image by default. To skip the checker build, pass `--checker-image ghcr.io/astroneer-cluster/astro-checker:v0.2.0`. `--game-image ghcr.io/astroneer-cluster/astroneer-game-server@sha256:…` selects our image and its Rust launcher. Pass `--rust-launcher` for a local or mirrored copy of it. Any other image must support the paths and the startup command of the default image.
+The installer creates `servers/astroneer-main/` under the selected home and rejects an existing directory. Choose a unique [server ID](../SPEC.md#request-and-durable-state) and an available port. The default game port is `8777/UDP`. Start the containers and register the project separately. It uses `astro-checker:local` and the pinned game image by default. To skip the checker build, pass `--checker-image ghcr.io/astroneer-cluster/astro-checker:v0.3.0`. `--game-image ghcr.io/astroneer-cluster/astroneer-game-server@sha256:…` selects our image and its Rust launcher. Pass `--rust-launcher` for a local or mirrored copy of it. Any other image must support the paths and the startup command of the default image.
 
 Pass the project ID explicitly with `--project-name` to override any inherited `COMPOSE_PROJECT_NAME`. Use the installed directory name for the ID when working inside a project.
 

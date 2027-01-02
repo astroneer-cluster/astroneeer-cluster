@@ -13,8 +13,10 @@ source scripts/k3s/ubuntu-setup.sh
 fail() { echo "FAIL: $*" >&2; exit 1; }
 [[ $API_DIGEST == sha256:1ae957a51c54f62657fe7e057d24f1b042685aa0ab829851c76483d980f3559d ]] ||
   fail 'the installer must use the verified astro-api v0.3.0 image'
-[[ $ROUTER_DIGEST == sha256:2515ae0a79ca7d1a8a9c83f1ec261f9a469321cd04530506cfc2fd3bc433b56a ]] ||
-  fail 'the installer must use the verified astro-router v0.3.0 image'
+[[ $ROUTER_DIGEST == sha256:5b6372dbcb90da483dff7321945bca293700348ff89adfe917960982cc94055c ]] ||
+  fail 'the installer must use the verified astro-router v0.4.0 image'
+[[ $CHECKER_DIGEST == sha256:67ccfe3903904d111a91596b3a4dab2668f088aa2c66a649cc8c9a3afb9c67ff ]] ||
+  fail 'the installer must use the verified astro-checker v0.3.0 image'
 for tool in node jq kubectl openssl; do command -v $tool >/dev/null || fail "$tool is required"; done
 rejects() { if ("$@") >/dev/null 2>&1; then fail "accepted: $*"; fi; }
 
@@ -924,8 +926,8 @@ kept() { drop_objects "$tmp/nodes.json" StatefulSet "$@" | jq -r '.items[] | sel
 # Only a new static world receives the current game image.
 images() { keep_images "$tmp/nodes.json" "$@" | jq -r '.items[] | select(.kind == "StatefulSet") | .spec.template.spec.containers[] | select(.name == "game") | .image' | xargs; }
 current_game=$GAME_IMAGE@$GAME_DIGEST
-previous_game=$GAME_IMAGE@$(jq -er '.images["astroneer-game-server"]["0.1.0"]' cli/updates.json)
-[ "$GAME_DIGEST" = "$(jq -er '.images["astroneer-game-server"]["0.1.1"]' cli/updates.json)" ] || fail 'wrong game release'
+previous_game=$GAME_IMAGE@$(jq -er '.images["astroneer-game-server"]["0.1.1"]' cli/updates.json)
+[ "$GAME_DIGEST" = "$(jq -er '.images["astroneer-game-server"]["0.1.2"]' cli/updates.json)" ] || fail 'wrong game release'
 [ "$(images)" = "$current_game $current_game" ] || fail 'game images changed on a fresh install'
 [ "$(images "factory=$previous_game")" = "$previous_game $current_game" ] || fail 'an existing game was upgraded'
 [ "$(images second=example.test/upgraded@sha256:1 factory=)" = "$current_game example.test/upgraded@sha256:1" ] ||

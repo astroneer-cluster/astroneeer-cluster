@@ -23,7 +23,7 @@ If each command starts in a new shell, as with a coding assistant, set both agai
 - For a multi-node cluster, each node needs its own Ubuntu 24.04 on x86_64 without WSL, and all nodes have to be in the same private network. With WSL only a [second distribution on the same PC](install.md#wsl) is possible, and the installer adds it.
 - K3s v1.35.5, Longhorn 1.13.1 and OpenEBS 4.6.2 were tested on 2026-12-26 with two virtual machines with Ubuntu 24.04. The test added and removed a node, created worlds on every storage, backed them up, restored and moved them. Not tested: playing on a second node, three or more nodes, the failure of a node, real PCs.
 
-The astroctl 0.18.0 installer accepts ARM64 for a single Ubuntu 24.04 node without WSL. The [ARM64 test](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/verification/arm64-orbstack.md) used one Ubuntu 24.04 node and a separate `local-path` volume for each static world. ARM64 WSL, multi-node ARM64 clusters, mixed x86_64 and ARM64 clusters and [worlds created through the API](https://github.com/astroneer-cluster/astroneeer-cluster/issues/49) are outside that test. Use the node and storage procedures below on x86_64.
+The astroctl 0.19.0 installer accepts ARM64 for a single Ubuntu 24.04 node without WSL. The [ARM64 test](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/verification/arm64-orbstack.md) used one Ubuntu 24.04 node and a separate `local-path` volume for each static world. ARM64 WSL, multi-node ARM64 clusters, mixed x86_64 and ARM64 clusters and [worlds created through the API](https://github.com/astroneer-cluster/astroneeer-cluster/issues/49) are outside that test. Use the node and storage procedures below on x86_64.
 
 ## Choose a storage
 
@@ -45,7 +45,7 @@ By default the game files live in the game container. If K3s restarts that conta
 
 From astroctl 0.13.0 you can switch existing static servers one at a time. One Job downloads a Steam build to a separate PVC. Each node copies the build to its SSD once and the game reads it there. Each server keeps its existing world PVC. Updating the CLI or running `astroctl init` leaves the current deployment in place.
 
-Only existing servers using the [v0.1.0 game image](https://github.com/astroneer-cluster/astro-game-server/releases/tag/v0.1.0) at `sha256:6b148b5ba838d0c57c3ab7271c7a13bf2c32765582de23b67582b4abec56ed1e` can use the shared-build helper. The game and the installer Job must use the same image. Keep it even if `astroctl updates` reports v0.1.1. New servers on v0.1.1 cannot use this procedure.
+Only existing servers using the [v0.1.0 game image](https://github.com/astroneer-cluster/astro-game-server/releases/tag/v0.1.0) at `sha256:6b148b5ba838d0c57c3ab7271c7a13bf2c32765582de23b67582b4abec56ed1e` can use the shared-build helper. The game and the installer Job must use the same image. Keep it even if `astroctl updates` reports a newer version.
 
 The operator runs the helper and the rollback commands. A coding assistant can inspect the current setup and explain the procedure in read-only mode.
 

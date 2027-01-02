@@ -6,7 +6,7 @@ Ubuntu でコマンドを 1 つ実行すると、K3s、astroctl、ASTRONEER サ�
 
 ## 対応環境
 
-表は astroctl 0.18.0 とともに配布されたインストーラーが対象です。先頭の 4 行は x86_64 が対象です。
+表は astroctl 0.19.0 とともに配布されたインストーラーが対象です。先頭の 4 行は x86_64 が対象です。
 
 | 環境 | ノード 1 台 | ノード 2 台 |
 | --- | --- | --- |
@@ -218,7 +218,7 @@ astroctl 0.11.0 以降には、[ノードとストレージ](cluster.md)を決�
 | 1 | 環境の確認、必要な Ubuntu パッケージと Node.js 24 のインストール | |
 | 2 | Playit トンネルの確認または UDP ポートの選択、概要の表示と確認 | |
 | 3 | K3s v1.35.5 のインストール | `~/.kube/config`、`~/.astroneer/storage` |
-| 4 | astroctl 0.18.0 のインストール | `/usr/local/bin/astroctl`、`/etc/hosts` の管理 API のホスト名。WSL では `/etc/wsl.conf` の `generateHosts=false` も追加 |
+| 4 | astroctl 0.19.0 のインストール | `/usr/local/bin/astroctl`、`/etc/hosts` の管理 API のホスト名。WSL では `/etc/wsl.conf` の `generateHosts=false` も追加 |
 | 5 | 配置ファイル、証明書、トークンの作成 | `~/.astroneer/site`、`~/.astroneer/pki` |
 | 6 | ノードが 2 台ならノード 2 の接続 | ブリッジ `astro-br0`、ネームスペース `astro-node2` |
 | 7 | サービスの配置 (Playit を使う場合はエージェントも配置)、管理 API へのログイン、コーディングアシスタント用ファイルの準備 | ネームスペース `astro-router`、`astro-servers` |
@@ -269,7 +269,7 @@ astroctl 0.11.0 以降には、[ノードとストレージ](cluster.md)を決�
 
 `~/astro-setup`、`~/astro-pki`、`~/astro-site`、`~/astro-backup` は以前のスクリプトが作ったフォルダーです。再実行すると `~/.astroneer` に移動するので、自分で移動したり削除したりしないでください。移動した後は、以前に保存したスクリプトを使わないでください。
 
-特定のバージョンを使うには、アドレスの `latest/download` を `download/astroctl-v0.18.0` のように変えます。
+特定のバージョンを使うには、アドレスの `latest/download` を `download/astroctl-v0.19.0` のように変えます。
 
 ## 4. ゲームに参加する
 

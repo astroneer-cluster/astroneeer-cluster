@@ -44,18 +44,20 @@ it('accepts the reviewed inventory and recognizes every image pinned by the Ubun
   }
 })
 
-it('offers the new game image while recognizing the previous static server pin', async () => {
-  const previous = 'sha256:6b148b5ba838d0c57c3ab7271c7a13bf2c32765582de23b67582b4abec56ed1e'
+it.each([
+  ['0.1.0', 'sha256:6b148b5ba838d0c57c3ab7271c7a13bf2c32765582de23b67582b4abec56ed1e'],
+  ['0.1.1', 'sha256:55a59f443cb8d54662f521f878364bf7031758b1a105d8dc1e06caeed7fe1144'],
+])('offers the new game image for a server pinned to %s', async (installed, previous) => {
   const getRelease: typeof fetch = async (url) =>
     url === npm ? Response.json(metadata) : new Response(readFileSync('cli/updates.json'))
-  const report = await checkUpdates('0.18.0', 'isolated', getRelease, async (args) =>
+  const report = await checkUpdates('0.19.0', 'isolated', getRelease, async (args) =>
     JSON.stringify({
       items: args.includes('deployments')
         ? []
         : [workload('astro-servers', 'factory', { game: registry + 'astroneer-game-server@' + previous })],
     }),
   )
-  expect(report.data.images).toMatchObject([{ installed: '0.1.0', latest: '0.1.1', state: 'available' }])
+  expect(report.data.images).toMatchObject([{ installed, latest: '0.1.2', state: 'available' }])
 })
 
 it('recognizes the three service images installed by astroctl v0.8.0', async () => {

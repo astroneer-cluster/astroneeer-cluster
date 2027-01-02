@@ -25,7 +25,7 @@ export ASTROCTL_LANG
 export LC_ALL=C.UTF-8
 
 K3S_VERSION='v1.35.5+k3s1'
-ASTROCTL_VERSION='0.18.0'
+ASTROCTL_VERSION='0.19.0'
 if grep -qi microsoft /proc/sys/kernel/osrelease; then WSL=yes CTX=astro-wsl; else WSL=no CTX=astroneer; fi
 # The home folder of astroctl also holds the files of this installer.
 # WORK keeps the answers for the next run and the log of the last deployment. RUN holds the working files of this run.
@@ -39,11 +39,11 @@ STORAGE=$HOME/.astroneer/storage
 API_IMAGE=ghcr.io/astroneer-cluster/astro-api
 API_DIGEST=sha256:1ae957a51c54f62657fe7e057d24f1b042685aa0ab829851c76483d980f3559d
 ROUTER_IMAGE=ghcr.io/astroneer-cluster/astro-router
-ROUTER_DIGEST=sha256:2515ae0a79ca7d1a8a9c83f1ec261f9a469321cd04530506cfc2fd3bc433b56a
+ROUTER_DIGEST=sha256:5b6372dbcb90da483dff7321945bca293700348ff89adfe917960982cc94055c
 CHECKER_IMAGE=ghcr.io/astroneer-cluster/astro-checker
-CHECKER_DIGEST=sha256:7cc15aaa3ac55abbb5d7c5e28b334373b739736a95ce8e1dac33da9c0bf7febc
+CHECKER_DIGEST=sha256:67ccfe3903904d111a91596b3a4dab2668f088aa2c66a649cc8c9a3afb9c67ff
 GAME_IMAGE=ghcr.io/astroneer-cluster/astroneer-game-server
-GAME_DIGEST=sha256:55a59f443cb8d54662f521f878364bf7031758b1a105d8dc1e06caeed7fe1144
+GAME_DIGEST=sha256:6fd7a28809de322fe7af9282c64e62dd8d39cd1ffafff64c179aa6d5c8324fce
 # Installers before 0.10.0 used this game image. A server keeps it until its owner changes it.
 OLD_GAME_IMAGE=ghcr.io/birdhimself/astroneer-server
 NODE_IMAGE=docker.io/library/node@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202

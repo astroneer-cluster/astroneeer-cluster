@@ -37,9 +37,11 @@ astroctl start factory --wait --timeout 1500      # 起動
 astroctl updates --context "$ctx"
 ```
 
-[確認結果](astroctl.md#更新の確認)を読み、サービスを更新する場合はメンテナンス中に[インストーラーを再実行](install.md#再実行と更新)します。このリリースのインストーラーはコントローラーとリレーの両方に [astro-router v0.3.0](https://github.com/astroneer-cluster/astro-router/releases/tag/v0.3.0) を使います。更新後に同じコマンドで両方を確認してください。
+[確認結果](astroctl.md#更新の確認)を読み、サービスを更新する場合はメンテナンス中に[インストーラーを再実行](install.md#再実行と更新)します。このリリースのインストーラーはコントローラーとリレーの両方に [astro-router v0.4.0](https://github.com/astroneer-cluster/astro-router/releases/tag/v0.4.0) を、ゲームの状態確認に [astro-checker v0.3.0](https://github.com/astroneer-cluster/astro-checker/releases/tag/v0.3.0) を使います。更新後に同じコマンドでバージョンを確認してください。
 
-`ghcr.io/astroneer-cluster/astro-router@sha256:2515ae0a79ca7d1a8a9c83f1ec261f9a469321cd04530506cfc2fd3bc433b56a`
+`ghcr.io/astroneer-cluster/astro-router@sha256:5b6372dbcb90da483dff7321945bca293700348ff89adfe917960982cc94055c`
+
+`ghcr.io/astroneer-cluster/astro-checker@sha256:67ccfe3903904d111a91596b3a4dab2668f088aa2c66a649cc8c9a3afb9c67ff`
 
 ## ワールドのバックアップと復元
 
@@ -89,7 +91,7 @@ astroctl admin factory https://steamcommunity.com/profiles/<番号> --context $c
 
 ## ゲームイメージの交換
 
-astroctl 0.18.0 のインストーラーで新しく作成する静的サーバーには、Wine 11.23 を含む `ghcr.io/astroneer-cluster/astroneer-game-server` v0.1.1 を使います。再実行時には既存の各サーバーのイメージを維持します。API で作成したサーバーのイメージ選択も変わりません。0.9.0 以前のスクリプトで作ったサーバーは以前のイメージ (`ghcr.io/birdhimself/astroneer-server`) を使い続け、インストールスクリプトを再実行すると交換のコマンドが表示されます。ワールドと設定はイメージの外にあるので、交換しても残ります。
+astroctl 0.19.0 のインストーラーで新しく作成する静的サーバーには、Wine 11.23 を含む `ghcr.io/astroneer-cluster/astroneer-game-server` v0.1.2 を使います。再実行時には既存の各サーバーのイメージを維持します。API で作成したサーバーのイメージ選択も変わりません。0.9.0 以前のスクリプトで作ったサーバーは以前のイメージ (`ghcr.io/birdhimself/astroneer-server`) を使い続け、インストールスクリプトを再実行すると交換のコマンドが表示されます。ワールドと設定はイメージの外にあるので、交換しても残ります。
 
 ゲームファイルを共有するサーバーでは v0.1.0 を維持し、以下のイメージ交換手順をスキップしてください。Steam ビルドの変更や切り戻しには[ゲームファイルを共有する](cluster.md#ゲームファイルを共有する)のバージョン選択を使います。
 
@@ -99,7 +101,7 @@ astroctl 0.18.0 のインストーラーで新しく作成する静的サーバ�
 astroctl players factory
 astroctl backup factory --context $ctx
 astroctl stop factory --wait
-astroctl cluster upgrade factory --context $ctx --image ghcr.io/astroneer-cluster/astroneer-game-server@sha256:55a59f443cb8d54662f521f878364bf7031758b1a105d8dc1e06caeed7fe1144
+astroctl cluster upgrade factory --context $ctx --image ghcr.io/astroneer-cluster/astroneer-game-server@sha256:6fd7a28809de322fe7af9282c64e62dd8d39cd1ffafff64c179aa6d5c8324fce
 ```
 
 最後のコマンドはプレビューです。次の順に進めます。
