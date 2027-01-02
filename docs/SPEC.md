@@ -51,6 +51,12 @@ For our image with the Rust launcher, run `/usr/local/bin/astro-game-launcher st
 
 Verify two projects can share one build with separate world data, sockets, operation history and UDP endpoints. Prepare updates in a new version directory. Save, stop and back up one project at a time. Change its build mount, recreate its containers and verify the selected world and checker identity while the other project stays available. Retain the previous build, project configuration and saved data for rollback. [Installation and recovery procedures](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/guides/dedicated-server.md)
 
+### Compose readiness for the local router
+
+For [checker #20](https://github.com/astroneer-cluster/astro-checker/issues/20), extend `GET /status` on `run/checker.sock` with `local.probe_started_at` and `local.sample_age_ms`. Record the start in UTC RFC 3339 before reading game settings. Keep `local.checked_at` as the UTC completion time of that probe. At response time, report the elapsed whole milliseconds since its start using a monotonic clock. Use the same sample for all three fields, including failed probes. Return null for all three before the first completed probe. Older checkers omit the two new fields. Keep the management HTTPS, SSE and K3s health contracts unchanged.
+
+For [router #9](https://github.com/astroneer-cluster/astro-router/issues/9), inspect the game and checker before and after the request. Require the same running instances, identified by container ID, start time and network namespace, with the checker sharing the game's namespace. Require the registered server ID, a ready state, a bound UDP port, an RCON response and a nonblank world. The game must have started strictly before the probe, and the probe must have started at or before completion. Accept an age from 0 through 30000 ms. Missing or invalid evidence leaves readiness unconfirmed. Integrate the checker first and verify that a restart during a probe invalidates the old result.
+
 ## Shared Management Contract
 
 | Public route | Internal request |
