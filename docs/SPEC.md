@@ -501,6 +501,20 @@ Dynamic deletion requires the controller to report `skip-terminating-registratio
 
 For the address model, see [server addresses](https://github.com/astroneer-cluster/astroneeer-cluster/blob/main/docs/design/server-addresses.md). For several nodes, see the [multi-node design](design/kubernetes-multinode.md).
 
+### Isolated relay replacement experiment
+
+For [router #29](https://github.com/astroneer-cluster/astro-router/issues/29), test two replaceable UDP frontends and a single owner of the game-facing sockets. Keep this topology confined to a disposable cluster. Preserve the published listener and the game payload in both directions. Use the existing empty-world maintenance procedure for deployed sites.
+
+Authenticate the internal link and bind each frontend to its live Pod UID. The controller grants one unique owner generation at a time. Renew every three seconds and stop forwarding at most ten seconds from the start of the last successful renewal. Both owner and frontend enforce the grant. If the controller loses its record of the grant, withhold a replacement until the full grant lifetime has elapsed. Fence the previous generation before admitting the next and never reuse a generation.
+
+The owner resolves destinations from current controller authority, never from a frontend-supplied address. Bind each flow to the server ID, registration UID where applicable, listener, route revision and client IP and port. Use a strictly increasing return-path epoch per flow, granted by the owner during an authenticated handoff. Return replies only to that frontend through the original listener. Reject stale generations, delayed packets from retired epochs and unauthorized return paths.
+
+Recheck the route, source policy and ownership before sending in either direction, including queued packets. Use the earliest monotonic deadline among the ownership grant, frontend authority, ACL and dynamic route. A failed refresh cannot extend any deadline. Discard the flow and its queue on revocation, expiry or a destination change. Enforce the [UDP contract](https://github.com/astroneer-cluster/astro-router/blob/main/docs/SPEC.md#udp-contract) at the owner. Allow 1024 flows in total, 128 per listener and 32 per source per listener. Expire after 60 seconds of bidirectional inactivity. Bound each flow to 128 KiB and 128 queued datagrams.
+
+Replace a serving frontend and reverse the change under traffic from two worlds. In the controlled fixture, require all 480 exchanges per run with no duplicates. Record loss, longest gap, peer changes, response source and cross-world delivery for both directions. Require stable game-facing peers, correct reply sources, stale-route rejection and zero cross-world delivery. Test queue overflow and network isolation through grant expiry. Verify two Steam clients stay playable without manual reconnects, with fresh rosters and the same world identities. Test owner loss separately. Block forwarding until a new generation acquires exclusive authority and current routes. Record whether clients must reconnect.
+
+To return to the deployed topology, stop new public ingress and confirm both worlds are empty. Revoke experimental authority and confirm expiry before restoring both relays. Verify current routes and bidirectional delivery from isolated test clients before reopening public ingress.
+
 ### Shared Steam builds on static multi-node K3s
 
 The [operator workflow](../scripts/k3s/README.md#shared-steam-builds) is opt-in for static servers using the Rust game image. The operator supplies a Longhorn RWX claim and a dedicated SSD directory on each eligible node. The build key combines the numeric game version and the pinned Windows depot 728471 manifest for Steam app 728470. Distinct manifests may report the same version.
