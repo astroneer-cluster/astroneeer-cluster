@@ -13,7 +13,6 @@ import {
   ISSUER,
   admit,
   render,
-  verify,
   approvedOrigin,
   checkCertificate,
 } from '../../deploy/k3s/base/provisioning/admission-policy.ts'
@@ -90,34 +89,78 @@ it('stages game-only requests with an immutable matching admission revision', as
   }
 })
 
-it('accepts only an exact reviewed playit workload and pinned shutdown policy', async () => {
-  const { parent, expected, template, registration, slot, admitAs } = setup()
+it.each([
+  ['single-node-playit', 'playit-v2'],
+  ['single-node-direct', 'direct-v1-single'],
+  ['multi-node-direct', 'direct-v1-multi'],
+])('admits only the approved Rust game and initializer for %s', async (name, revision) => {
+  const { parent, expected, template, registration, slot, admitAs } = setup(name)
+  expect(template.revision).toBe(revision + '-5')
+  const image =
+    'ghcr.io/astroneer-cluster/astroneer-game-server@' +
+    json('cli/updates.json').images['astroneer-game-server']['0.1.1']
   expect(expected).toHaveLength(5)
   for (const obj of expected) await admitAs(API, obj)
+  expect(expected[0].data).toEqual({ PUBLIC_IP: slot.ipv4, SERVER_PORT: String(slot.port) })
+  expect(expected[2].spec.ports).toEqual([
+    { name: 'game', protocol: 'UDP', port: slot.gameServicePort, targetPort: 'game' },
+  ])
   expect(parent.spec.replicas).toBe(0)
+  expect(parent.spec.volumeClaimTemplates[0].metadata.labels).toEqual(expected[2].spec.selector)
+  expect(parent.spec.persistentVolumeClaimRetentionPolicy).toEqual({
+    whenDeleted: 'Retain',
+    whenScaled: 'Retain',
+  })
   const pod = parent.spec.template.spec
+  expect(pod.terminationGracePeriodSeconds).toBe(120)
+  expect(pod.shareProcessNamespace).toBeFalsy()
+  expect(pod.initContainers.map((c: any) => c.name)).toEqual(['initialize-storage', 'configure-game'])
+  const init = pod.initContainers[1]
+  expect(init).toMatchObject({
+    image,
+    command: ['/usr/local/bin/astro-game-launcher'],
+    args: [
+      'configure',
+      '--config-dir',
+      '/saved/Config/WindowsServer',
+      '--public-ip',
+      '$(PUBLIC_IP)',
+      '--public-port',
+      '$(SERVER_PORT)',
+      '--initialize-rcon',
+    ],
+    env: ['PUBLIC_IP', 'SERVER_PORT'].map((key) => ({
+      name: key,
+      valueFrom: { configMapKeyRef: { key, name: expected[0].metadata.name } },
+    })),
+    securityContext: { runAsUser: 1000, runAsNonRoot: true, readOnlyRootFilesystem: true },
+    volumeMounts: [{ name: 'saved', mountPath: '/saved', subPath: 'world' }],
+  })
+  const [game, checker] = pod.containers
+  expect(game).toMatchObject({
+    name: 'game',
+    image,
+    ports: [{ name: 'game', protocol: 'UDP', containerPort: slot.port }],
+    volumeMounts: [{ name: 'saved', mountPath: '/astrotux/AstroneerServer/Astro/Saved', subPath: 'world' }],
+  })
+  for (const key of ['command', 'args', 'env', 'lifecycle']) expect(game).not.toHaveProperty(key)
+  expect(JSON.stringify(pod)).not.toMatch(/game-stop|playit-game-config/)
   for (const change of [
     { hostNetwork: true },
     { serviceAccountName: 'default' },
     { volumes: [{ name: 'bad', hostPath: { path: '/' } }] },
-    { containers: [{ name: 'game', image: 'untrusted' }] },
+    { containers: [{ ...game, image: 'untrusted' }, checker] },
+    { containers: [{ ...game, command: ['/entrypoint.sh'] }, checker] },
+    { containers: [{ ...game, lifecycle: { preStop: { exec: { command: ['true'] } } } }, checker] },
+    { initContainers: [pod.initContainers[0], { ...init, image: 'untrusted' }] },
+    { initContainers: [pod.initContainers[0], { ...init, args: ['serve'] }] },
   ]) {
     const current = structuredClone(parent)
     Object.assign(current.spec.template.spec, change)
     await expect(admitAs(API, current)).rejects.toThrow()
   }
-  const game = pod.containers.find((c: any) => c.name === 'game')
-  game.lifecycle.preStop.exec.command = ['true']
-  expect(() => verify(parent, expected.at(-1))).toThrow()
-  expect(template.revision).toBe('playit-v2-4')
-  expect(pod.volumes).toContainEqual(
-    expect.objectContaining({
-      name: 'playit-game-config',
-      configMap: expect.objectContaining({ name: 'playit-game-config-v3' }),
-    }),
-  )
-  registration.spec.templateRevision = 'playit-v2-3'
-  expect(() => render(template, registration, slot)).toThrow()
+  registration.spec.templateRevision = revision + '-4'
+  await expect(admitAs(API, parent)).rejects.toThrow()
 })
 it('gates issuer marker on active registration, immutable payload, DNS and expiry', async () => {
   const { registration, admitAs } = setup()
@@ -182,10 +225,10 @@ it.each(['single-node-playit', 'single-node-direct'])(
 it.each([
   ['single', 'local-path'],
   ['multi', 'astro-worlds'],
-])('preserves %s Direct template and denies CSI scale-up without fencing', async (topology, storage) => {
-  const { registration, parent, expected, template, admitAs } = setup(topology + '-node-direct')
+])('preserves %s Direct port mapping and storage', (topology, storage) => {
+  const { parent, expected, template } = setup(topology + '-node-direct')
   const baseline = json(playit + '/template.json')
-  baseline.revision = 'direct-v1-' + topology + '-4'
+  baseline.revision = 'direct-v1-' + topology + '-5'
   baseline.resources[2].spec.ports[0].port = '$' + '{GAME_SERVICE_PORT}'
   baseline.resources.at(-1).spec.volumeClaimTemplates[0].spec.storageClassName = storage
   expect(template).toEqual(baseline)
@@ -196,30 +239,38 @@ it.each([
   expect(checker.spec.ports.map((p: any) => p.port)).toEqual([8443, 8444])
   expect(parent.spec.replicas).toBe(0)
   expect(parent.spec.template.spec.containers[0].ports[0].containerPort).toBe(8777)
-  expect(parent.spec.volumeClaimTemplates[0].metadata.labels).toEqual(game.spec.selector)
-  expect(parent.spec.persistentVolumeClaimRetentionPolicy).toEqual({
-    whenDeleted: 'Retain',
-    whenScaled: 'Retain',
-  })
-  Object.assign(registration.status, { stage: 'start_server', resourcesPrepared: true })
-  const scale = (replicas: number) =>
-    admitAs(
-      CONTROL,
-      { kind: 'Scale', spec: { replicas } },
-      {
-        operation: 'UPDATE',
-        name: 'contract-test',
-        subResource: 'scale',
-        oldObject: { metadata: { uid: 'live-workload' } },
-      },
-    )
-  await scale(0)
-  if (topology === 'single') await scale(1)
-  else await expect(scale(1)).rejects.toThrow()
-  await expect(scale(2)).rejects.toThrow()
-  registration.status.state = 'failed'
-  await expect(scale(0)).rejects.toThrow()
 })
+it.each(['single-node-playit', 'single-node-direct', 'multi-node-direct'])(
+  'checks the live %s workload before scaling and denies CSI scale-up without fencing',
+  async (name) => {
+    const { registration, parent, admitAs, template } = setup(name)
+    Object.assign(registration.status, { stage: 'start_server', resourcesPrepared: true })
+    const scale = (replicas: number) =>
+      admitAs(
+        CONTROL,
+        { kind: 'Scale', spec: { replicas } },
+        {
+          operation: 'UPDATE',
+          name: 'contract-test',
+          subResource: 'scale',
+          oldObject: { metadata: { uid: 'live-workload' } },
+        },
+      )
+    await scale(0)
+    if (name.startsWith('single')) await scale(1)
+    else await expect(scale(1)).rejects.toThrow()
+    await expect(scale(2)).rejects.toThrow()
+    registration.spec.templateRevision = template.revision.replace(/-5$/, '-4')
+    await expect(scale(0)).rejects.toThrow()
+    registration.spec.templateRevision = template.revision
+    registration.status.state = 'failed'
+    await expect(scale(0)).rejects.toThrow()
+    registration.status.state = 'succeeded'
+    await scale(0)
+    parent.spec.template.spec.initContainers[1].image = 'untrusted'
+    await expect(scale(0)).rejects.toThrow()
+  },
+)
 it.each(['single-node-playit', 'single-node-direct', 'multi-node-direct'])(
   'keeps %s provisioning disabled by default',
   (name) => {
@@ -236,15 +287,17 @@ it.each(['single-node-playit', 'single-node-direct', 'multi-node-direct'])(
   },
 )
 it.skipIf(spawnSync('kubectl', ['version', '--client']).status !== 0).each([
-  ['single', 'local-path'],
-  ['multi', 'astro-worlds'],
-])('renders %s Direct with immutable guard templates and private origins', (topology, storage) => {
-  const { pool, path } = setup(topology + '-node-direct')
+  ['single-node-direct', 'local-path'],
+  ['multi-node-direct', 'astro-worlds'],
+  ['single-node-playit', 'local-path'],
+])('renders %s with immutable guard templates and private origins', (profileName, storage) => {
+  const { pool, path, template } = setup(profileName)
   const rendered = execFileSync('kubectl', ['kustomize', path], { encoding: 'utf8' })
   const objects = parseAllDocuments(rendered).map((d) => d.toJS())
   const find = (kind: string, name: string) =>
     objects.find((o) => o.kind === kind && o.metadata.name === name)
-  expect(find('Deployment', 'playit-agent')).toBeUndefined()
+  const isPlayit = pool.version === 2
+  expect(Boolean(find('Deployment', 'playit-agent'))).toBe(isPlayit)
   const pod = find('Deployment', 'astro-admission').spec.template.spec
   const bundle = pod.volumes.find((v: any) => v.name === 'provisioning').configMap.name
   const guard = pod.volumes.find((v: any) => v.name === 'guard').configMap.name
@@ -261,19 +314,26 @@ it.skipIf(spawnSync('kubectl', ['version', '--client']).status !== 0).each([
     readFileSync(path + '/template.json', 'utf8').replaceAll('\r\n', '\n'),
   )
   const origins = JSON.parse(config.data['origins.json'])
-  const policy = find('NetworkPolicy', 'relay-from-game-ingress').spec.ingress[0]
+  const api = find('Deployment', 'astro-api').spec.template.spec
+  const apiConfig = api.volumes.find((v: any) => v.name === 'config').configMap.name
+  const provisioning = JSON.parse(find('ConfigMap', apiConfig).data['config.json']).provisioning
+  expect(provisioning.template_revision).toBe(template.revision)
+  const policy = find('NetworkPolicy', isPlayit ? 'relay-from-playit' : 'relay-from-game-ingress').spec
+    .ingress[0]
   for (const slot of pool.slots.slice(2)) {
     approvedOrigin(slot, origins)
     const spec = find('Service', slot.id + '-relay').spec
     expect(spec.type).toBe('ClusterIP')
-    expect(spec.ports).toEqual([{ name: 'game', protocol: 'UDP', port: 8777, targetPort: slot.listenerPort }])
+    expect(spec.ports).toEqual([
+      { name: 'game', protocol: 'UDP', port: slot.port, targetPort: slot.listenerPort },
+    ])
     expect(policy.ports).toContainEqual({ protocol: 'UDP', port: slot.listenerPort })
   }
   for (const name of ['factory', 'second'])
     expect(find('StatefulSet', name).spec.volumeClaimTemplates[0].spec.storageClassName).toBe(storage)
   for (const name of ['astro-api', 'astro-router-control', 'astro-router-relay']) {
     const spec = find('Deployment', name).spec
-    if (topology === 'multi') expect(spec.replicas).toBe(0)
+    if (profileName === 'multi-node-direct') expect(spec.replicas).toBe(0)
     if (name !== 'astro-router-relay')
       expect(spec.template.spec.volumes).toContainEqual({ name: 'provisioning', configMap: { name: bundle } })
   }

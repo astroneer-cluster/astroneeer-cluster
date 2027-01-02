@@ -14,7 +14,7 @@ This guide sets up the profiles in which `astro-api` creates servers at runtime.
 
 Use separate disposable environments. Never apply one storage profile over another. StatefulSet claim templates are immutable. A shared inventory name does not make a provider transition safe. Keep registration UIDs, revision encodings and occupied slots intact.
 
-For Direct, configure an independent forwarding rule per public IPv4 address. The examples use documentation addresses. They install private Services and NetworkPolicy only. Use a trusted ingress Pod labeled `app.kubernetes.io/name=astro-game-ingress` in `astro-router` to forward to those Services. Verify the real ingress and return path separately. The shared immutable `playit-game-config-v3` ConfigMap supplies the launcher and INI initializer for both providers. Direct deploys no Playit agent.
+For Direct, configure an independent forwarding rule per public IPv4 address. The examples use documentation addresses. They install private Services and NetworkPolicy only. Use a trusted ingress Pod labeled `app.kubernetes.io/name=astro-game-ingress` in `astro-router` to forward to those Services. Verify the real ingress and return path separately. The shared immutable `playit-game-config-v3` ConfigMap supplies launcher settings and INI initialization for earlier workloads. Direct deploys no Playit agent.
 
 | Example slot | Public IPv4 and UDP | Private relay Service in `astro-router` | Numeric relay target | Game Service → Pod UDP |
 | --- | --- | --- | --- | --- |
@@ -38,15 +38,17 @@ The [first-start fixture](../../scripts/k3s/fixtures/first-start.json) extends t
 
 ## Status
 
-All dynamic writers are disabled in the shipped templates. Two registrations, contention for the last slot, recovery after lost responses and process replacement, admission denials and two Playit worlds passed in isolation. Still open are public Direct addresses, the external launcher check, templates with our game image ([#49](https://github.com/astroneer-cluster/astroneeer-cluster/issues/49)) and recovery on several nodes ([#42](https://github.com/astroneer-cluster/astroneeer-cluster/issues/42)). Production use waits for [#8](https://github.com/astroneer-cluster/astroneeer-cluster/issues/8).
+All dynamic writers are disabled in the shipped templates. Two registrations, contention for the last slot, recovery after lost responses and process replacement, admission denials and two Playit worlds passed in isolation. Still open are public Direct addresses, the external launcher check, runtime acceptance of the Rust templates ([#49](https://github.com/astroneer-cluster/astroneeer-cluster/issues/49)) and recovery on several nodes ([#42](https://github.com/astroneer-cluster/astroneeer-cluster/issues/42)). Production use waits for [#8](https://github.com/astroneer-cluster/astroneeer-cluster/issues/8).
 
 Keep the static agent and occupied slots when you freeze dynamic operations. Follow [orphan recovery](../SPEC.md#recovery-and-acceptance) for the confirmed drain, the fencing of the previous writer, the backup and the separately authorized release of a slot.
 
 ## Game hook revisions
 
-The [game termination hook](../../deploy/k3s/README.md#graceful-game-termination) is part of `playit-v2-4`, `direct-v1-single-4` and the inactive `direct-v1-multi-4` preview. These revisions start the earlier game image. A change to our image needs new revisions ([#49](https://github.com/astroneer-cluster/astroneeer-cluster/issues/49)). Install its immutable ConfigMap from the base in `astro-servers` before admitting workloads. Keep the name suffix equal to the first 16 hexadecimal characters of the script's SHA-256 over LF-normalized source. Changes require a new name, new template revisions and matching API configuration and admission bundles. The ConfigMap is shared infrastructure and the API still creates five resources per registration.
+For fresh sites use [Rust revision 5](../SPEC.md#rust-game-provisioning-revisions). Both providers use the pinned game image to configure the assigned endpoint on the saved volume and run the game. The launcher handles SIGTERM. The webhook compares the entire rendered workload, including both image pins, against the registration’s revision.
 
-Use these revisions on fresh sites. Existing sites must retain the previous API and admission bundle while registrations reference it. Replacing that bundle in place can prevent preparation or scaling because the registration's template revision is immutable and admission compares the complete StatefulSet. There is no automatic migration. Plan a separately verified cutover with writers quiesced, saved and backed-up worlds, preserved claims and slot ownership, and a tested rollback. Never relabel a retained claim or rewrite a registration to force a revision match.
+The [game termination hook](../../deploy/k3s/README.md#graceful-game-termination) remains part of `playit-v2-4`, `direct-v1-single-4` and the inactive `direct-v1-multi-4` preview. For these bundles install the immutable hook ConfigMap in `astro-servers`. Keep its name suffix equal to the first 16 hexadecimal characters of the script’s SHA-256 over LF-normalized source. Changes require a new name, new template revisions and matching API configuration and admission bundles. The API creates five resources per registration.
+
+Existing sites must retain the previous API and admission bundle while registrations reference it. Replacing that bundle in place can prevent preparation or scaling because the registration's template revision is immutable and admission compares the complete StatefulSet. There is no automatic migration. Plan a separately verified cutover with writers quiesced, saved and backed-up worlds, preserved claims and slot ownership, and a tested rollback. Never relabel a retained claim or rewrite a registration to force a revision match.
 
 ## Prepare an isolated profile
 

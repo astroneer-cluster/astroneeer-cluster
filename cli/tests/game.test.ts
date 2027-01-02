@@ -64,7 +64,7 @@ function stageTwice([shell, flags, script]: string[]) {
     expect(statSync(join(hook, 'deno')).mode & 0o777).toBe(0o555)
   }
 }
-it('wires the immutable pidfd hook exclusively to games and preserves PVCs across profiles', () => {
+it('wires the immutable pidfd hook exclusively to static games and preserves their PVCs', () => {
   const code = readFileSync('deploy/k3s/base/stop-game.ts', 'utf8')
   const id = 'astro-game-stop-' + createHash('sha256').update(code).digest('hex').slice(0, 16)
   for (const overlay of [
@@ -84,13 +84,6 @@ it('wires the immutable pidfd hook exclusively to games and preserves PVCs acros
     })
     const games = docs.filter((r) => r.kind === 'StatefulSet')
     expect(games.length).toBe(2)
-    if (overlay.endsWith('-provisioning')) {
-      const template = JSON.parse(readFileSync(path + '/template.json', 'utf8'))
-      expect(template.revision).toBe(
-        JSON.parse(readFileSync(path + '/config.json', 'utf8')).provisioning.template_revision,
-      )
-      games.push(template.resources.at(-1))
-    }
     for (const game of games) {
       expect(game.spec.persistentVolumeClaimRetentionPolicy).toEqual({
         whenDeleted: 'Retain',
