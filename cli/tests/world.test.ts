@@ -419,6 +419,55 @@ describe('backing up a world', () => {
     expect(l.pods.has(helper)).toBe(true)
   })
 
+  it.each(['backup', 'restore', 'admin'] as const)(
+    'waits for a delayed create and preserves a replacement helper during %s cleanup',
+    async (command) => {
+      const l = lab()
+      const run = l.ports.run!
+      const replacement = { phase: 'Running', labels: managed('other') }
+      l.ports.run = async (args, call) => {
+        if (args.includes('create')) {
+          expect(call?.signal).toBeUndefined()
+          process.emit('SIGINT', 'SIGINT')
+          await new Promise<void>((resolve) => setImmediate(resolve))
+        }
+        const result = await run(args, call)
+        if (args.includes('delete') && !l.pods.has(helper)) {
+          // The deletion reached the cluster, but its answer was lost.
+          l.pods.set(helper, replacement)
+          return { code: null, stdout: '' }
+        }
+        return result
+      }
+      const commands = {
+        backup: () => backup(l),
+        restore: () => restore(l, archive()),
+        admin: () => setAdmin('factory', '76561198000000001', { context, apply: true }, l.ports),
+      }
+      await expect(commands[command]()).rejects.toThrow(/The command was interrupted/)
+      expect(l.events).toEqual(['create', 'delete', 'delete'])
+      expect(l.pods.get(helper)).toBe(replacement)
+      expect(saves()).toEqual({ [current]: 'current world' })
+      expect(readFileSync(world(settings), 'utf8')).toBe(ini('SAVE_1'))
+      expect(backups()).toEqual([])
+    },
+  )
+
+  it.each([true, false])('warns once if cleanup still fails (interrupted=%s)', async (interrupted) => {
+    const l = lab()
+    let attempts = 0
+    l.intercept = (step) => {
+      if (step !== 'delete') return undefined
+      attempts++
+      if (interrupted && attempts === 1) process.emit('SIGINT', 'SIGINT')
+      throw Error('connection lost')
+    }
+    await backup(l)
+    expect(attempts).toBe(interrupted ? 2 : 1)
+    expect(l.notes.filter((note) => note.includes('could not be removed'))).toHaveLength(1)
+    expect(backups()).toHaveLength(1)
+  })
+
   it('names --no-save when the game does not answer, and the reason when the archive fails', async () => {
     const l = lab(1)
     l.broken = { actions: 1 }
@@ -1267,6 +1316,73 @@ describe.skipIf(process.platform === 'win32')('running kubectl', () => {
       code: 3,
       stdout: 'ab get\n',
     })
+  })
+
+  // Signal both processes explicitly to reproduce Ctrl+C before kubectl leaves
+  // the terminal's process group. Keep the test runner out of that group.
+  it.each(['earlier', 'current'])('handles Ctrl+C deleting the %s helper Pod', (which) => {
+    program(`
+      case "$5" in
+        --request-timeout=10s)
+          if [ "$OLD" = yes ]; then
+            echo '${JSON.stringify({ metadata: { name: helper, labels: managed() }, spec: {}, status: { phase: 'Failed' } })}'
+          fi ;;
+        create) cat > "$WORK/pod" ;;
+        wait) exit 0 ;;
+        delete)
+          echo "$8" >> "$WORK/deletes"
+          if [ ! -e "$WORK/interrupted" ]; then
+            kill -INT "$PPID"
+            for i in $(seq 100); do
+              [ -e "$WORK/interrupted" ] && break
+              sleep 0.01
+            done
+            kill -INT "$$"
+          fi ;;
+        *) exit 1 ;;
+      esac`)
+    const child = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `
+      import { writeFileSync } from 'node:fs'
+      import { cluster, kubectl } from './dist/world-pod.js'
+      import { guard } from './dist/world-server.js'
+      const life = guard('lab', note => {
+        writeFileSync(process.env.WORK + '/interrupted', note)
+        console.log(note)
+      })
+      try {
+        const pod = await cluster('lab', kubectl).open('factory', false, undefined, life)
+        await pod.close()
+      } catch (error) {
+        console.log(error.message)
+      } finally {
+        life.end()
+      }
+    `,
+      ],
+      {
+        encoding: 'utf8',
+        timeout: 5000,
+        env: { ...process.env, ASTROCTL_LANG: 'en', WORK: dir, OLD: which === 'earlier' ? 'yes' : 'no' },
+      },
+    )
+    expect(child.status, child.stderr).toBe(0)
+    expect(child.stdout).toContain('Interrupted. Cleaning up.')
+    const selectors = readFileSync(join(dir, 'deletes'), 'utf8').trim().split('\n')
+    const pod = join(dir, 'pod')
+    if (which === 'earlier') {
+      expect(child.stdout).toContain('The command was interrupted.')
+      expect(selectors).toEqual(['astroctl.mirolab.dev/run=earlier'])
+      expect(existsSync(pod)).toBe(false)
+    } else {
+      const run = JSON.parse(readFileSync(pod, 'utf8')).metadata.labels['astroctl.mirolab.dev/run']
+      expect(selectors).toEqual(Array(2).fill('astroctl.mirolab.dev/run=' + run))
+      expect(child.stdout).not.toContain('could not be removed')
+    }
   })
 
   it('writes the output to a new private file only', async () => {

@@ -53,6 +53,8 @@ astroctl restore factory --context $ctx --file ~/.astroneer/backup/<file name> -
 
 > A backup contains the server password, so do not share it. Keep a copy on another computer in case this one fails.
 
+If you press Ctrl+C during `backup`, `restore` or `admin`, wait for cleanup to finish. A second Ctrl+C exits immediately. If the helper Pod stays behind, it stops within an hour. Wait for it to stop before trying again on the same world.
+
 Without `--apply`, `restore` only shows the saves in the backup and the steps. With `--apply` it does the following.
 
 1. It stops here if somebody is online or if it cannot tell. If the game does not answer, stop it first with `astroctl stop factory --wait`.

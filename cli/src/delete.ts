@@ -21,7 +21,7 @@ import { cleanupMapping, connection, describe, type Gateway } from './gateway.js
 import type { Resource } from './inventory-pool.js'
 import { messages } from './messages/index.js'
 import { backupPath } from './world.js'
-import { cluster, digest, kubectl } from './world-pod.js'
+import { check, cluster, digest, kubectl } from './world-pod.js'
 import { guard, lifecycle, quoted, withPod, type Pause, type Ports } from './world-server.js'
 
 type Options = { context: string; apply?: boolean; confirm?: string; maintenance?: boolean }
@@ -68,12 +68,15 @@ async function archive(
 ) {
   const life = guard(target, ports.note)
   try {
-    return await withPod(world.open(server, false, undefined, life), async (pod) => {
+    const sha256 = await withPod(world.open(server, false, undefined, life), async (pod) => {
       const saved = await pod.archive(file, true)
       ports.step?.(text.verifying)
       await pod.compare()
       return saved.sha256
     })
+    // Ctrl+C during helper cleanup must still stop the server's retirement.
+    check(life.signal)
+    return sha256
   } finally {
     life.end()
   }

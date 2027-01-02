@@ -110,6 +110,8 @@ API-created servers require [router support for terminating registrations](https
 
 After a graceful stop, create the immutable `astro-router/astroctl-deletion` ConfigMap with the original replica counts and object identities. Scale the API, control and relay to zero and wait for their Pods to disappear. Recheck operations and storage, mount the stopped world read-only and compare the archive to its files with tar. Verify the local private archive, nonempty saves and digest. Record the digest and identities in `astro-router/astroctl-retired-SERVER`. This record contains no tokens or backup contents. Restore and admin changes check this maintenance lock after acquiring the exclusive helper Pod and before committing a write.
 
+If interrupted while removing the backup helper, finish cleanup and stop before retirement even when a retry succeeds. Keep the workload and claim and restore shared services.
+
 For the installer, withdraw the route and grants, remove only the selected port and retire its assignment in the saved inventory. Drop a Role rule when its last allowed resource name is removed. Keep the last static relay at zero when there are no routes. For provisioning, retain a terminating registration with the `astroctl.mirolab.dev/retired` finalizer. The slot stays occupied and the same name cannot be created again. Preserve the lifecycle history and checker TLS Secret. The command does not read Secrets, delete a Playit tunnel or release an endpoint.
 
 Delete the workload, its dedicated Services, any owned provisioning settings and readiness ConfigMaps, then the claim. Require UID and resource-version preconditions for each deletion and verify disappearance of the PVC and PV. Restore shared deployments and check availability before releasing the maintenance lock. A failure before retirement attempts to restore shared services and leaves the game stopped. Inspect the error before retrying. After retirement begins, a failure leaves the lock for manual recovery. Compare the record with the live resources, verify the local backup digest and remaining registry, grants and ports, and resolve incomplete changes before restoring replicas or releasing the lock. Never clear a finalizer or reuse an endpoint as part of a retry.
@@ -134,7 +136,9 @@ Write and check everything next to the world before the replacement, so that onl
 
 Every failure says whether the world changed and what the server does, from a fresh look at the cluster instead of the failed request.
 
-Both commands use a helper Pod with the fixed name `SERVER-world-copy`, which also keeps two of them apart. It uses the image of the installer, no API token and no labels of a game server, mounts the world read-only for a backup, is removed at the end and stops by itself after an hour. Each run labels its own Pod and removes no other.
+Both commands and `admin` share the helper Pod name `SERVER-world-copy`, which keeps concurrent operations apart. The Pod uses the image of the installer, no API token and no labels of a game server, mounts the world read-only for a backup and stops by itself after an hour.
+
+Before creating a helper, remove a finished helper by its run label. If Ctrl+C interrupts that deletion, report the interruption. Wait for the create request to finish even on interruption. Clean up by the current run's label, including after a lost create response. If cleanup fails after a signal, try the same selector once more and warn if it still fails. Preserve the operation result and any new helper that reused the name. Verify both interrupted deletions with real subprocess signals and check world data and Pod ownership across backup, restore and admin.
 
 With `--snapshot` the commands use CSI instead: for a stopped, retained CSI world with no active mounts, support a VolumeSnapshot and restoration to a separate new claim. Never replace the original claim, start a world automatically, or describe a snapshot as an off-cluster backup.
 

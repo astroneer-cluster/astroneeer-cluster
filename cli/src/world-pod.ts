@@ -194,7 +194,14 @@ export function cluster(context: string, run: Kubectl) {
     const claimName = folderOf(server)
     const existing = await read(pod, 'pods/' + name, signal, '--ignore-not-found')
     const finished = existing && over(existing) ? existing.metadata.labels?.[runLabel] : undefined
-    if (existing && !(finished && (await remove(finished)))) throw Error(messages.world.busy(name))
+    if (existing) {
+      try {
+        if (!finished || !(await remove(finished))) throw Error(messages.world.busy(name))
+      } catch (error) {
+        check(signal)
+        throw error
+      }
+    }
     const id = randomUUID()
     const document = {
       apiVersion: 'v1',
@@ -245,7 +252,12 @@ export function cluster(context: string, run: Kubectl) {
       }
     }
     const close = async () => {
-      if (!(await remove(id).catch(() => false))) note(messages.world.left(name))
+      // Ctrl+C can end kubectl before it gets its own process group. The first
+      // delete may already have arrived, so keep the same run label on retry.
+      const cleanup = () => remove(id).catch(() => false)
+      if (await cleanup()) return
+      if (signal.aborted && (await cleanup())) return
+      note(messages.world.left(name))
     }
     // Check after acquiring the exclusive helper name and again before writes. A deletion can
     // otherwise finish copying and release its helper while a restore is still waiting to begin.

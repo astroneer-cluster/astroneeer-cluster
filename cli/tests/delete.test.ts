@@ -37,6 +37,7 @@ function lab(dynamic = false) {
     unknown: false,
     pvStuck: false,
     compareFails: false,
+    interruptCleanup: false,
     compatible: true,
     profile: true,
   }
@@ -321,6 +322,11 @@ function lab(dynamic = false) {
       return ok(objects.get(ns + '/' + target))
     }
     writes.push(verb + ' ' + (body?.metadata?.name ?? path))
+    if (verb === 'delete' && target === 'pods' && mods.interruptCleanup) {
+      mods.interruptCleanup = false
+      process.emit('SIGINT', 'SIGINT')
+      return { code: null, stdout: '' }
+    }
     if (verb === 'wait' || (verb === 'delete' && target === 'pods')) return ok()
     if (verb === 'exec') {
       if (args.includes('tar')) return { code: mods.compareFails ? 1 : 0, stdout: '' }
@@ -648,6 +654,17 @@ it.each(['corrupt', 'compare', 'claim', 'start', 'mount'])('stops before cleanup
   }
   await expect(x.go()).rejects.toThrow()
   expect(x.writes.some((w) => w.includes('/namespaces/astro-servers/'))).toBe(false)
+  expect(x.services.map((s) => s.spec.replicas)).toEqual([1, 1, 1])
+})
+it('stops before retirement if Ctrl+C interrupts the backup helper cleanup', async () => {
+  const x = lab()
+  x.mods.interruptCleanup = true
+  await expect(x.go()).rejects.toThrow(messages.world.interrupted)
+  expect(x.writes.filter((write) => write === 'delete -l')).toHaveLength(2)
+  expect(x.objects.has(router + '/configmaps/astroctl-retired-red')).toBe(false)
+  expect(x.objects.has(router + '/configmaps/astroctl-deletion')).toBe(false)
+  expect(x.objects.get(games + '/statefulsets.apps/red')).toBe(x.sts)
+  expect(x.objects.get(games + '/persistentvolumeclaims/saved-red-0')).toBe(x.claim)
   expect(x.services.map((s) => s.spec.replicas)).toEqual([1, 1, 1])
 })
 it('refuses a stale registration before maintenance', async () => {
