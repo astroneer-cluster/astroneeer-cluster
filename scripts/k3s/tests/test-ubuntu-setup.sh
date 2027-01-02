@@ -377,6 +377,92 @@ for lang in en ko ja; do (
   out=$(node2_checks systemd "$tmp") && fail "$lang: a second K3s server was accepted"
   [ "$out" = "$(msg node2_server "$NODE2_DISTRO")" ] || fail "$lang: the second node reports: $out"
 ); done
+# Run both node 2 checks against a disposable filesystem. Stop at the first
+# write so even the unpatched installer cannot touch the host.
+(
+  WSL=yes NODE2_DISTRO=second
+  root=$tmp/second
+  units=$root/etc/systemd/system
+  token=$root/etc/rancher/node/join-token
+  ca=$(printf '%064d' 1)
+  server_token() { printf 'K10%s::server:fake\n' "$ca"; }
+  sudo() { server_token; }
+  hostname() { echo first; }
+  wsl.exe() { :; }
+  in_node2() {
+    case $1 in
+      hostname) echo second ;;
+      ps) echo systemd ;;
+      test) test "$2" "$root$3" ;;
+      bash) guest ;;
+      *) fail "unexpected guest command: $1" ;;
+    esac
+  }
+  guest() {
+    {
+      echo 'ps() { echo systemd; }'
+      echo 'install() { touch "$root/write"; exit 0; }'
+      echo 'systemctl() { touch "$root/service"; exit 1; }'
+      echo 'ip() { touch "$root/network"; exit 1; }'
+      sed -e "s|/etc/|$root/etc/|g" -e "s|/usr/local/|$root/usr/local/|g" \
+          -e "s|/var/lib/|$root/var/lib/|g" -e "s|/run/netns/|$root/run/netns/|g"
+    } | root=$root bash -s
+  }
+  mkdir -p "$units" "$(dirname "$token")"
+  check_node2
+  node2_input | guest
+  [[ -f $root/write ]] || fail 'fresh node did not reach installation'
+  rm "$root/write"
+  printf 'ExecStart=%s/usr/local/bin/k3s agent\n' "$root" > "$units/k3s-agent.service"
+  printf "K3S_URL='https://other.test:6443'\nK3S_TOKEN_FILE='/etc/rancher/node/join-token'\n" > "$units/k3s-agent.service.env"
+  reject_agent() {
+    local output
+    output=$( (check_node2) 2>&1) && fail "$1 passed preflight"
+    [[ $output == *"$(msg node2_agent second)"* ]] || fail "$1: $output"
+    output=$(node2_input | guest 2>&1) && fail "$1 passed the write guard"
+    [[ $output == *"$(msg node2_agent second)"* ]] || fail "$1: $output"
+    [[ ! -e $root/write && ! -e $root/service && ! -e $root/network ]] || fail "$1 changed node 2"
+  }
+  reject_agent foreign
+  touch "$units/astro-node-net.service"
+  server_token > "$token"
+  reject_agent 'foreign agent with a stale marker'
+  sed -i 's/other.test/10.77.0.1/' "$units/k3s-agent.service.env"
+  printf 'K10%064d::server:other\n' 2 > "$token"
+  reject_agent 'unknown cluster'
+  server_token > "$token"
+  sed -i "s|/etc/rancher/node/join-token|$token|" "$units/k3s-agent.service.env"
+  mv "$units/k3s-agent.service" "$tmp/agent"
+  mv "$units/k3s-agent.service.env" "$tmp/agent.env"
+  check_node2
+  node2_input | guest
+  [[ -f $root/write ]] || fail 'interrupted installation cannot resume'
+  rm "$root/write"
+  mv "$tmp/agent.env" "$units/k3s-agent.service.env"
+  check_node2
+  node2_input | guest
+  [[ -f $root/write ]] || fail 'interrupted installation after writing the agent environment cannot resume'
+  rm "$root/write"
+  mv "$tmp/agent" "$units/k3s-agent.service"
+  printf "ExecStart=%s/usr/local/bin/k3s agent '-s' 'https://other.test:6443'\n" "$root" > "$units/k3s-agent.service"
+  reject_agent 'agent server override'
+  printf 'ExecStart=%s/usr/local/bin/k3s \\\n    agent\n' "$root" > "$units/k3s-agent.service"
+  mkdir -p "$units/k3s-agent.service.d" "$root/etc/rancher/k3s/config.yaml.d"
+  echo 'Environment=K3S_URL=https://other.test:6443' > "$units/k3s-agent.service.d/override.conf"
+  reject_agent 'agent drop-in'
+  rm "$units/k3s-agent.service.d/override.conf"
+  echo 'server: https://other.test:6443' > "$root/etc/rancher/k3s/config.yaml.d/other.yaml"
+  reject_agent 'agent config override'
+  rm "$root/etc/rancher/k3s/config.yaml.d/other.yaml"
+  echo '"server": https://other.test:6443' > "$root/etc/rancher/k3s/config.yaml"
+  reject_agent 'quoted agent config'
+  printf 'node-ip: 10.77.0.2\nflannel-iface: eth0\n' > "$root/etc/rancher/k3s/config.yaml"
+  check_node2
+  node_ready() { return 1; }
+  wait_for() { :; }
+  join_node2
+  [[ -f $root/write ]] || fail 'NotReady node did not reach installation'
+)
 # A command that fails without its own message is reported with its line, also when this runs from a pipe.
 line=$(grep -nF '; mkdir -p "$WORK")' "$script" | cut -d: -f1)
 for run in "bash $script --yes" "cat $script | bash -s -- --yes"; do

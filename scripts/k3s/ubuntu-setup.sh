@@ -273,6 +273,7 @@ messages_en() {
     [node2_same_host]='Both distributions have the same host name. Change one of them in /etc/wsl.conf.'
     [node2_systemd]='systemd is off in {1}.'
     [node2_server]='{1} has a K3s server. Back it up, remove it there with k3s-uninstall.sh, restart WSL with wsl.exe --shutdown and run this again.'
+    [node2_agent]='Cannot verify that the K3s agent in {1} belongs to this cluster. Check its original cluster or choose a clean distribution for node 2.'
     [node2_ready]='Node 2 is already ready: {1}'
     [node2_join]='Joining node 2: {1}'
 
@@ -514,6 +515,7 @@ messages_ko() {
     [node2_same_host]='두 배포판의 호스트 이름이 같습니다. 하나를 /etc/wsl.conf에서 바꾸세요.'
     [node2_systemd]='{1} 에서 systemd가 꺼져 있습니다.'
     [node2_server]='{1} 에 K3s 서버가 있습니다. 백업한 뒤 그곳에서 k3s-uninstall.sh로 제거하고, wsl.exe --shutdown으로 WSL을 재시작한 다음 다시 실행하세요.'
+    [node2_agent]='{1}의 K3s 에이전트가 이 클러스터에 속하는지 확인할 수 없습니다. 원래 클러스터를 확인하거나 노드 2에 새 배포판을 선택하세요.'
     [node2_ready]='노드 2가 이미 준비돼 있습니다: {1}'
     [node2_join]='노드 2 참여: {1}'
 
@@ -755,6 +757,7 @@ messages_ja() {
     [node2_same_host]='2 つのディストリビューションのホスト名が同じです。どちらかを /etc/wsl.conf で変更してください。'
     [node2_systemd]='{1} で systemd が無効になっています。'
     [node2_server]='{1} に K3s サーバーがあります。バックアップしてから、そこで k3s-uninstall.sh を実行して削除し、wsl.exe --shutdown で WSL を再起動して、もう一度実行してください。'
+    [node2_agent]='{1} の K3s エージェントがこのクラスターに属するか確認できません。元のクラスターを確認するか、ノード 2 に新しいディストリビューションを選んでください。'
     [node2_ready]='ノード 2 は既に準備ができています: {1}'
     [node2_join]='ノード 2 の参加: {1}'
 
@@ -2719,14 +2722,75 @@ create_secrets() {
 # ---------------------------------------------------------------- second node
 
 # Runs as root inside the second distribution. Variables, also the translated errors, come from the caller.
-node2_script() {
+node2_guard() {
   cat <<'EOF'
 set -eu
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 [ "$(ps -p 1 -o comm=)" = systemd ] || { echo "$NO_SYSTEMD" >&2; exit 1; }
 [ ! -e /etc/systemd/system/k3s.service ] || { echo "$HAS_SERVER" >&2; exit 1; }
-install -d -m 755 /usr/local/sbin /etc/rancher/k3s /etc/systemd/system/k3s-agent.service.d
+agent=/etc/systemd/system/k3s-agent.service
+token=/etc/rancher/node/join-token
+marker=/etc/systemd/system/astro-node-net.service
+foreign() { echo "$HAS_AGENT" >&2; exit 1; }
+check_overrides() {
+  # A second source of server or token settings makes the saved URL ambiguous.
+  local file
+  for file in /etc/default/k3s-agent /etc/sysconfig/k3s-agent /etc/rancher/k3s/config.yaml.d/*.yaml \
+      "$agent".d/*.conf /run/systemd/system/k3s-agent.service.d/*.conf; do
+    [[ -e $file || -L $file ]] || continue
+    [[ $file == "$agent.d/netns.conf" && ! -L $file ]] || foreign
+    [[ $(cat "$file") == "$(printf '[Unit]\nRequires=astro-node-net.service\nAfter=astro-node-net.service\n\n[Service]\nNetworkNamespacePath=/run/netns/astro-node2')" ]] || foreign
+  done
+  file=/etc/rancher/k3s/config.yaml
+  if [[ -e $file || -L $file ]]; then
+    [[ -f $file && ! -L $file ]] || foreign
+    [[ $(cat "$file") == "$(printf 'node-ip: 10.77.0.2\nflannel-iface: eth0')" ]] || foreign
+  fi
+}
+check_agent() {
+  check_overrides
+  # The address and network unit are shared by every installation. Compare
+  # the CA identity of secure K3s tokens without sending the secret in preflight.
+  if [[ ! -e $agent && ! -e $agent.env && ! -e $token && ! -e $marker &&
+        ! -e /etc/rancher/k3s/config.yaml && ! -e /var/lib/rancher/k3s/agent ]] &&
+      ! command -v k3s >/dev/null; then return; fi
+  [[ -f $token && ! -L $token && $SERVER_CA =~ ^[[:xdigit:]]{64}$ ]] || foreign
+  saved=$(cat "$token") || foreign
+  [[ $saved == "K10$SERVER_CA::"* ]] || foreign
+  if [[ ! -e $agent && ! -e $agent.env && ! -e /var/lib/rancher/k3s/agent ]]; then return; fi
+  [[ -f $marker && -f $agent.env && ! -L $agent.env ]] || foreign
+  # The installer writes one quoted environment entry for each setting.
+  grep -Fxq "K3S_URL='https://10.77.0.1:6443'" "$agent.env" || foreign
+  grep -Fxq "K3S_TOKEN_FILE='/etc/rancher/node/join-token'" "$agent.env" || foreign
+  [[ $(grep -c '^K3S_' "$agent.env") == 2 ]] || foreign
+  # K3s writes the environment file before the service unit.
+  if [[ ! -e $agent && ! -e /var/lib/rancher/k3s/agent ]]; then return; fi
+  [[ -f $agent && ! -L $agent ]] || foreign
+  # Join the continuation used by the K3s installer. Only its plain agent
+  # command and standard environment files can establish ownership.
+  awk '
+    /\\$/ { sub(/\\$/, ""); line = line $0; next }
+    { line = line $0; gsub(/[[:space:]]+/, " ", line); sub(/^ /, "", line); sub(/ $/, "", line) }
+    line ~ /^ExecStart=/ {
+      if (line != "ExecStart=/usr/local/bin/k3s agent") exit 1
+      starts++
+    }
+    line ~ /^Environment/ && line != "EnvironmentFile=-/etc/default/%N" &&
+      line != "EnvironmentFile=-/etc/sysconfig/%N" && line != "EnvironmentFile=-" envfile { exit 1 }
+    { line = "" }
+    END { if (starts != 1 || line != "") exit 1 }
+  ' envfile="$agent.env" "$agent" || foreign
+}
+check_agent
+EOF
+}
+
+node2_script() {
+  node2_guard
+  cat <<'EOF'
 install -d -m 700 /etc/rancher/node
+(umask 077; printf '%s\n' "$JOIN_TOKEN" > /etc/rancher/node/join-token)
+install -d -m 755 /usr/local/sbin /etc/rancher/k3s /etc/systemd/system/k3s-agent.service.d
 cat > /usr/local/sbin/astro-node-net <<'SH'
 #!/bin/sh
 # Private network namespace for the K3s agent, attached to the shared bridge.
@@ -2771,10 +2835,9 @@ After=astro-node-net.service
 NetworkNamespacePath=/run/netns/astro-node2
 D
 printf 'node-ip: 10.77.0.2\nflannel-iface: eth0\n' > /etc/rancher/k3s/config.yaml
-(umask 077; printf '%s\n' "$JOIN_TOKEN" > /etc/rancher/node/join-token)
 systemctl daemon-reload
 systemctl enable --now astro-node-net.service
-if ! command -v k3s >/dev/null; then
+if [[ ! -f $agent ]]; then
   curl -fsSL https://get.k3s.io -o /root/k3s-install.sh
   env INSTALL_K3S_VERSION="$K3S_VERSION" K3S_URL=https://10.77.0.1:6443 \
     K3S_TOKEN_FILE=/etc/rancher/node/join-token sh /root/k3s-install.sh agent
@@ -2785,10 +2848,24 @@ fi
 EOF
 }
 
+node2_messages() {
+  printf 'NO_SYSTEMD=%q\nHAS_SERVER=%q\n' "$(msg node2_systemd "$NODE2_DISTRO")" "$(msg node2_server "$NODE2_DISTRO")"
+  printf 'HAS_AGENT=%q\n' "$(msg node2_agent "$NODE2_DISTRO")"
+}
+
+node2_ca() {
+  local ca=''
+  if [[ $1 =~ ^K10([[:xdigit:]]{64}):: ]]; then ca=${BASH_REMATCH[1]}; fi
+  printf 'SERVER_CA=%q\n' "$ca"
+}
+
 # The join token travels over stdin and stays out of process arguments.
 node2_input() {
-  printf 'K3S_VERSION=%q\nJOIN_TOKEN=%q\n' "$K3S_VERSION" "$(sudo cat /var/lib/rancher/k3s/server/node-token)"
-  printf 'NO_SYSTEMD=%q\nHAS_SERVER=%q\n' "$(msg node2_systemd "$NODE2_DISTRO")" "$(msg node2_server "$NODE2_DISTRO")"
+  local token
+  token=$(sudo cat /var/lib/rancher/k3s/server/node-token) || return 1
+  printf 'K3S_VERSION=%q\nJOIN_TOKEN=%q\n' "$K3S_VERSION" "$token"
+  node2_ca "$token"
+  node2_messages
   node2_script
 }
 
@@ -2806,9 +2883,9 @@ check_node2() {
   [ -n "$NODE2_NAME" ] || die node2_unreachable "$NODE2_DISTRO"
   [ "$NODE2_NAME" != "$NODE1_NAME" ] || die node2_same_host
   [ "$(in_node2 ps -p 1 -o comm= </dev/null | tr -d '\r\n ' || true)" = systemd ] || die node2_systemd "$NODE2_DISTRO"
-  if in_node2 test -e /etc/systemd/system/k3s.service </dev/null; then
-    die node2_server "$NODE2_DISTRO"
-  fi
+  local token
+  token=$(sudo cat /var/lib/rancher/k3s/server/node-token 2>/dev/null || true)
+  { node2_ca "$token"; node2_messages; node2_guard; } | in_node2 bash -s || exit 1
 }
 
 join_node2() {
