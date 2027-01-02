@@ -11,6 +11,12 @@
 
 Management HTTPS enters through `astro-api`. Game UDP enters through the relay. The checker is accessible only through an internal `ClusterIP`. A NetworkPolicy admits checker traffic from `astro-api` and the controller and game UDP from the relay. The checker verifies the caller's identity and checks management and read permissions separately. RCON uses `1234/TCP` over the game Pod's loopback interface. The controller can read registered workloads and their route reservations. Its game workload write permission covers the StatefulSet `scale` subresource.
 
+## Managed Kubernetes deployment guides
+
+The [cloud deployment guides](../deploy/README.md) cover a fresh, isolated deployment of the two static servers on GKE Autopilot or EKS Fargate. Use the lifecycle and relay templates with provider-specific storage, ingress and access controls. Preserve one writer per world, private checker and RCON access, and a distinct advertised UDP endpoint for each server.
+
+Before applying a site overlay, render it locally and check the images, storage, initial replica counts and endpoint mappings. Verify the checks against the unmodified K3s overlay and a prepared example for each provider. On a live test cluster, verify independent Steam joins, authenticated lifecycle operations, access isolation and world recovery after Pod replacement. Record those results separately from local checks.
+
 ## Ubuntu installer architecture
 
 The [astroctl 0.17.0 installer](https://github.com/astroneer-cluster/astroneeer-cluster/releases/tag/astroctl-v0.17.0) requires `x86_64`. Version 0.18.0 includes the [host checks from #189](https://github.com/astroneer-cluster/astroneeer-cluster/blob/6da3dae3a2adfd17d0353b077afc5be2923a3fca/scripts/k3s/ubuntu-setup.sh#L1463-L1472). Preserve the existing x86_64 paths and accept Ubuntu 24.04 running natively on `aarch64`, including an ARM64 guest. Reject ARM64 WSL, second-node requests and unsupported architectures before installing packages or changing the cluster.

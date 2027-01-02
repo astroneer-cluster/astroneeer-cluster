@@ -25,6 +25,7 @@ Each service has its own SPEC: [astro-api](https://github.com/astroneer-cluster/
 | Document | Contents |
 | --- | --- |
 | [K3s deployment templates](../deploy/k3s/README.md) | Overlays, Secrets, certificates and storage |
+| [Managed Kubernetes deployment guides](../deploy/README.md) | GKE Autopilot and EKS Fargate storage, access and migration |
 | [K3s scripts](../scripts/k3s/README.md) | Installer, uninstaller and tools for test clusters |
 | [Static Playit site by hand](guides/static-playit-site.md) | One server behind one Playit tunnel |
 | [Create servers through the API](guides/provisioning.md) | Dynamic provisioning, off by default |
